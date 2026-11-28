@@ -2536,6 +2536,10 @@ $.extend(erpnext.journal_entry, {
         // ── Create dialog ──
         var dialog = new frappe.ui.Dialog({
             title: __("Quick Journal Entry"),
+            //// Neoffice — the creation drawer (neoffice_theme's window model, 28.11.2026): while the site's
+            //// `creation_drawer` is on, a window that says what it creates docks at the right with what will be
+            //// created; off, nothing changes. Upstream has no such key: the line is ours, keep it at a merge.
+            creates: "Journal Entry",
             fields: fields,
             size: "large",
             secondary_action_label: __("Submit & Create New"),
