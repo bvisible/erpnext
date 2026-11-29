@@ -1430,7 +1430,10 @@ erpnext.journal_entry_utils.saveDocument = function(frm, submitDoc, createNew) {
     frm.save().then(() => {
         if (submitDoc) {
             // Submit after saving
-            frm.savesubmit().then(() => {
+            //// Neoffice — "Validate without asking for confirmation" (neoffice_theme fast_validation, 29.11): the account whose
+            //// box is ticked validates the quick entry without Frappe's "Permanently Submit?" question; every other form of
+            //// Frappe keeps it. neoffice.fastValidation comes with the theme: a bench without it asks, as upstream does.
+            (window.neoffice && neoffice.fastValidation ? neoffice.fastValidation.submit(frm) : frm.savesubmit()).then(() => {
                 if (createNew) {
                     setTimeout(() => {
                         frappe.new_doc("Journal Entry");
