@@ -1395,6 +1395,20 @@ def validate_cancelled_item(item_code, docstatus=None):
 		frappe.throw(_("Item {0} is cancelled").format(item_code))
 
 
+# //// Neoffice — added function (no upstream equivalent): « is this item generic? », asked by the two places below that
+# would otherwise write a price on the item from a document (`update_last_purchase_rate`, `insert_item_price`).
+# A generic item (« Insurance », « Internet », a made-to-measure door) holds an accounting base and no price of its own:
+# its price comes from each document, so a price recorded on it is wrong the next time. The answer lives in the theme
+# (the tag « Générique »), which ERPNext alone does not have: without it nothing is generic and ERPNext behaves as
+# upstream. To remove only if the whole convention goes.
+def is_generic_item(item_code) -> bool:
+	try:
+		from neoffice_theme.generic_items import is_generic_item as is_generic
+	except ImportError:
+		return False
+	return is_generic(item_code)
+
+
 @frappe.request_cache
 def get_last_purchase_details(item_code, doc_name=None, conversion_rate=1.0):
 	"""returns last purchase details in stock uom"""

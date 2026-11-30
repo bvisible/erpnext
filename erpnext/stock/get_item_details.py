@@ -1172,6 +1172,14 @@ def insert_item_price(args):
 	):
 		return
 
+	# //// Neoffice — a generic item never takes a price from a document, whichever side (quotation, invoice, purchase):
+	# the two Stock Settings checkboxes would otherwise record the amount of the last document on it, and the
+	# next document would start from it. Condition to drop: none, unless the tag convention is retired.
+	from erpnext.stock.doctype.item.item import is_generic_item
+
+	if is_generic_item(args.item_code):
+		return
+
 	stock_settings = frappe.get_cached_doc("Stock Settings")
 
 	if (
