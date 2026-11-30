@@ -1399,8 +1399,8 @@ def validate_cancelled_item(item_code, docstatus=None):
 # would otherwise write a price on the item from a document (`update_last_purchase_rate`, `insert_item_price`).
 # A generic item (« Insurance », « Internet », a made-to-measure door) holds an accounting base and no price of its own:
 # its price comes from each document, so a price recorded on it is wrong the next time. The answer lives in the theme
-# (the tag « Générique »), which ERPNext alone does not have: without it nothing is generic and ERPNext behaves as
-# upstream. To remove only if the whole convention goes.
+# (the checkbox « Generic item » of the item, or the tag « Générique »), which ERPNext alone does not have: without
+# the theme nothing is generic and ERPNext behaves as upstream. To remove only if the whole convention goes.
 def is_generic_item(item_code) -> bool:
 	try:
 		from neoffice_theme.generic_items import is_generic_item as is_generic
