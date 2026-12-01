@@ -86,6 +86,9 @@ on:
       - "erpnext/projects/report/billing_summary.py"
       - "erpnext/stock/report/itemwise_recommended_reorder_level/**"
       - "erpnext/tests/test_a_bound_account_reads_no_timesheet_or_stock_of_another_company.py"
+      # //// Neoffice — the monthly deferred run goes on past a company in error (neoffice-maintenance#3438)
+      - "erpnext/accounts/deferred_revenue.py"
+      - "erpnext/accounts/test_neoffice_deferred_run_continues.py"
       - ".github/workflows/fork-tests.yml"
   pull_request:
     paths:
@@ -156,6 +159,9 @@ on:
       - "erpnext/projects/report/billing_summary.py"
       - "erpnext/stock/report/itemwise_recommended_reorder_level/**"
       - "erpnext/tests/test_a_bound_account_reads_no_timesheet_or_stock_of_another_company.py"
+      # //// Neoffice — the monthly deferred run goes on past a company in error (neoffice-maintenance#3438)
+      - "erpnext/accounts/deferred_revenue.py"
+      - "erpnext/accounts/test_neoffice_deferred_run_continues.py"
   workflow_dispatch:
 
 concurrency:
@@ -442,4 +448,17 @@ jobs:
       erpnext_bootstrap: false
       skip_build: true
       test_args: "--module erpnext.tests.test_a_bound_account_reads_no_timesheet_or_stock_of_another_company"
+    secrets: inherit
+
+  # //// Neoffice — the monthly deferred run goes on past a company in error, which it rolls back, logs and mails
+  # //// (neoffice-maintenance#3438): real companies, invoices and ledger entries, made and removed, so a job of its own.
+  deferred_run:
+    name: deferred accounting — a company in error does not stop the others
+    uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
+    with:
+      app: erpnext
+      erpnext_bootstrap: false
+      skip_build: true
+      build_frappe_assets: true
+      test_args: "--module erpnext.accounts.test_neoffice_deferred_run_continues"
     secrets: inherit

@@ -580,8 +580,27 @@ def process_deferred_accounting(posting_date=None):
 				)
 			)
 
+			# //// Neoffice — one company in error no longer stops the monthly run for the companies after it, and the
+			# //// error is told instead of lost (bvisible/neoffice-maintenance#3438). Upstream let an error raised outside
+			# //// make_gl_entries' own try (get_gl_dict, for a month of service in a year with no fiscal year) end the
+			# //// whole job without a mail. The draft is committed first: the mail asks to submit it once the cause is
+			# //// fixed. The flag is reset, so one company's error neither mails for nor cuts the catch-up of the next.
 			doc.insert()
-			doc.submit()
+			frappe.db.commit()
+			frappe.flags.deferred_accounting_error = False
+			try:
+				doc.submit()
+				frappe.db.commit()
+			except Exception:
+				frappe.db.rollback()
+				frappe.log_error(
+					f"Deferred accounting failed for {company.name} ({record_type})",
+					frappe.get_traceback(),
+					"Process Deferred Accounting",
+					doc.name,
+				)
+				frappe.db.commit()
+				send_mail(doc.name)
 
 
 def make_gl_entries(
