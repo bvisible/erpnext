@@ -3227,6 +3227,12 @@ def get_payment_entry(
 	if pe.party_type in ["Customer", "Supplier"]:
 		bank_account = get_party_bank_account(pe.party_type, pe.party)
 		pe.set("party_bank_account", bank_account)
+		# //// Neoffice — upstream writes the company's default bank account on the entry, then set_bank_account_data()
+		# //// asks the person to read it: a cashier who collects an unpaid sale at the till was refused « No permission
+		# //// for Bank Account » and the sale stayed unpaid (maintenance#3459). The money goes to the account of the means
+		# //// of payment: whoever may not read the company's bank account gets an entry without it.
+		if pe.bank_account and not frappe.has_permission("Bank Account", "read", doc=pe.bank_account):
+			pe.bank_account = None
 		pe.set_bank_account_data()
 
 	# only Purchase Invoice can be blocked individually
