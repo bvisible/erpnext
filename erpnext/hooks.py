@@ -307,6 +307,11 @@ has_permission = {
 	"Voice Call Settings": "erpnext.telephony.doctype.voice_call_settings.voice_call_settings.has_permission",
 }
 
+# //// Neoffice — neoffice-maintenance#3150: a User Permission on a party bounds its Dynamic Links too
+for _doctype in ("Contact", "Address", "Quotation", "Opportunity", "Subscription", "Payment Entry"):
+	permission_query_conditions[_doctype] = "erpnext.accounts.party_user_permissions.get_permission_query_conditions"
+	has_permission[_doctype] = "erpnext.accounts.party_user_permissions.has_permission"
+
 has_website_permission = {
 	"Sales Order": "erpnext.controllers.website_list_for_contact.has_website_permission",
 	"Quotation": "erpnext.controllers.website_list_for_contact.has_website_permission",
