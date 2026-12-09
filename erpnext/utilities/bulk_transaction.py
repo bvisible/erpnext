@@ -129,7 +129,9 @@ def job(deserialized_data, from_doctype, to_doctype):
 		try:
 			doc_name = d.get("name")
 			frappe.db.savepoint("before_creation_state")
-			task(doc_name, from_doctype, to_doctype)
+			# //// Neoffice — the yes of the person, row by row: the desk marks each ticked quotation it told the person
+			# //// had expired (« Convert anyway », neoffice-theme.js). A row without the mark is refused as before.
+			task(doc_name, from_doctype, to_doctype, frappe.utils.cint(d.get("accept_expired_quotation")))
 		except Exception:
 			frappe.db.rollback(save_point="before_creation_state")
 			fail_count += 1
@@ -147,7 +149,10 @@ def job(deserialized_data, from_doctype, to_doctype):
 	show_job_status(fail_count, len(deserialized_data), to_doctype)
 
 
-def task(doc_name, from_doctype, to_doctype):
+def task(doc_name, from_doctype, to_doctype, accept_expired_quotation=0):
+	# //// Neoffice — `accept_expired_quotation`: the person was told this quotation had expired and went on (see `job`).
+	# //// It reaches quotation.validate_quotation_expiry in the args of the call, as the desk's own gesture sends it.
+	# //// A retry (`retry_failed_transactions`) never carries it: a quotation that failed for its date stays refused.
 	from erpnext.accounts.doctype.payment_entry import payment_entry
 	from erpnext.accounts.doctype.purchase_invoice import purchase_invoice
 	from erpnext.accounts.doctype.sales_invoice import sales_invoice
@@ -198,6 +203,10 @@ def task(doc_name, from_doctype, to_doctype):
 	frappe.flags.bulk_transaction = True
 	if to_doctype in ["Payment Entry"]:
 		obj = mapper[from_doctype][to_doctype](from_doctype, doc_name)
+	# //// Neoffice — the quotation mappers (the theme's bulk ones too) take the yes as `args`, like the desk's
+	# //// open_mapped_doc: only a row the person said yes to reaches this branch (the job reads the mark of its row).
+	elif from_doctype == "Quotation" and accept_expired_quotation:
+		obj = mapper[from_doctype][to_doctype](doc_name, args={"accept_expired_quotation": 1})
 	else:
 		obj = mapper[from_doctype][to_doctype](doc_name)
 

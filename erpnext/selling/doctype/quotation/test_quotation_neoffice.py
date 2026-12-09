@@ -10,16 +10,19 @@
 # //// calls submit(): submit() commits, and this must roll back cleanly. docstatus is set
 # //// on the column directly, which is all the statement looks at.
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import frappe
+from frappe.tests.roles import as_role
 from frappe.utils import add_days, nowdate
 
 
 class TestQuotationExpiryKeepsAccepted(unittest.TestCase):
 	@classmethod
 	def setUpClass(cls):
-		cls.company = frappe.db.get_value("Company", {}, "name")
+		# a real company: the `_Test Company` left by ERPNext's own suite has no fiscal year for the dates used here
+		companies = frappe.get_all("Company", pluck="name", order_by="creation")
+		cls.company = next((name for name in companies if not name.startswith("_Test")), None)
 		cls.customer = frappe.db.get_value("Customer", {"disabled": 0}, "name")
 		cls.item = frappe.db.get_value("Item", {"disabled": 0, "is_sales_item": 1}, "name")
 		if not (cls.company and cls.customer and cls.item):
@@ -111,7 +114,9 @@ class TestAnExpiredQuotationNeedsThePersonsYes(unittest.TestCase):
 
 	@classmethod
 	def setUpClass(cls):
-		cls.company = frappe.db.get_value("Company", {}, "name")
+		# a real company: the `_Test Company` left by ERPNext's own suite has no fiscal year for the dates used here
+		companies = frappe.get_all("Company", pluck="name", order_by="creation")
+		cls.company = next((name for name in companies if not name.startswith("_Test")), None)
 		cls.customer = frappe.db.get_value("Customer", {"disabled": 0}, "name")
 		cls.item = frappe.db.get_value("Item", {"disabled": 0, "is_sales_item": 1}, "name")
 		if not (cls.company and cls.customer and cls.item):
@@ -122,6 +127,7 @@ class TestAnExpiredQuotationNeedsThePersonsYes(unittest.TestCase):
 
 	def tearDown(self):
 		frappe.flags.pop("args", None)  # absent, never None: the mappers read frappe.flags.get("args", {})
+		frappe.flags.pop("bulk_transaction", None)  # left set by a bulk task that raised
 		frappe.db.rollback()
 
 	def _quotation(self, valid_till_in_days):
@@ -190,3 +196,87 @@ class TestAnExpiredQuotationNeedsThePersonsYes(unittest.TestCase):
 				quotation_module.make_sales_order(expired)
 			with self.assertRaises(frappe.ValidationError):
 				quotation_module.make_sales_invoice(expired)
+
+	def test_a_bulk_task_is_refused_without_the_yes_and_makes_the_order_with_it(self):
+		"""The list's bulk action runs `task` in a background job: it is the same decision, with the yes of its row."""
+		from erpnext.selling.doctype.quotation import quotation as quotation_module
+		from erpnext.utilities import bulk_transaction
+
+		expired = self._quotation(-1)
+		made = MagicMock()
+		with patch.object(quotation_module, "_make_sales_order", return_value=made), as_role("sales_user"):
+			with self.assertRaises(frappe.ValidationError):
+				bulk_transaction.task(expired, "Quotation", "Sales Order")
+			made.insert.assert_not_called()
+			frappe.flags.pop("bulk_transaction", None)
+
+			bulk_transaction.task(expired, "Quotation", "Sales Order", 1)
+			made.insert.assert_called_once()
+
+	def test_a_bulk_task_makes_the_invoice_with_the_yes_too(self):
+		from erpnext.selling.doctype.quotation import quotation as quotation_module
+		from erpnext.utilities import bulk_transaction
+
+		expired = self._quotation(-1)
+		made = MagicMock()
+		with patch.object(quotation_module, "_make_sales_invoice", return_value=made), as_role("sales_user"):
+			with self.assertRaises(frappe.ValidationError):
+				bulk_transaction.task(expired, "Quotation", "Sales Invoice")
+			frappe.flags.pop("bulk_transaction", None)
+
+			bulk_transaction.task(expired, "Quotation", "Sales Invoice", 1)
+			made.insert.assert_called_once()
+
+	def test_a_quotation_still_valid_needs_no_yes_in_a_bulk_task(self):
+		from erpnext.selling.doctype.quotation import quotation as quotation_module
+		from erpnext.utilities import bulk_transaction
+
+		valid = self._quotation(5)
+		made = MagicMock()
+		with patch.object(quotation_module, "_make_sales_order", return_value=made), as_role("sales_user"):
+			bulk_transaction.task(valid, "Quotation", "Sales Order")
+			made.insert.assert_called_once()
+
+	def test_the_job_carries_the_yes_of_each_row_and_only_that_one(self):
+		from erpnext.utilities import bulk_transaction
+
+		rows = [
+			{"name": "Q-YES", "accept_expired_quotation": 1},
+			{"name": "Q-TEXT", "accept_expired_quotation": "1"},
+			{"name": "Q-NONE"},
+			{"name": "Q-ZERO", "accept_expired_quotation": 0},
+			{"name": "Q-JUNK", "accept_expired_quotation": "yes"},
+		]
+		with patch.object(bulk_transaction, "task") as task, patch.object(
+			bulk_transaction, "create_log"
+		), patch.object(bulk_transaction, "show_job_status"):
+			bulk_transaction.job(rows, "Quotation", "Sales Order")
+
+		self.assertEqual(
+			[call.args for call in task.call_args_list],
+			[
+				("Q-YES", "Quotation", "Sales Order", 1),
+				("Q-TEXT", "Quotation", "Sales Order", 1),
+				("Q-NONE", "Quotation", "Sales Order", 0),
+				("Q-ZERO", "Quotation", "Sales Order", 0),
+				("Q-JUNK", "Quotation", "Sales Order", 0),
+			],
+		)
+
+	def test_a_retry_never_carries_a_yes(self):
+		"""A quotation that failed for its date stays refused when the log is retried: nobody said yes to the retry."""
+		from erpnext.utilities import bulk_transaction
+
+		log = frappe._dict(
+			name="LOG-1",
+			transaction_name="Q-1",
+			from_doctype="Quotation",
+			to_doctype="Sales Order",
+			creation="2026-12-09 10:00:00",
+		)
+		with patch.object(bulk_transaction, "task") as task, patch.object(
+			bulk_transaction, "succeeded_since", return_value=False
+		), patch.object(bulk_transaction, "update_log"):
+			bulk_transaction.retry_failed_transactions([log])
+
+		self.assertEqual([call.args for call in task.call_args_list], [("Q-1", "Quotation", "Sales Order")])
