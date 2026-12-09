@@ -140,6 +140,7 @@ erpnext.selling.QuotationController = class QuotationController extends erpnext.
 					!doc.valid_till ||
 					frappe.datetime.get_diff(doc.valid_till, frappe.datetime.get_today()) >= 0)
 			) {
+				//// Neoffice — « Sales Order » and its primary group moved above, out of this condition (see there).
 				this.frm.add_custom_button(__("Update Items"), () => {
 					erpnext.utils.update_child_items({
 						frm: this.frm,

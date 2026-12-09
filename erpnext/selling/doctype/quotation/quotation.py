@@ -429,6 +429,9 @@ def validate_quotation_expiry(source_name, args=None):
 		frappe.throw(_("Validity period of this quotation has ended."))
 
 
+# //// Neoffice — the reason the CI permission check asks for: the right is asked inside `get_mapped_doc` (read on the
+# //// quotation, create on the target; `ignore_permissions` is False on this path), not in this wrapper.
+# permission-check: ok get_mapped_doc asks read on the quotation and create on the target
 @frappe.whitelist()
 def make_sales_order(source_name: str, target_doc=None, args=None):
 	validate_quotation_expiry(source_name, args)  # //// Neoffice — args hold the person's yes
@@ -607,8 +610,10 @@ def get_opportunities_of_quotations(quotations: list[str]) -> set[str]:
 	return set(header_links + item_links)
 
 
+# //// Neoffice — as `make_sales_order`; `source_name` is annotated so that a JSON body cannot make it an operator.
+# permission-check: ok get_mapped_doc asks read on the quotation and create on the target
 @frappe.whitelist()
-def make_sales_invoice(source_name, target_doc=None, args=None):
+def make_sales_invoice(source_name: str, target_doc=None, args=None):
 	if frappe.db.get_value("Quotation", source_name, "status") == "Lost":
 		frappe.throw(_("Cannot create a Sales Invoice against Lost Quotation {0}.").format(source_name))
 
