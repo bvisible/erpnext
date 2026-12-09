@@ -394,8 +394,30 @@ def get_list_context(context=None):
 	return list_context
 
 
-def validate_quotation_expiry(source_name):
+def _expired_quotation_accepted(args=None):
+	# //// Neoffice — added function (no upstream equivalent). True when whoever asked for the order or the invoice was
+	# //// told the quotation had expired and went on: the desk's window sends `accept_expired_quotation` in the args of
+	# //// the call (`args` of map_docs, `frappe.flags.args` of make_mapped_doc, which sets them from the same JSON).
+	if isinstance(args, str):
+		try:
+			args = json.loads(args)
+		except ValueError:
+			args = None
+	for source in (args, frappe.flags.get("args")):
+		if isinstance(source, dict) and cint(source.get("accept_expired_quotation")):
+			return True
+	return False
+
+
+def validate_quotation_expiry(source_name, args=None):
 	if frappe.db.get_singles_value("Selling Settings", "allow_sales_order_creation_for_expired_quotation"):
+		return
+
+	# //// Neoffice — upstream refuses an expired quotation outright; the only way out was a new version with a new
+	# //// date, which sends the customer an offer they had already accepted. The desk now asks first (« This quotation
+	# //// has expired », « Convert anyway ») and says so in the call; a caller that does not say so (API, bulk, an
+	# //// agent) is refused as before. Remove with the setting's behaviour if upstream ever asks instead of refusing.
+	if _expired_quotation_accepted(args):
 		return
 
 	quotation = frappe.db.get_value("Quotation", source_name, ["transaction_date", "valid_till"], as_dict=1)
@@ -409,7 +431,7 @@ def validate_quotation_expiry(source_name):
 
 @frappe.whitelist()
 def make_sales_order(source_name: str, target_doc=None, args=None):
-	validate_quotation_expiry(source_name)
+	validate_quotation_expiry(source_name, args)  # //// Neoffice — args hold the person's yes
 	return _make_sales_order(source_name, target_doc, args=args)
 
 
@@ -590,7 +612,7 @@ def make_sales_invoice(source_name, target_doc=None, args=None):
 	if frappe.db.get_value("Quotation", source_name, "status") == "Lost":
 		frappe.throw(_("Cannot create a Sales Invoice against Lost Quotation {0}.").format(source_name))
 
-	validate_quotation_expiry(source_name)
+	validate_quotation_expiry(source_name, args)  # //// Neoffice — args hold the person's yes
 	return _make_sales_invoice(source_name, target_doc, args=args)
 
 

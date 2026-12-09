@@ -10,6 +10,7 @@
 # //// calls submit(): submit() commits, and this must roll back cleanly. docstatus is set
 # //// on the column directly, which is all the statement looks at.
 import unittest
+from unittest.mock import patch
 
 import frappe
 from frappe.utils import add_days, nowdate
@@ -96,3 +97,96 @@ class TestQuotationExpiryKeepsAccepted(unittest.TestCase):
 		lost = self._expired_quotation("Lost")
 		set_expired_status()
 		self.assertEqual(self._status(lost), "Lost")
+
+
+class TestAnExpiredQuotationNeedsThePersonsYes(unittest.TestCase):
+	"""An expired quotation is not a dead end (09.12). Upstream refuses to make an order or an invoice from it
+	and the only way out was a new version with a new date, which sends the customer an offer they had already
+	accepted. The desk asks first and says in the call that the person went on (`accept_expired_quotation`); a caller
+	that does not say it (API, bulk, an agent) is refused as before.
+
+	Only the decision is under test (the quotation is written, never submitted: submit() commits)."""
+
+	SETTING = "allow_sales_order_creation_for_expired_quotation"
+
+	@classmethod
+	def setUpClass(cls):
+		cls.company = frappe.db.get_value("Company", {}, "name")
+		cls.customer = frappe.db.get_value("Customer", {"disabled": 0}, "name")
+		cls.item = frappe.db.get_value("Item", {"disabled": 0, "is_sales_item": 1}, "name")
+		if not (cls.company and cls.customer and cls.item):
+			raise unittest.SkipTest("no company / customer / item on this site")
+
+	def setUp(self):
+		frappe.db.set_single_value("Selling Settings", self.SETTING, 0)
+
+	def tearDown(self):
+		frappe.flags.pop("args", None)  # absent, never None: the mappers read frappe.flags.get("args", {})
+		frappe.db.rollback()
+
+	def _quotation(self, valid_till_in_days):
+		doc = frappe.get_doc(
+			{
+				"doctype": "Quotation",
+				"quotation_to": "Customer",
+				"party_name": self.customer,
+				"company": self.company,
+				"transaction_date": add_days(nowdate(), -30),
+				"valid_till": add_days(nowdate(), valid_till_in_days),
+				"order_type": "Sales",
+				"items": [{"item_code": self.item, "qty": 1, "rate": 100}],
+			}
+		)
+		doc.insert(ignore_permissions=True)
+		frappe.db.set_value("Quotation", doc.name, "docstatus", 1, update_modified=False)
+		return doc.name
+
+	def _validate(self, name, args=None):
+		from erpnext.selling.doctype.quotation.quotation import validate_quotation_expiry
+
+		return validate_quotation_expiry(name, args)
+
+	def test_it_is_refused_without_the_persons_yes(self):
+		expired = self._quotation(-1)
+		with self.assertRaises(frappe.ValidationError):
+			self._validate(expired)
+
+	def test_the_yes_in_the_args_lets_it_through(self):
+		expired = self._quotation(-1)
+		self._validate(expired, {"accept_expired_quotation": 1})
+		self._validate(expired, '{"accept_expired_quotation": 1}')
+
+	def test_the_yes_of_make_mapped_doc_lets_it_through(self):
+		"""make_mapped_doc (the desk's open_mapped_doc) hands the args of the call to the mapper in frappe.flags."""
+		expired = self._quotation(-1)
+		frappe.flags.args = frappe._dict({"accept_expired_quotation": 1})
+		self._validate(expired)
+
+	def test_a_no_and_a_garbled_call_are_no_yes(self):
+		expired = self._quotation(-1)
+		for args in ({"accept_expired_quotation": 0}, "not json", ["accept_expired_quotation"], {}):
+			with self.assertRaises(frappe.ValidationError, msg=repr(args)):
+				self._validate(expired, args)
+
+	def test_a_quotation_still_valid_asks_nothing(self):
+		self._validate(self._quotation(5))
+
+	def test_the_setting_that_lets_an_expired_quotation_through_still_does(self):
+		expired = self._quotation(-1)
+		frappe.db.set_single_value("Selling Settings", self.SETTING, 1)
+		self._validate(expired)
+
+	def test_the_order_and_the_invoice_take_the_yes(self):
+		from erpnext.selling.doctype.quotation import quotation as quotation_module
+
+		expired = self._quotation(-1)
+		yes = {"accept_expired_quotation": 1}
+		with patch.object(quotation_module, "_make_sales_order", return_value="order"), patch.object(
+			quotation_module, "_make_sales_invoice", return_value="invoice"
+		):
+			self.assertEqual(quotation_module.make_sales_order(expired, args=yes), "order")
+			self.assertEqual(quotation_module.make_sales_invoice(expired, args=yes), "invoice")
+			with self.assertRaises(frappe.ValidationError):
+				quotation_module.make_sales_order(expired)
+			with self.assertRaises(frappe.ValidationError):
+				quotation_module.make_sales_invoice(expired)
