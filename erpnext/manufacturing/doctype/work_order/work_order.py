@@ -24,6 +24,7 @@ from frappe.utils import (
 )
 from pypika import functions as fn
 
+from erpnext import get_company_currency
 from erpnext.manufacturing.doctype.bom.bom import (
 	get_bom_items_as_dict,
 	validate_production_bom,
@@ -192,7 +193,7 @@ class WorkOrder(Document):
 		):
 			self.set_required_items(reset_only_qty=len(self.get("required_items")))
 		else:
-			self.set_rate_for_edited_items()
+			self.set_details_for_edited_items()
 
 		self.set_required_item_amounts()
 		self.validate_operations_sequence()
@@ -237,6 +238,9 @@ class WorkOrder(Document):
 
 	def sync_operations_with_bom(self, previous):
 		if previous is None:
+			# never filled from the BOM, as the API and reports can leave it; the form fills both tables
+			if not self.operations and not self.required_items:
+				self.set_work_order_operations()
 			return
 
 		if previous.bom_no != self.bom_no or previous.use_multi_level_bom != self.use_multi_level_bom:
@@ -379,6 +383,10 @@ class WorkOrder(Document):
 			self.wip_warehouse = frappe.db.get_single_value("Manufacturing Settings", "default_wip_warehouse")
 		if not self.fg_warehouse:
 			self.fg_warehouse = self.get_default_fg_warehouse()
+		if not self.scrap_warehouse:
+			self.scrap_warehouse = frappe.db.get_single_value(
+				"Manufacturing Settings", "default_scrap_warehouse"
+			)
 
 	def get_default_fg_warehouse(self):
 		return (
@@ -419,13 +427,13 @@ class WorkOrder(Document):
 			self.actual_operating_cost if self.actual_operating_cost else self.planned_operating_cost
 		)
 
-		self.total_operating_cost = (
-			flt(self.additional_operating_cost) + flt(variable_cost) + flt(self.corrective_operation_cost)
+		self.total_operating_cost = flt(
+			flt(self.additional_operating_cost) + flt(variable_cost) + flt(self.corrective_operation_cost),
+			self.precision("total_operating_cost"),
 		)
 
-	@staticmethod
-	def set_operation_cost(d, job_card_costs):
-		if not d.hour_rate and d.workstation:
+	def set_operation_cost(self, d, job_card_costs):
+		if d.workstation and (not d.hour_rate or self.has_stale_hour_rate(d)):
 			d.hour_rate = get_hour_rate(d.workstation)
 
 		d.planned_operating_cost = flt(
@@ -436,16 +444,37 @@ class WorkOrder(Document):
 			actual_cost = flt(d.hour_rate) * (flt(d.actual_operation_time) / 60.0)
 		d.actual_operating_cost = flt(actual_cost, d.precision("actual_operating_cost"))
 
+	def has_stale_hour_rate(self, row):
+		"""Workstation changed but the hour rate did not, e.g. through the API."""
+		before = self.get_doc_before_save()
+		previous = before and before.get("operations", {"name": row.name})
+		return bool(previous) and (
+			previous[0].workstation != row.workstation and flt(previous[0].hour_rate) == flt(row.hour_rate)
+		)
+
 	def get_job_card_operating_costs(self):
 		if self.docstatus != 1 or not self.get("operations"):
 			return {}
 
 		job_card = frappe.qb.DocType("Job Card")
+		operation = frappe.qb.DocType("Work Order Operation")
+		workstation = frappe.qb.DocType("Workstation")
+		# Job Cards made before they stored a rate: the operation's rate on its workstation, else their workstation's
+		legacy_rate = (
+			Case()
+			.when(job_card.workstation == operation.workstation, operation.hour_rate)
+			.else_(IfNull(workstation.hour_rate, 0))
+		)
+		hour_rate = Case().when(IfNull(job_card.hour_rate, 0) == 0, legacy_rate).else_(job_card.hour_rate)
 		rows = (
 			frappe.qb.from_(job_card)
+			.join(operation)
+			.on(operation.name == job_card.operation_id)
+			.left_join(workstation)
+			.on(workstation.name == job_card.workstation)
 			.select(
 				job_card.operation_id,
-				Sum(job_card.total_time_in_mins * job_card.hour_rate / 60.0).as_("cost"),
+				Sum(job_card.total_time_in_mins * hour_rate / 60.0).as_("cost"),
 			)
 			.where(
 				(job_card.work_order == self.name)
@@ -457,7 +486,7 @@ class WorkOrder(Document):
 		return {row.operation_id: flt(row.cost) for row in rows}
 
 	def validate_work_order_against_so(self):
-		# already ordered qty
+		# already ordered qty; sub-assembly Work Orders make input for the parent assembly, not the qty sold
 		wo = frappe.qb.DocType("Work Order")
 		ordered_qty_against_so = (
 			frappe.qb.from_(wo)
@@ -465,8 +494,9 @@ class WorkOrder(Document):
 			.where(
 				(wo.production_item == self.production_item)
 				& (wo.sales_order == self.sales_order)
-				& (wo.docstatus < 2)
+				& (wo.docstatus == 1)
 				& (wo.name != self.name)
+				& (IfNull(wo.production_plan_sub_assembly_item, "") == "")
 			)
 		).run()[0][0]
 
@@ -475,13 +505,13 @@ class WorkOrder(Document):
 		# get qty from Sales Order Item table
 		so_item_qty = frappe.db.sql(
 			"""select sum(stock_qty) from `tabSales Order Item`
-			where parent = %s and item_code = %s""",
+			where parent = %s and item_code = %s and docstatus = 1""",
 			(self.sales_order, self.production_item),
 		)[0][0]
 		# get qty from Packing Item table
 		dnpi_qty = frappe.db.sql(
 			"""select sum(qty) from `tabPacked Item`
-			where parent = %s and parenttype = 'Sales Order' and item_code = %s""",
+			where parent = %s and parenttype = 'Sales Order' and item_code = %s and docstatus = 1""",
 			(self.sales_order, self.production_item),
 		)[0][0]
 		# total qty in SO
@@ -493,8 +523,10 @@ class WorkOrder(Document):
 
 		if total_qty > so_qty + (allowance_percentage / 100 * so_qty):
 			frappe.throw(
-				_("Cannot produce more Item {0} than Sales Order quantity {1}").format(
-					self.production_item, so_qty
+				_("Cannot produce more Item {0} than Sales Order quantity {1} {2}").format(
+					get_link_to_form("Item", self.production_item),
+					frappe.bold(so_qty),
+					frappe.bold(frappe.get_value("Item", self.production_item, "stock_uom")),
 				),
 				OverProductionError,
 			)
@@ -522,7 +554,11 @@ class WorkOrder(Document):
 		elif self.docstatus == 1:
 			if status not in ["Closed", "Stopped"]:
 				status = "Not Started"
-				if flt(self.material_transferred_for_manufacturing) > 0 or self.has_transferred_material():
+				if (
+					flt(self.material_transferred_for_manufacturing) > 0
+					or self.has_transferred_material()
+					or self.has_consumed_material()
+				):
 					status = "In Process"
 
 				precision = frappe.get_precision("Work Order", "produced_qty")
@@ -559,6 +595,19 @@ class WorkOrder(Document):
 			)
 		).run()[0][0]
 		return flt(qty) > 0
+
+	def has_consumed_material(self):
+		"""True if a submitted Material Consumption entry exists, e.g. on a skip-transfer order."""
+		return bool(
+			frappe.db.exists(
+				"Stock Entry",
+				{
+					"work_order": self.name,
+					"docstatus": 1,
+					"purpose": "Material Consumption for Manufacture",
+				},
+			)
+		)
 
 	def update_work_order_qty(self):
 		"""Update **Manufactured Qty** and **Material Transferred for Qty** in Work Order
@@ -635,9 +684,21 @@ class WorkOrder(Document):
 		)
 
 		if purpose == "Manufacture":
-			query = query.select(Sum(table.fg_completed_qty) - Sum(table.process_loss_qty))
+			child = frappe.qb.DocType("Stock Entry Detail")
+			query = (
+				query.join(child)
+				.on(table.name == child.parent)
+				.select(Sum(child.transfer_qty))
+				.where(child.is_finished_item == 1)
+			)
 		else:
-			query = query.select(Sum(table.fg_completed_qty))
+			job_card = frappe.qb.DocType("Job Card")
+			query = (
+				query.left_join(job_card)
+				.on(table.job_card == job_card.name)
+				.where(IfNull(job_card.is_corrective_job_card, 0) == 0)
+				.select(Sum(table.fg_completed_qty))
+			)
 
 		return flt(query.run()[0][0])
 
@@ -677,18 +738,23 @@ class WorkOrder(Document):
 	def before_submit(self):
 		self.create_serial_no_batch_no()
 
-	def on_submit(self):
+	def validate_warehouse(self):
 		if not self.wip_warehouse and not self.skip_transfer:
 			frappe.throw(_("Work-in-Progress Warehouse is required before Submit"))
 		if not self.fg_warehouse:
 			frappe.throw(_("For Warehouse is required before Submit"))
+		for row in self.required_items:
+			if not row.source_warehouse:
+				frappe.throw(
+					_("Row #{0}: Source Warehouse is required for item {1} before Submit").format(
+						row.idx, get_link_to_form("Item", row.item_code)
+					)
+				)
 
-		if self.production_plan and frappe.db.exists(
-			"Production Plan Item Reference", {"parent": self.production_plan}
-		):
-			self.update_work_order_qty_in_combined_so()
-		else:
-			self.update_work_order_qty_in_so()
+	def on_submit(self):
+		self.validate_warehouse()
+
+		self.update_work_order_qty_in_sales_orders()
 
 		self.update_ordered_qty()
 		self.update_reserved_qty_for_production()
@@ -703,12 +769,7 @@ class WorkOrder(Document):
 		self.on_close_or_cancel()
 
 	def on_close_or_cancel(self):
-		if self.production_plan and frappe.db.exists(
-			"Production Plan Item Reference", {"parent": self.production_plan}
-		):
-			self.update_work_order_qty_in_combined_so()
-		else:
-			self.update_work_order_qty_in_so()
+		self.update_work_order_qty_in_sales_orders()
 
 		self.update_completed_qty_in_material_request()
 		self.update_planned_qty()
@@ -897,14 +958,33 @@ class WorkOrder(Document):
 
 		for idx, row in enumerate(self.operations):
 			qty = self.qty
+			card_times = []
 			while qty > 0:
 				qty = split_qty_based_on_batch_size(self, row, qty)
 				if row.job_card_qty > 0:
 					self.prepare_data_for_job_card(row, idx, plan_days, enable_capacity_planning)
+					card_times.append(
+						(get_datetime(row.planned_start_time), get_datetime(row.planned_end_time))
+					)
 
-		planned_end_date = self.operations and self.operations[-1].planned_end_time
-		if planned_end_date:
-			self.db_set("planned_end_date", planned_end_date)
+			self.set_batch_operation_time(row, card_times)
+
+		# operations with the same Sequence ID run in parallel, so the last row may not end last
+		end_times = [get_datetime(row.planned_end_time) for row in self.operations if row.planned_end_time]
+		if end_times:
+			self.db_set("planned_end_date", max(end_times))
+
+	@staticmethod
+	def set_batch_operation_time(row, card_times):
+		"""Batch cards can be scheduled out of order, so the operation spans all of them."""
+		if len(card_times) < 2:
+			return
+
+		start = min(start for start, _end in card_times)
+		end = max(end for _start, end in card_times)
+		if (start, end) != card_times[-1]:
+			row.planned_start_time, row.planned_end_time = start, end
+			row.db_update()
 
 	def prepare_data_for_job_card(self, row, idx, plan_days, enable_capacity_planning):
 		self.set_operation_start_end_time(row, idx)
@@ -1078,6 +1158,20 @@ class WorkOrder(Document):
 			else:
 				doc.update_raw_material_bin_qty({d.item_code for d in self.required_items})
 
+	def update_work_order_qty_in_sales_orders(self):
+		# a plan row that kept its Sales Order has no references
+		has_own_order = self.production_plan_item and frappe.db.get_value(
+			"Production Plan Item", self.production_plan_item, "sales_order"
+		)
+		if (
+			not has_own_order
+			and self.production_plan
+			and frappe.db.exists("Production Plan Item Reference", {"parent": self.production_plan})
+		):
+			self.update_work_order_qty_in_combined_so()
+		else:
+			self.update_work_order_qty_in_so()
+
 	def update_work_order_qty_in_so(self):
 		if (not self.sales_order and not self.sales_order_item) or self.production_plan_sub_assembly_item:
 			return
@@ -1101,7 +1195,9 @@ class WorkOrder(Document):
 			"Sales Order Item",
 			self.sales_order_item,
 			"work_order_qty",
-			flt(work_order_qty / total_bundle_qty, 2),
+			flt(
+				work_order_qty / total_bundle_qty, frappe.get_precision("Sales Order Item", "work_order_qty")
+			),
 		)
 
 	def get_work_order_qty_against_sales_order(self):
@@ -1109,14 +1205,16 @@ class WorkOrder(Document):
 		query = (
 			frappe.qb.from_(wo)
 			.select(Sum(qty_against_sales_order(wo, wo.qty)))
-			.where((wo.sales_order == self.sales_order) & (wo.docstatus == 1))
+			.where(
+				(wo.sales_order == self.sales_order)
+				& (wo.sales_order_item == self.sales_order_item)
+				& (wo.docstatus == 1)
+			)
 		)
 		if self.product_bundle_item:
 			query = query.where(wo.product_bundle_item == self.product_bundle_item)
 		else:
-			query = query.where(
-				(wo.production_item == self.production_item) & (wo.sales_order_item == self.sales_order_item)
-			)
+			query = query.where(wo.production_item == self.production_item)
 
 		return query.run(as_list=1)
 
@@ -1485,17 +1583,19 @@ class WorkOrder(Document):
 
 			self.set_available_qty()
 
-	def set_rate_for_edited_items(self):
-		"""Fetch rate afresh for rows whose item was added or changed by hand."""
+	def set_details_for_edited_items(self):
+		"""Fetch item details and rate afresh for rows whose item was added or changed by hand."""
 		previous = self.get_doc_before_save()
-		previous_items = {d.name: d.item_code for d in previous.required_items} if previous else {}
+		previous_rows = {d.name: d for d in previous.required_items} if previous else {}
 		bom_items = get_bom_items_as_dict(self.bom_no, self.company, fetch_exploded=self.use_multi_level_bom)
-		edited_rows = [d for d in self.get("required_items") if is_edited_item(d, previous_items, bom_items)]
+		edited_rows = [d for d in self.get("required_items") if is_edited_item(d, previous_rows, bom_items)]
 		if not edited_rows:
 			return
 
 		bom_doc = frappe.get_cached_doc("BOM", self.bom_no)
 		for d in edited_rows:
+			if d.item_code:
+				set_item_details(d, previous_rows.get(d.name))
 			d.rate = flt(get_raw_material_rate(d, self, bom_doc), d.precision("rate"))
 
 	def set_required_item_amounts(self):
@@ -1505,21 +1605,28 @@ class WorkOrder(Document):
 	def update_transferred_qty_for_required_items(self):
 		ste = frappe.qb.DocType("Stock Entry")
 		ste_child = frappe.qb.DocType("Stock Entry Detail")
+		job_card = frappe.qb.DocType("Job Card")
+		has_job_card = IfNull(ste.job_card, "") != ""
 
 		query = (
 			frappe.qb.from_(ste)
 			.inner_join(ste_child)
 			.on(ste_child.parent == ste.name)
+			.left_join(job_card)
+			.on(ste.job_card == job_card.name)
 			.select(
 				ste_child.item_code,
 				ste_child.original_item,
-				fn.Sum(ste_child.transfer_qty).as_("qty"),
+				fn.Sum(
+					Case().when(ste.is_return == 1, -ste_child.transfer_qty).else_(ste_child.transfer_qty)
+				).as_("qty"),
 			)
 			.where(
 				(ste.docstatus == 1)
 				& (ste.work_order == self.name)
 				& (ste.purpose == "Material Transfer for Manufacture")
-				& (ste.is_return == 0)
+				& ((ste.is_return == 0) | has_job_card)
+				& (IfNull(job_card.is_corrective_job_card, 0) == 0)
 			)
 			.groupby(ste_child.item_code, ste_child.original_item)
 		)
@@ -1544,10 +1651,10 @@ class WorkOrder(Document):
 		if self.operations and self.transfer_material_against == "Job Card":
 			return
 
-		# When fg_completed_qty > 0 (direct stock entries, excess transfer), preserve the
+		# When only direct stock entries (fg_completed_qty > 0) transferred, preserve the
 		# SUM(fg_completed_qty) approach so excess-transfer tracking works correctly.
 		sum_fg_completed_qty = self.get_transferred_or_manufactured_qty("Material Transfer for Manufacture")
-		if sum_fg_completed_qty:
+		if sum_fg_completed_qty and not self._has_transfer_without_for_quantity():
 			self.db_set("material_transferred_for_manufacturing", sum_fg_completed_qty)
 			return
 
@@ -1567,8 +1674,24 @@ class WorkOrder(Document):
 			for item_code, required_qty in required_by_item.items()
 		)
 		min_fraction = min(min_fraction, 1.0)
-		material_transferred = min_fraction * flt(self.qty)
-		self.db_set("material_transferred_for_manufacturing", material_transferred)
+		material_transferred = max(min_fraction * flt(self.qty), sum_fg_completed_qty)
+		self.db_set(
+			"material_transferred_for_manufacturing",
+			flt(material_transferred, self.precision("material_transferred_for_manufacturing")),
+		)
+
+	def _has_transfer_without_for_quantity(self):
+		return frappe.db.exists(
+			"Stock Entry",
+			{
+				"work_order": self.name,
+				"docstatus": 1,
+				"purpose": "Material Transfer for Manufacture",
+				"is_return": 0,
+				"fg_completed_qty": 0,
+				"job_card": ("is", "not set"),
+			},
+		)
 
 	def update_returned_qty(self):
 		ste = frappe.qb.DocType("Stock Entry")
@@ -1588,6 +1711,7 @@ class WorkOrder(Document):
 				& (ste.work_order == self.name)
 				& (ste.purpose == "Material Transfer for Manufacture")
 				& (ste.is_return == 1)
+				& (IfNull(ste.job_card, "") == "")
 			)
 			.groupby(ste_child.item_code)
 		)
@@ -1596,7 +1720,8 @@ class WorkOrder(Document):
 		returned_dict = frappe._dict({d.original_item or d.item_code: d.qty for d in data})
 
 		for row in self.required_items:
-			row.db_set("returned_qty", (returned_dict.get(row.item_code) or 0.0), update_modified=False)
+			returned_qty = min(flt(returned_dict.get(row.item_code)), flt(row.transferred_qty))
+			row.db_set("returned_qty", returned_qty, update_modified=False)
 
 	def update_consumed_qty_for_required_items(self):
 		"""
@@ -1631,6 +1756,8 @@ class WorkOrder(Document):
 	def make_bom(self):
 		bom = frappe.new_doc("BOM")
 		bom.item = self.production_item
+		bom.company = self.company
+		bom.currency = get_company_currency(self.company)
 		bom.conversion_rate = 1
 		bom.quantity = flt(self.produced_qty) or flt(self.qty)
 
@@ -1654,7 +1781,7 @@ class WorkOrder(Document):
 			.on(se.name == sed.parent)
 			.select(sed.item_code, sed.s_warehouse, Sum(sed.transfer_qty).as_("qty"))
 			.where(
-				(se.purpose == "Manufacture")
+				se.purpose.isin(["Manufacture", "Material Consumption for Manufacture"])
 				& (sed.t_warehouse.isnull() | (sed.t_warehouse == ""))
 				& (se.docstatus == 1)
 				& (se.work_order == self.name)
@@ -1925,10 +2052,22 @@ def get_raw_material_rate(args, wo_doc, bom_doc):
 	return rate * flt(bom_doc.conversion_rate or 1)
 
 
-def is_edited_item(row, previous_items, bom_items):
-	if row.name in previous_items:
-		return previous_items[row.name] != row.item_code
-	return not row.rate or row.item_code not in bom_items
+def set_item_details(row, previous_row):
+	details = frappe.get_cached_value(
+		"Item",
+		row.item_code,
+		["item_name", "description", "allow_alternative_item", "include_item_in_manufacturing"],
+		as_dict=True,
+	)
+	# details the form fetched for the new item are kept, the user may have changed its checks
+	if row.item_name != details.item_name or (previous_row and previous_row.item_name == row.item_name):
+		row.update(details)
+
+
+def is_edited_item(row, previous_rows, bom_items):
+	if row.name in previous_rows:
+		return previous_rows[row.name].item_code != row.item_code
+	return not row.rate or not row.item_name or row.item_code not in bom_items
 
 
 def get_template_rm_item(wo_doc, item_code):
@@ -2028,7 +2167,9 @@ def make_stock_entry(
 @frappe.whitelist()
 def get_disassembly_available_qty(stock_entry_name: str, current_se_name: str | None = None) -> float:
 	frappe.has_permission("Stock Entry", "read", doc=stock_entry_name, throw=True)
-	se = frappe.db.get_value("Stock Entry", stock_entry_name, ["fg_completed_qty"], as_dict=True)
+	se = frappe.db.get_value(
+		"Stock Entry", stock_entry_name, ["fg_completed_qty", "process_loss_qty"], as_dict=True
+	)
 	if not se:
 		return 0.0
 
@@ -2046,7 +2187,7 @@ def get_disassembly_available_qty(stock_entry_name: str, current_se_name: str | 
 	)
 
 	return flt(
-		flt(se.fg_completed_qty) - already_disassembled,
+		flt(se.fg_completed_qty) - flt(se.process_loss_qty) - already_disassembled,
 		frappe.get_precision("Stock Entry", "fg_completed_qty"),
 	)
 
@@ -2363,6 +2504,7 @@ def get_reserved_qty_for_production(
 			((wo.skip_transfer == 0) & (wo_item.transferred_qty > wo_item.required_qty)), 0.0
 		)
 		qty_field = qty_field.when(wo.skip_transfer == 0, wo_item.required_qty - wo_item.transferred_qty)
+		qty_field = qty_field.when(wo_item.consumed_qty > wo_item.required_qty, 0.0)
 		qty_field = qty_field.else_(wo_item.required_qty - wo_item.consumed_qty)
 
 	query = (
@@ -2405,6 +2547,7 @@ def make_stock_return_entry(work_order):
 		return
 
 	stock_entry = frappe.new_doc("Stock Entry")
+	stock_entry.company = wo_doc.company
 	stock_entry.from_bom = 1
 	stock_entry.is_return = 1
 	stock_entry.work_order = work_order

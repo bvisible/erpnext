@@ -5,8 +5,10 @@
 import frappe
 import frappe.share
 from frappe import _
+from frappe.contacts.doctype.address.address import get_default_address
 from frappe.utils import cint, flt, get_time, now_datetime
 
+from erpnext.accounts.party import complete_contact_details, get_default_contact, render_address
 from erpnext.controllers.status_updater import StatusUpdater
 from erpnext.setup.doctype.uom.uom import validate_uoms_are_enabled
 
@@ -158,7 +160,8 @@ class TransactionBase(StatusUpdater):
 		return prev_doc_detail_map
 
 	def validate_rate_with_reference_doc(self, ref_details):
-		if self.get("is_internal_supplier"):
+		# a Quotation's rate binds the Sales Order even for an internal transfer
+		if self.doctype != "Sales Order" and self.is_internal_transfer():
 			return
 
 		buying_doctypes = ["Purchase Order", "Purchase Invoice", "Purchase Receipt"]
@@ -179,29 +182,43 @@ class TransactionBase(StatusUpdater):
 		stop_actions = []
 		for ref_dt, ref_dn_field, ref_link_field in ref_details:
 			reference_names = [d.get(ref_link_field) for d in self.get("items") if d.get(ref_link_field)]
-			reference_details = self.get_reference_details(reference_names, ref_dt + " Item")
+			reference_rows = self.get_reference_rows(reference_names, ref_dt + " Item")
 			for d in self.get("items"):
 				if d.get(ref_link_field):
-					ref_rate = reference_details.get(d.get(ref_link_field))
+					ref_row = reference_rows.get(d.get(ref_link_field))
 
-					if abs(flt(d.rate - ref_rate, d.precision("rate"))) >= 0.01:
+					if abs(flt(d.rate - ref_row.rate, d.precision("rate"))) >= 0.01:
 						if action == "Stop":
 							if role_allowed_to_override not in frappe.get_roles():
 								stop_actions.append(
-									_("Row #{0}: Rate must be same as {1}: {2} ({3} / {4})").format(
-										d.idx, ref_dt, d.get(ref_dn_field), d.rate, ref_rate
-									)
+									self.get_rate_mismatch_message(d, ref_dt, d.get(ref_dn_field), ref_row)
 								)
 						else:
 							frappe.msgprint(
-								_("Row #{0}: Rate must be same as {1}: {2} ({3} / {4})").format(
-									d.idx, ref_dt, d.get(ref_dn_field), d.rate, ref_rate
-								),
+								self.get_rate_mismatch_message(d, ref_dt, d.get(ref_dn_field), ref_row),
 								title=_("Warning"),
 								indicator="orange",
 							)
 		if stop_actions:
 			frappe.throw(stop_actions, as_list=True)
+
+	def get_rate_mismatch_message(self, row, ref_dt, ref_dn, ref_row):
+		from erpnext.stock.get_item_details import has_source_doc_permission
+
+		# the rate comes from ref_row, so check the document that holds it
+		if has_source_doc_permission(ref_dt, ref_row.parent, frappe.session.user):
+			return _("Row #{0}: Rate must be same as {1}: {2} ({3} / {4})").format(
+				row.idx, ref_dt, ref_dn, row.rate, ref_row.rate
+			)
+		return _("Row #{0}: Rate must be same as {1}: {2}").format(row.idx, ref_dt, ref_dn)
+
+	def get_reference_rows(self, reference_names, reference_doctype):
+		rows = frappe.get_all(
+			reference_doctype,
+			filters={"name": ("in", reference_names)},
+			fields=["name", "rate", "parent"],
+		)
+		return {row.name: row for row in rows}
 
 	def get_reference_details(self, reference_names, reference_doctype):
 		return frappe._dict(
@@ -240,6 +257,7 @@ class TransactionBase(StatusUpdater):
 
 		        doc.reset_default_field_value("set_from_warehouse", "items", "from_warehouse")
 		"""
+		self.copy_changed_default_field(default_field, child_table, child_table_field)
 		child_table_values = set()
 
 		for row in self.get(child_table):
@@ -250,6 +268,91 @@ class TransactionBase(StatusUpdater):
 
 		if len(child_table_values) > 1:
 			self.set(default_field, None)
+
+	def copy_changed_default_field(self, default_field: str, child_table: str, child_table_field: str):
+		"""Copy a "Set default X" field changed since the last save to the saved rows, as the form does.
+		If the same update changed any row, the rows are kept as sent."""
+		before = self.get_doc_before_save()
+		value = self.get(default_field)
+		if not before or not value or before.get(default_field) == value:
+			return
+
+		# packed rows only take the source: a target there is kept even on a non-internal transfer
+		tables = (child_table, "packed_items") if default_field == "set_warehouse" else (child_table,)
+		saved_values = {
+			row.name: row.get(child_table_field) for table in tables for row in before.get(table) or []
+		}
+		saved_rows = [row for table in tables for row in self.get(table) or [] if row.name in saved_values]
+		if any(row.get(child_table_field) != saved_values[row.name] for row in saved_rows):
+			return
+
+		for row in saved_rows:
+			if default_field != "set_warehouse" or not row.get("delivered_by_supplier"):
+				row.set(child_table_field, value)
+
+		# the save checked User Permissions on the rows before this copy
+		self.check_permission("write")
+
+	def set_values_not_sent(self, values: dict) -> None:
+		for fieldname, value in values.items():
+			if self.meta.has_field(fieldname) and not self.is_value_sent(fieldname):
+				self.set(fieldname, value)
+
+	def is_value_sent(self, fieldname: str) -> bool:
+		"""On insert a value other than the default, on save a changed one."""
+		before_save = self.get_doc_before_save()
+		if before_save:
+			return self.get(fieldname) != before_save.get(fieldname)
+
+		value = self.get(fieldname)
+		return bool(value) and value != frappe.new_doc(self.doctype, as_dict=True).get(fieldname)
+
+	def set_customer_details(self) -> None:
+		"""Fetch the customer's name, groups, address and contact, as the form does."""
+		if self.customer and self.has_value_changed("customer"):
+			self.set_values_not_sent(
+				frappe.get_cached_value(
+					"Customer", self.customer, ["customer_name", "territory", "customer_group"], as_dict=True
+				)
+			)
+
+		self.set_party_address_and_contact("Customer", "customer")
+
+	def set_party_address_and_contact(self, party_type: str, party_field: str) -> None:
+		"""Default the party's address and contact, then fill their details, as the form does."""
+		party = self.get(party_field)
+		party_changed = party and self.has_value_changed(party_field)
+		if party_changed:
+			self.set_values_not_sent(
+				{
+					"customer_address": self.get_readable_default_address(party_type, party),
+					"contact_person": get_default_contact(party_type, party),
+				}
+			)
+
+		address_changed = party_changed or self.has_value_changed("customer_address")
+		if address_changed and not self.is_value_sent("address_display"):
+			address = self.get("customer_address")
+			self.address_display = address and render_address(
+				address, check_permissions=not self.flags.ignore_permissions
+			)
+
+		self.set_contact_details()
+
+	def get_readable_default_address(self, party_type: str, party: str) -> str | None:
+		"""The party's default address, skipped when the user may not read it."""
+		address = get_default_address(party_type, party)
+		if self.flags.ignore_permissions or frappe.has_permission("Address", "read", address):
+			return address
+
+	def set_contact_details(self) -> None:
+		"""Contact fields follow the contact person, as the form does."""
+		if not self.has_value_changed("contact_person"):
+			return
+
+		details = frappe._dict(contact_person=self.get("contact_person"))
+		complete_contact_details(details)
+		self.set_values_not_sent(details)
 
 	def validate_currency_for_receivable_payable_and_advance_account(self):
 		if self.doctype in ["Customer", "Supplier"]:

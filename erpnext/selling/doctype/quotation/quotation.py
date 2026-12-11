@@ -12,6 +12,10 @@ from frappe.utils import cint, flt, getdate, nowdate
 from erpnext.accounts.doctype.pricing_rule.utils import validate_coupon_code
 from erpnext.controllers.mapper import get_qty_already_mapped
 from erpnext.controllers.selling_controller import SellingController
+from erpnext.manufacturing.doctype.blanket_order.blanket_order import (
+	clear_unticked_blanket_orders,
+	validate_against_blanket_order,
+)
 
 form_grid_templates = {"items": "templates/form_grid/item_grid.html"}
 
@@ -134,6 +138,7 @@ class Quotation(SellingController):
 	def before_validate(self):
 		self.set_has_unit_price_items()
 		self.flags.allow_zero_qty = self.has_unit_price_items
+		clear_unticked_blanket_orders(self)
 
 	def validate(self):
 		super().validate()
@@ -146,6 +151,7 @@ class Quotation(SellingController):
 			validate_coupon_code(self.coupon_code, customer)
 
 		self.set_customer_name()
+		validate_against_blanket_order(self)
 		if self.items:
 			self.with_items = 1
 

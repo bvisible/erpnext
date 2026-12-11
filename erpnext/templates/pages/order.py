@@ -2,18 +2,29 @@
 # License: GNU General Public License v3. See license.txt
 
 import frappe
-from frappe import _
 from frappe.sessions import get_csrf_token
 
 from erpnext.accounts.doctype.payment_request.payment_request import (
+	PORTAL_PAYABLE_DOCTYPES,
 	get_amount,
+)
+from erpnext.controllers.website_list_for_contact import has_website_permission
+
+PORTAL_ORDER_DOCTYPES = (
+	"Quotation",
+	"Sales Order",
+	"Delivery Note",
+	"Sales Invoice",
+	"Supplier Quotation",
+	"Purchase Order",
+	"Purchase Invoice",
 )
 
 
 def get_context(context):
 	context.no_cache = 1
 	context.show_sidebar = True
-	context.doc = frappe.get_doc(frappe.form_dict.doctype, frappe.form_dict.name)
+	context.doc = get_permitted_doc(frappe.form_dict.doctype, frappe.form_dict.name)
 	if hasattr(context.doc, "set_indicator"):
 		context.doc.set_indicator()
 
@@ -33,8 +44,8 @@ def get_context(context):
 	else:
 		context.print_format = "Standard"
 
-	if not (context.doc.has_permission("read") or frappe.has_website_permission(context.doc)):
-		frappe.throw(_("Not Permitted"), frappe.PermissionError)
+	if not frappe.has_website_permission(context.doc):
+		context.doc.apply_fieldlevel_read_permissions()
 
 	context.available_loyalty_points = 0.0
 	if context.doc.get("customer"):
@@ -60,6 +71,18 @@ def get_context(context):
 		context.csrf_token = get_csrf_token()
 
 
+def get_permitted_doc(doctype, name):
+	if doctype not in PORTAL_ORDER_DOCTYPES:
+		raise frappe.PermissionError
+
+	doc = frappe.get_doc(doctype, name)
+	if not (doc.has_permission("read") or frappe.has_website_permission(doc)):
+		# bare error, so the page matches the framework's 403 for a missing record
+		raise frappe.PermissionError
+
+	return doc
+
+
 def get_attachments(dt, dn):
 	return frappe.get_all(
 		"File",
@@ -71,10 +94,12 @@ def get_attachments(dt, dn):
 def get_payment_details(doc):
 	if (
 		"payments" not in frappe.get_installed_apps()
-		or doc.doctype not in ("Sales Order", "Sales Invoice")
+		or doc.doctype not in PORTAL_PAYABLE_DOCTYPES
 		or doc.docstatus != 1
-		or not frappe.has_permission("Payment Request", "create")
-		or not doc.has_permission("read")
+		or not (
+			has_website_permission(doc, "read", frappe.session.user)
+			or (frappe.has_permission("Payment Request", "create") and doc.has_permission("read"))
+		)
 	):
 		return False, 0
 

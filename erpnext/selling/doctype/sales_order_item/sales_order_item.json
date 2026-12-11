@@ -252,6 +252,7 @@
    "fieldname": "conversion_factor",
    "fieldtype": "Float",
    "label": "UOM Conversion Factor",
+   "precision": "9",
    "print_hide": 1,
    "read_only": 1,
    "reqd": 1
@@ -875,7 +876,8 @@
    "hidden": 1,
    "label": "quotation_item",
    "no_copy": 1,
-   "read_only": 1
+   "read_only": 1,
+   "search_index": 1
   },
   {
    "fieldname": "material_request",
@@ -1039,7 +1041,7 @@
  "idx": 1,
  "istable": 1,
  "links": [],
- "modified": "2026-02-21 16:39:00.200328",
+ "modified": "2026-12-05 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Selling",
  "name": "Sales Order Item",

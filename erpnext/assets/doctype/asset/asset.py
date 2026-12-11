@@ -23,9 +23,9 @@ import erpnext
 from erpnext.accounts.doctype.accounting_dimension.accounting_dimension import get_dimensions
 from erpnext.accounts.general_ledger import make_reverse_gl_entries
 from erpnext.assets.doctype.asset.depreciation import (
+	_get_disposal_account_and_cost_center,
 	get_comma_separated_links,
 	get_depreciation_accounts,
-	get_disposal_account_and_cost_center,
 )
 from erpnext.assets.doctype.asset_activity.asset_activity import add_asset_activity
 from erpnext.assets.doctype.asset_category.asset_category import get_asset_category_account
@@ -129,14 +129,15 @@ class Asset(AccountsController):
 		self.validate_precision()
 		self.validate_linked_purchase_docs()
 		self.set_purchase_doc_row_item()
+		self.set_missing_values()
 		self.validate_asset_values()
 		self.validate_opening_accumulated_depreciation()
 		self.validate_asset_and_reference()
 		self.validate_item()
 		self.validate_cost_center()
-		self.set_missing_values()
 		self.validate_gross_and_purchase_amount()
 		self.validate_finance_books()
+		self.sync_salvage_values()
 
 		if not self.split_from:
 			self.prepare_depreciation_data()
@@ -214,8 +215,19 @@ class Asset(AccountsController):
 		if not self.flags.asset_created_via_asset_capitalization:
 			add_asset_activity(self.name, _("Asset created"))
 
+	def on_trash(self):
+		super().on_trash()
+		self.delete_draft_depreciation_schedules()
+
 	def after_delete(self):
 		frappe.db.delete("Asset Activity", {"asset": self.name})
+
+	def delete_draft_depreciation_schedules(self):
+		# draft schedules are created on save and their link would block the delete
+		for schedule in frappe.get_all(
+			"Asset Depreciation Schedule", filters={"asset": self.name, "docstatus": 0}, pluck="name"
+		):
+			frappe.delete_doc("Asset Depreciation Schedule", schedule)
 
 	def set_purchase_doc_row_item(self):
 		if self.is_existing_asset or self.is_composite_asset:
@@ -374,6 +386,36 @@ class Asset(AccountsController):
 					_("Row #{}: Finance Book should not be empty since you're using multiple.").format(d.idx),
 					title=_("Missing Finance Book"),
 				)
+
+	def sync_salvage_values(self):
+		"""Derive salvage percentage or expected value from the other when only one changed, as the form does."""
+		if self.split_from or not self.calculate_depreciation or not flt(self.gross_purchase_amount):
+			return
+
+		before = self.get_doc_before_save()
+		purchase_amount_changed = self.has_value_changed("gross_purchase_amount")
+		precision = self.precision("gross_purchase_amount")
+		for row in self.finance_books:
+			previous = before and next((d for d in before.finance_books if d.name == row.name), None)
+			value_changed = _has_changed(row, previous, "expected_value_after_useful_life")
+			percentage_changed = _has_changed(row, previous, "salvage_value_percentage")
+			if value_changed and percentage_changed:
+				continue
+
+			# Same operation order as asset.js, so a form recalculation rounds alike
+			value_from_percentage = flt(
+				flt(self.gross_purchase_amount) * (flt(row.salvage_value_percentage) / 100), precision
+			)
+			if (
+				value_changed
+				and flt(row.expected_value_after_useful_life, precision) != value_from_percentage
+			):
+				row.salvage_value_percentage = flt(
+					flt(row.expected_value_after_useful_life) * 100 / flt(self.gross_purchase_amount),
+					row.precision("salvage_value_percentage"),
+				)
+			elif percentage_changed or (purchase_amount_changed and flt(row.salvage_value_percentage)):
+				row.expected_value_after_useful_life = value_from_percentage
 
 	def validate_category(self):
 		non_depreciable_category = frappe.db.get_value(
@@ -1132,7 +1174,7 @@ def make_sales_invoice(asset, item_code, company, serial_no=None):
 	si = frappe.new_doc("Sales Invoice")
 	si.company = company
 	si.currency = frappe.get_cached_value("Company", company, "default_currency")
-	disposal_account, depreciation_cost_center = get_disposal_account_and_cost_center(company)
+	disposal_account, depreciation_cost_center = _get_disposal_account_and_cost_center(company)
 	si.append(
 		"items",
 		{
@@ -1203,7 +1245,7 @@ def create_asset_value_adjustment(asset, asset_category, company):
 	return asset_value_adjustment
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def transfer_asset(args):
 	args = json.loads(args)
 
@@ -1226,6 +1268,7 @@ def transfer_asset(args):
 
 @frappe.whitelist()
 def get_item_details(item_code, asset_category, gross_purchase_amount):
+	frappe.has_permission("Asset Category", "read", asset_category, throw=True)
 	asset_category_doc = frappe.get_cached_doc("Asset Category", asset_category)
 	books = []
 	for d in asset_category_doc.finance_books:
@@ -1351,6 +1394,11 @@ def make_asset_movement(assets, purpose=None):
 
 	if asset_movement.get("assets"):
 		return asset_movement.as_dict()
+
+
+def _has_changed(row, previous, fieldname):
+	"""A new row counts as changed from zero."""
+	return flt(previous.get(fieldname) if previous else 0) != flt(row.get(fieldname))
 
 
 def is_cwip_accounting_enabled(asset_category):

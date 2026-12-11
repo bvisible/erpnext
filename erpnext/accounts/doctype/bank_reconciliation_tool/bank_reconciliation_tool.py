@@ -179,6 +179,9 @@ def create_journal_entry_bts(
 		as_dict=True,
 	)[0]
 	company_account = frappe.get_value("Bank Account", bank_transaction.bank_account, "account")
+	if not second_account:
+		frappe.throw(_("Please select an Account"))
+
 	account_type = frappe.db.get_value("Account", second_account, "account_type")
 	if account_type in ["Receivable", "Payable"]:
 		if not (party_type and party):
@@ -234,13 +237,36 @@ def create_journal_entry_bts(
 	# if second account is of foreign currency, convert and set debit and credit fields.
 	if second_account_currency != company_default_currency:
 		exc_rate = get_exchange_rate(second_account_currency, company_default_currency, posting_date)
+		if not exc_rate:
+			if frappe.get_single_value("Currency Exchange Settings", "disabled"):
+				frappe.throw(
+					_(
+						"No exchange rate found for {0} to {1} on {2}. Create a Currency Exchange record, or enable live rates in Currency Exchange Settings."
+					).format(
+						second_account_currency,
+						company_default_currency,
+						frappe.utils.formatdate(posting_date),
+					)
+				)
+			# get_exchange_rate has already shown that the live rate could not be fetched
+			raise frappe.ValidationError
+
+		precision = frappe.get_precision(
+			"Journal Entry Account", "credit_in_account_currency", second_account_currency
+		)
+		credit = flt(deposit_in_company_currency / exc_rate, precision)
+		debit = flt(withdrawal_in_company_currency / exc_rate, precision)
+		if credit or debit:
+			# Journal Entry recalculates the base amount, so use the rate that gives back the bank amount
+			exc_rate = (deposit_in_company_currency + withdrawal_in_company_currency) / (credit + debit)
+
 		second_account_dict.update(
 			{
 				"exchange_rate": exc_rate,
 				"credit": deposit_in_company_currency,
 				"debit": withdrawal_in_company_currency,
-				"credit_in_account_currency": flt(deposit_in_company_currency / exc_rate) or 0,
-				"debit_in_account_currency": flt(withdrawal_in_company_currency / exc_rate) or 0,
+				"credit_in_account_currency": credit,
+				"debit_in_account_currency": debit,
 			}
 		)
 	else:
@@ -379,6 +405,10 @@ def create_payment_entry_bts(
 	pe.mode_of_payment = mode_of_payment
 	pe.project = project
 	pe.cost_center = cost_center
+
+	# the ledger rounds the party amount, so round it here to book the residual as exchange gain/loss
+	party_amount = "paid_amount" if payment_type == "Receive" else "received_amount"
+	pe.set(party_amount, flt(pe.get(party_amount), pe.precision(party_amount)))
 
 	if company_bank_account:
 		pe.bank_account = company_bank_account

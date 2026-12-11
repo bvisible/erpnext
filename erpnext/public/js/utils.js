@@ -236,7 +236,7 @@ $.extend(erpnext.utils, {
 		let filters = frappe.query_reports[report_name].filters;
 
 		frappe.call({
-			method: "erpnext.accounts.doctype.accounting_dimension.accounting_dimension.get_dimensions",
+			method: "erpnext.accounts.doctype.accounting_dimension.accounting_dimension.get_dimensions_for_user",
 			callback: function (r) {
 				let accounting_dimensions = r.message[0];
 				accounting_dimensions.forEach((dimension) => {
@@ -721,8 +721,7 @@ erpnext.utils.update_child_items = function (opts) {
 			fieldname: "item_code",
 			options: "Item",
 			in_list_view: 1,
-			read_only: 0,
-			disabled: 0,
+			read_only_depends_on: "eval:doc.docname",
 			label: __("Item Code"),
 			formatter: (value) => value,
 			get_query: function () {
@@ -734,11 +733,15 @@ erpnext.utils.update_child_items = function (opts) {
 						if (frm.doc.is_old_subcontracting_flow) {
 							filters = { is_sub_contracted_item: 1 };
 						} else {
-							filters = { is_stock_item: 0 };
+							filters = { is_purchase_item: 1, is_stock_item: 0 };
 						}
 					} else {
 						filters = { is_purchase_item: 1 };
 					}
+				} else if (frm.doc.doctype == "Quotation") {
+					filters = { is_sales_item: 1 };
+				} else if (frm.doc.doctype == "Supplier Quotation") {
+					filters = { is_purchase_item: 1 };
 				}
 				return {
 					query: "erpnext.controllers.queries.item_query",
@@ -762,7 +765,7 @@ erpnext.utils.update_child_items = function (opts) {
 								rate: me.doc.rate || price_list_rate,
 								price_list_rate: price_list_rate,
 								bom_no: bom_no,
-								warehouse: me.doc.docname ? me.doc.warehouse : warehouse,
+								warehouse: warehouse,
 							});
 							dialog.fields_dict.trans_items.grid.refresh();
 						}
@@ -777,6 +780,10 @@ erpnext.utils.update_child_items = function (opts) {
 			read_only: 0,
 			label: __("UOM"),
 			reqd: 1,
+			get_query: (row) => ({
+				query: "erpnext.controllers.queries.get_item_uom_query",
+				filters: { item_code: row.item_code },
+			}),
 			onchange: function () {
 				frappe.call({
 					method: "erpnext.stock.get_item_details.get_conversion_factor",

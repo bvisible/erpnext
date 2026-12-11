@@ -8,9 +8,13 @@ from frappe.model.document import Document
 from frappe.model.mapper import get_mapped_doc
 from frappe.query_builder import Case
 from frappe.query_builder.functions import IfNull, Sum
-from frappe.utils import flt, getdate
+from frappe.utils import cint, flt, getdate
 
-from erpnext.setup.doctype.terms_and_conditions.terms_and_conditions import validate_terms_and_conditions
+from erpnext.setup.doctype.terms_and_conditions.terms_and_conditions import (
+	clear_stale_terms,
+	get_terms_and_conditions,
+	validate_terms_and_conditions,
+)
 from erpnext.stock.doctype.item.item import get_item_defaults
 
 ORDER_DOCTYPES_BY_TYPE = {
@@ -22,8 +26,18 @@ FULFILLED_QTY_FIELD = {"Sales Order": "delivered_qty", "Purchase Order": "receiv
 
 ORDER_TYPE_BY_DOCTYPE = {
 	"Sales Order": ("Selling", "customer"),
+	"Quotation": ("Selling", "party_name"),
 	"Purchase Order": ("Purchasing", "supplier"),
 }
+
+
+def get_effective_base_rate(item, price_list_rate) -> float:
+	"""Blanket order rate in the row's UOM if the row has one, else the price list rate."""
+	if item.parenttype in ORDER_TYPE_BY_DOCTYPE and item.blanket_order_rate:
+		return flt(
+			item.blanket_order_rate * (flt(item.conversion_factor) or 1), item.precision("price_list_rate")
+		)
+	return flt(price_list_rate)
 
 
 class BlanketOrder(Document):
@@ -66,6 +80,9 @@ class BlanketOrder(Document):
 		self.validate_duplicate_items()
 		self.validate_item_qty()
 		self.set_party_item_code()
+		clear_stale_terms(self)
+		if self.tc_name and not self.terms:
+			self.terms = get_terms_and_conditions(self.tc_name, self.as_dict())
 
 	def validate_party(self):
 		party_field = "customer" if self.blanket_order_type == "Selling" else "supplier"
@@ -185,7 +202,7 @@ class BlanketOrder(Document):
 				)
 
 	def validate_order_matches(self, order_doc) -> None:
-		order_type, party_field = ORDER_TYPE_BY_DOCTYPE[order_doc.doctype]
+		order_type, order_party_field = ORDER_TYPE_BY_DOCTYPE[order_doc.doctype]
 		if self.blanket_order_type != order_type:
 			frappe.throw(
 				_("Blanket Order {0} is a {1} order and cannot be used on a {2}").format(
@@ -193,14 +210,33 @@ class BlanketOrder(Document):
 				)
 			)
 
-		if self.get(party_field) != order_doc.get(party_field):
+		party = self.customer if order_type == "Selling" else self.supplier
+		order_party = order_doc.get(order_party_field)
+		if order_doc.doctype == "Quotation":
+			from erpnext.selling.doctype.quotation.quotation import get_existing_customer_name
+
+			order_party = get_existing_customer_name(order_doc.quotation_to, order_party)
+
+		if party != order_party:
 			frappe.throw(
 				_("Blanket Order {0} is for {1}, not {2}").format(
 					frappe.bold(self.name),
-					frappe.bold(self.get(party_field)),
-					frappe.bold(order_doc.get(party_field)),
+					frappe.bold(party),
+					frappe.bold(order_doc.get(order_party_field)),
 				)
 			)
+
+		self.validate_order_items(order_doc)
+
+	def validate_order_items(self, order_doc) -> None:
+		item_codes = {row.item_code for row in self.items}
+		for row in order_doc.get("items"):
+			if row.blanket_order == self.name and row.item_code not in item_codes:
+				frappe.throw(
+					_("Row #{0}: Item {1} is not in Blanket Order {2}").format(
+						row.idx, frappe.bold(row.item_code), frappe.bold(self.name)
+					)
+				)
 
 	def set_order_rates(self, order_doc) -> None:
 		rates = {row.item_code: flt(row.rate) for row in self.items}
@@ -268,8 +304,15 @@ def make_order(source_name):
 	return target_doc
 
 
+def clear_unticked_blanket_orders(order_doc):
+	"""Clear the blanket order of rows not ordered against it, as the form does."""
+	for item in order_doc.get("items"):
+		if not cint(item.against_blanket_order):
+			item.blanket_order = item.blanket_order_rate = None
+
+
 def validate_against_blanket_order(order_doc):
-	if order_doc.doctype in ("Sales Order", "Purchase Order"):
+	if order_doc.doctype in ORDER_TYPE_BY_DOCTYPE:
 		order_data = {}
 		for item in order_doc.get("items"):
 			if item.against_blanket_order and item.blanket_order:
@@ -280,7 +323,8 @@ def validate_against_blanket_order(order_doc):
 		for bo_name, item_data in sorted(order_data.items()):
 			bo_doc = frappe.get_doc("Blanket Order", bo_name, for_update=True)
 			bo_doc.validate_order_matches(order_doc)
-			bo_doc.validate_qty_can_be_ordered(item_data, order_doc.doctype)
+			if order_doc.doctype != "Quotation":
+				bo_doc.validate_qty_can_be_ordered(item_data, order_doc.doctype)
 			bo_doc.set_order_rates(order_doc)
 
 

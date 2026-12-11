@@ -12,6 +12,13 @@ from erpnext.projects.doctype.task.task import (
 	ParentIsGroupError,
 	set_tasks_as_overdue,
 )
+from erpnext.tests.permission_test_utils import (
+	OTHER_COMPANY,
+	as_user,
+	assert_refused,
+	make_company_fenced_user,
+	make_fenced_user,
+)
 
 
 class TestTask(FrappeTestCase):
@@ -192,6 +199,31 @@ class TestTask(FrappeTestCase):
 		group_without_project.project = group.project
 		self.assertRaises(frappe.ValidationError, group_without_project.save)
 
+	def test_group_cannot_end_before_its_child(self):
+		group = create_task("_Test Group Ending Before Child", nowdate(), add_days(nowdate(), 10), is_group=1)
+		create_task(
+			"_Test Child Ending After Group",
+			add_days(nowdate(), 1),
+			add_days(nowdate(), 9),
+			parent_task=group.name,
+		)
+		group.reload()
+
+		group.exp_end_date = add_days(nowdate(), 5)
+		self.assertRaises(frappe.exceptions.InvalidDates, group.save)
+
+		group.reload()
+		group.exp_end_date = add_days(nowdate(), 9)
+		group.save()
+
+	def test_group_with_children_cannot_become_non_group(self):
+		group = create_task("_Test Group Unticked With Child", is_group=1)
+		create_task("_Test Child Of Unticked Group", parent_task=group.name)
+		group.reload()
+
+		group.is_group = 0
+		self.assertRaises(frappe.ValidationError, group.save)
+
 	def test_child_tasks_are_listed_only_for_a_readable_task(self):
 		from frappe.core.doctype.user_permission.test_user_permission import create_user
 
@@ -220,6 +252,99 @@ class TestTask(FrappeTestCase):
 
 		with self.set_user(user.name):
 			self.assertRaises(frappe.DoesNotExistError, check_if_child_exists, "")
+
+	def test_reschedule_dependent_starting_on_predecessor_end_day(self):
+		prerequisite = create_task("_Test Task Ending On Dependent Start", nowdate(), add_days(nowdate(), 4))
+		dependent = create_task(
+			"_Test Task Starting On Prerequisite End",
+			add_days(nowdate(), 5),
+			add_days(nowdate(), 7),
+			prerequisite.name,
+		)
+
+		prerequisite.exp_end_date = add_days(nowdate(), 5)
+		prerequisite.save()
+
+		dependent.reload()
+		self.assertEqual(getdate(dependent.exp_start_date), getdate(add_days(nowdate(), 6)))
+		self.assertEqual(getdate(dependent.exp_end_date), getdate(add_days(nowdate(), 8)))
+
+	def test_reschedule_from_actual_end_after_expected_end(self):
+		prerequisite = create_task(
+			"_Test Task Running Late", add_days(nowdate(), -10), add_days(nowdate(), -6)
+		)
+		dependent = create_task(
+			"_Test Task After Late Task", add_days(nowdate(), -5), add_days(nowdate(), -3), prerequisite.name
+		)
+
+		prerequisite.act_end_date = add_days(nowdate(), -2)
+		prerequisite.save()
+
+		dependent.reload()
+		self.assertEqual(getdate(dependent.exp_start_date), getdate(add_days(nowdate(), -1)))
+		self.assertEqual(getdate(dependent.exp_end_date), getdate(add_days(nowdate(), 1)))
+
+	def test_reschedule_dependent_without_end_date(self):
+		prerequisite = create_task("_Test Task Before Open Ended Task", nowdate(), add_days(nowdate(), 4))
+		dependent = create_task(
+			"_Test Open Ended Task", add_days(nowdate(), 5), depends_on=prerequisite.name, save=False
+		)
+		dependent.exp_end_date = None
+		dependent.save()
+
+		prerequisite.exp_end_date = add_days(nowdate(), 9)
+		prerequisite.save()
+
+		dependent.reload()
+		self.assertEqual(getdate(dependent.exp_start_date), getdate(add_days(nowdate(), 10)))
+		self.assertIsNone(dependent.exp_end_date)
+
+	def test_reschedule_moves_dependents_back_when_end_moves_earlier(self):
+		prerequisite = create_task("_Test Task Moved Out And Back", nowdate(), add_days(nowdate(), 4))
+		dependent = create_task(
+			"_Test Task After Moved Task", add_days(nowdate(), 5), add_days(nowdate(), 7), prerequisite.name
+		)
+		last = create_task(
+			"_Test Last Task In Chain", add_days(nowdate(), 8), add_days(nowdate(), 9), dependent.name
+		)
+
+		prerequisite.exp_end_date = add_days(nowdate(), 9)
+		prerequisite.save()
+		prerequisite.exp_end_date = add_days(nowdate(), 4)
+		prerequisite.save()
+
+		for task, start, end in ((dependent, 5, 7), (last, 8, 9)):
+			task.reload()
+			self.assertEqual(getdate(task.exp_start_date), getdate(add_days(nowdate(), start)))
+			self.assertEqual(getdate(task.exp_end_date), getdate(add_days(nowdate(), end)))
+
+	def test_reschedule_moves_dependent_back_only_to_its_latest_predecessor(self):
+		prerequisite = create_task("_Test Task Moved Back Early", nowdate(), add_days(nowdate(), 9))
+		other = create_task("_Test Task Ending Later", nowdate(), add_days(nowdate(), 6))
+		dependent = create_task(
+			"_Test Task After Two Tasks", add_days(nowdate(), 10), add_days(nowdate(), 12), prerequisite.name
+		)
+		dependent.append("depends_on", {"task": other.name})
+		dependent.save()
+
+		prerequisite.exp_end_date = add_days(nowdate(), 4)
+		prerequisite.save()
+
+		dependent.reload()
+		self.assertEqual(getdate(dependent.exp_start_date), getdate(add_days(nowdate(), 7)))
+		self.assertEqual(getdate(dependent.exp_end_date), getdate(add_days(nowdate(), 9)))
+
+	def test_reschedule_keeps_dependent_with_a_gap_when_end_moves_earlier(self):
+		prerequisite = create_task("_Test Task Moved Back Before Gap", nowdate(), add_days(nowdate(), 9))
+		dependent = create_task(
+			"_Test Task After A Gap", add_days(nowdate(), 12), add_days(nowdate(), 14), prerequisite.name
+		)
+
+		prerequisite.exp_end_date = add_days(nowdate(), 4)
+		prerequisite.save()
+
+		dependent.reload()
+		self.assertEqual(getdate(dependent.exp_start_date), getdate(add_days(nowdate(), 12)))
 
 	def test_actual_dates_outside_project_dates(self):
 		project = frappe.get_value("Project", {"project_name": "_Test Project"})
@@ -455,6 +580,106 @@ class TestTask(FrappeTestCase):
 			getdate(frappe.db.get_value("Task", dependent.name, "exp_start_date")),
 			getdate(add_days(nowdate(), 6)),
 		)
+
+	def test_task_needs_access_to_its_project(self):
+		own_project, other_project, user = make_project_access_fixtures("Task Joined")
+
+		with as_user(user):
+			task = insert_completed_task("_Test Fenced Task", own_project)
+			self.assertEqual(frappe.db.get_value("Project", own_project, "percent_complete"), 100)
+
+			assert_refused(self, insert_completed_task, "_Test Fenced Task", other_project)
+			task.project = other_project
+			assert_refused(self, task.save)
+
+		self.assertEqual(
+			frappe.db.get_value("Project", other_project, ["status", "percent_complete"]), ("Open", 0)
+		)
+
+	def test_task_changes_need_access_to_its_project(self):
+		_own_project, other_project, user = make_project_access_fixtures("Task Left")
+		task = insert_completed_task("_Test Fenced Left Task", other_project).name
+		open_task = frappe.get_doc(
+			{"doctype": "Task", "subject": "_Test Fenced Open Task", "project": other_project}
+		).insert()
+		# tasks the user may edit, in a project the user may not pick
+		frappe.db.set_value("Task", {"name": ["in", [task, open_task.name]]}, "company", "_Test Company")
+
+		with as_user(user):
+			for name, changes in (
+				(task, {"project": None}),
+				(task, {"status": "Open"}),
+				(task, {"task_weight": 5}),
+				(open_task.name, {"progress": 50}),
+			):
+				changed = frappe.get_doc("Task", name)
+				changed.update(changes)
+				assert_refused(self, changed.save)
+			assert_refused(self, frappe.get_doc("Task", task).delete)
+
+			edited = frappe.get_doc("Task", task)
+			edited.description = "Edited by a user who cannot pick the project"
+			edited.save()
+
+		self.assertEqual(
+			frappe.db.get_value("Project", other_project, ["status", "percent_complete"]), ("Open", 50)
+		)
+
+	def test_web_form_task_needs_access_to_the_project_it_leaves(self):
+		from frappe.website.doctype.web_form.web_form import accept
+		from frappe.website.doctype.web_form.web_form import delete as delete_from_web_form
+
+		own_project, other_project, user = make_project_access_fixtures("Task Web Form")
+		task = insert_completed_task("_Test Web Form Task", other_project)
+		frappe.db.set_value("Task", task.name, "owner", user)
+		move_out = frappe.as_json(
+			{"doctype": "Task", "name": task.name, "subject": task.subject, "project": own_project}
+		)
+
+		try:
+			with as_user(user):
+				assert_refused(self, accept, "tasks", move_out)
+				assert_refused(self, delete_from_web_form, "tasks", task.name)
+			self.assertEqual(frappe.db.get_value("Project", other_project, "percent_complete"), 100)
+
+			project = frappe.get_doc("Project", other_project)
+			project.append("users", {"user": user})
+			project.save()
+			with as_user(user):
+				accept("tasks", move_out)
+			self.assertEqual(frappe.db.get_value("Task", task.name, "project"), own_project)
+		finally:
+			frappe.flags.in_web_form = False
+
+	def test_project_search_lists_only_permitted_projects(self):
+		from erpnext.projects.doctype.task.task import get_project
+
+		own_project, _other_project, user = make_project_access_fixtures("Search")
+		with as_user(user):
+			for doctype in ("Project", "UOM"):
+				projects = [row[0] for row in get_project(doctype, "_Test Project Search", "name", 0, 20, {})]
+				self.assertEqual(projects, [own_project])
+
+		with as_user(make_fenced_user("project-search-desk@example.com", ["Desk User"])):
+			self.assertRaises(frappe.PermissionError, get_project, "UOM", "", "name", 0, 20, {})
+
+
+def make_project_access_fixtures(label):
+	"""A project of _Test Company, a project of another company, and a Projects User limited to _Test Company."""
+	from erpnext.projects.doctype.project.test_project import make_project
+
+	own_project = make_project({"project_name": f"_Test Project {label} Own"}).name
+	other_project = make_project(
+		{"project_name": f"_Test Project {label} Other", "company": OTHER_COMPANY}
+	).name
+	email = f"{label.lower().replace(' ', '-')}@example.com"
+	return own_project, other_project, make_company_fenced_user(email, ["Projects User"], "_Test Company")
+
+
+def insert_completed_task(subject, project):
+	return frappe.get_doc(
+		{"doctype": "Task", "subject": subject, "project": project, "status": "Completed"}
+	).insert()
 
 
 def create_task(

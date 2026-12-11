@@ -15,16 +15,18 @@ import erpnext
 from erpnext.accounts.doctype.journal_entry.journal_entry import get_exchange_rate
 from erpnext.accounts.doctype.pricing_rule.pricing_rule import apply_pricing_rule_margin
 from erpnext.accounts.doctype.pricing_rule.utils import get_applied_pricing_rules
+from erpnext.buying.doctype.buying_settings.buying_settings import bills_rejected_quantity
 from erpnext.controllers.accounts_controller import (
 	get_qty_in_stock_uom,
 	validate_conversion_rate,
 	validate_inclusive_tax,
 	validate_taxes_and_charges,
 )
+from erpnext.manufacturing.doctype.blanket_order.blanket_order import get_effective_base_rate
 from erpnext.stock.get_item_details import (
 	NOT_APPLICABLE_TAX,
+	_get_item_tax_map,
 	_get_item_tax_template,
-	get_item_tax_map,
 	get_item_tax_template,
 )
 from erpnext.utilities.regional import temporary_flag
@@ -170,7 +172,7 @@ class calculate_taxes_and_totals:
 		self.validate_item_tax_templates_are_usable()
 
 	def validate_item_tax_templates_are_usable(self):
-		if self.doc.get("_action") not in ("save", "submit") or self.doc.get("is_consolidated"):
+		if self.doc.get("_action") not in ("save", "submit") or self.doc.flags.is_consolidated:
 			return
 
 		for template in self.get_changed_item_tax_templates():
@@ -204,7 +206,7 @@ class calculate_taxes_and_totals:
 
 	def update_item_tax_map(self):
 		for item in self.doc.items:
-			item.item_tax_rate = get_item_tax_map(
+			item.item_tax_rate = _get_item_tax_map(
 				company=self.doc.get("company"),
 				item_tax_template=item.item_tax_template,
 				as_json=True,
@@ -227,7 +229,7 @@ class calculate_taxes_and_totals:
 		self.doc.conversion_rate = flt(self.doc.conversion_rate)
 
 	def calculate_item_values(self):
-		if self.doc.get("is_consolidated"):
+		if self.doc.flags.is_consolidated:
 			return
 
 		if not self.discount_amount_applied:
@@ -242,19 +244,21 @@ class calculate_taxes_and_totals:
 				self.doc.round_floats_in(item, do_not_round_fields=do_not_round_fields)
 				item._mapped_discount_inclusive_amount = 0
 
+				base_rate, has_pricing_rules, applied_rules = self.get_item_base_rate(item)
+
 				if item.discount_percentage == 100:
 					item.rate = 0.0
-				elif item.price_list_rate:
-					if not item.rate or (item.pricing_rules and item.discount_percentage > 0):
+				elif base_rate:
+					if not item.rate or (has_pricing_rules and item.discount_percentage > 0):
 						item.rate = flt(
-							item.price_list_rate * (1.0 - (item.discount_percentage / 100.0)),
+							base_rate * (1.0 - (item.discount_percentage / 100.0)),
 							item.precision("rate"),
 						)
 
-						item.discount_amount = item.price_list_rate * (item.discount_percentage / 100.0)
+						item.discount_amount = base_rate * (item.discount_percentage / 100.0)
 
-					elif item.discount_amount and item.pricing_rules:
-						item.rate = item.price_list_rate - item.discount_amount
+					elif item.discount_amount and has_pricing_rules:
+						item.rate = base_rate - item.discount_amount
 
 				if item.doctype in [
 					"Quotation Item",
@@ -266,7 +270,9 @@ class calculate_taxes_and_totals:
 					"Purchase Order Item",
 					"Purchase Receipt Item",
 				]:
-					item.rate_with_margin, item.base_rate_with_margin = self.calculate_margin(item)
+					item.rate_with_margin, item.base_rate_with_margin = self.calculate_margin(
+						item, base_rate, applied_rules, has_pricing_rules
+					)
 					if flt(item.rate_with_margin) > 0:
 						item.rate = flt(
 							item.rate_with_margin * (1.0 - (item.discount_percentage / 100.0)),
@@ -278,15 +284,17 @@ class calculate_taxes_and_totals:
 						else:
 							item.discount_amount = item.rate_with_margin - item.rate
 
-					elif flt(item.price_list_rate) > 0:
-						item.discount_amount = item.price_list_rate - item.rate
-				elif flt(item.price_list_rate) > 0 and not item.discount_amount:
-					item.discount_amount = item.price_list_rate - item.rate
+					elif flt(base_rate) > 0:
+						item.discount_amount = base_rate - item.rate
+				elif flt(base_rate) > 0 and not item.discount_amount:
+					item.discount_amount = base_rate - item.rate
 
 				item.net_rate = item.rate
 
+				# A return row that moves nothing adjusts the rate. A fully rejected row moves its
+				# rejected qty, so it bills what the original invoice billed.
 				if (
-					not item.qty
+					not (flt(item.qty) or flt(item.get("rejected_qty")))
 					and self.doc.get("is_return")
 					and self.doc.get("doctype") != "Purchase Receipt"
 				):
@@ -294,7 +302,7 @@ class calculate_taxes_and_totals:
 				elif not item.qty and self.doc.get("is_debit_note"):
 					item.amount = flt(item.rate, item.precision("amount"))
 				else:
-					item.amount = flt(item.rate * item.qty, item.precision("amount"))
+					item.amount = flt(item.rate * self.get_billed_qty(item), item.precision("amount"))
 
 				item.net_amount = item.amount
 
@@ -304,9 +312,15 @@ class calculate_taxes_and_totals:
 
 				item.item_tax_amount = 0.0
 
+	def get_billed_qty(self, item):
+		if not flt(item.get("rejected_qty")) or not bills_rejected_quantity(self.doc):
+			return flt(item.qty)
+
+		return flt(item.qty) + flt(item.rejected_qty)
+
 	@property
 	def has_mapped_discount(self):
-		return not self.doc.get("is_consolidated") and any(
+		return not self.doc.flags.is_consolidated and any(
 			item.get("mapped_additional_discount_amount") for item in self._items
 		)
 
@@ -344,7 +358,7 @@ class calculate_taxes_and_totals:
 		item.net_amount = flt(
 			item.net_amount - item.distributed_discount_amount, item.precision("net_amount")
 		)
-		item.net_rate = flt(item.net_amount / item.qty, item.precision("net_rate"))
+		item.net_rate = flt(item.net_amount / self.get_billed_qty(item), item.precision("net_rate"))
 		item._unrounded_net_amount = None
 		self._set_in_company_currency(item, ["net_rate", "net_amount"])
 
@@ -440,7 +454,7 @@ class calculate_taxes_and_totals:
 					)
 					net_total.rounded += item.net_amount
 
-				item.net_rate = flt(item.net_amount / item.qty, item.precision("net_rate"))
+				item.net_rate = flt(item.net_amount / self.get_billed_qty(item), item.precision("net_rate"))
 				item.discount_percentage = flt(
 					item.discount_percentage, item.precision("discount_percentage")
 				)
@@ -888,7 +902,7 @@ class calculate_taxes_and_totals:
 					self.doc.total_net_weight += d.total_weight
 
 	def set_rounded_total(self):
-		if self.doc.get("is_consolidated") and self.doc.get("rounding_adjustment"):
+		if self.doc.flags.is_consolidated and self.doc.get("rounding_adjustment"):
 			return
 
 		if self.doc.meta.get_field("rounded_total"):
@@ -974,6 +988,7 @@ class calculate_taxes_and_totals:
 			)
 
 	def apply_discount_amount(self):
+		self.clear_distributed_discount()
 		if self.doc.discount_amount:
 			if not self.doc.apply_discount_on:
 				frappe.throw(_("Please select Apply Discount On"))
@@ -1037,8 +1052,9 @@ class calculate_taxes_and_totals:
 						)
 						net_total.rounded += rounding_difference
 
+					billed_qty = self.get_billed_qty(item)
 					item.net_rate = (
-						flt(item.net_amount / item.qty, item.precision("net_rate")) if item.qty else 0
+						flt(item.net_amount / billed_qty, item.precision("net_rate")) if billed_qty else 0
 					)
 
 					self._set_in_company_currency(item, ["net_rate", "net_amount"])
@@ -1047,6 +1063,10 @@ class calculate_taxes_and_totals:
 				self._calculate()
 		else:
 			self.doc.base_discount_amount = 0
+
+	def clear_distributed_discount(self):
+		for item in self._items:
+			item.distributed_discount_amount = 0
 
 	def get_total_for_discount_amount(self):
 		doc = self.doc
@@ -1204,7 +1224,7 @@ class calculate_taxes_and_totals:
 				self.doc.doctype == "Sales Invoice"
 				and self.doc.get("is_pos")
 				and self.doc.get("pos_profile")
-				and self.doc.get("is_consolidated")
+				and self.doc.flags.is_consolidated
 			):
 				write_off_limit = flt(
 					frappe.db.get_value("POS Profile", self.doc.pos_profile, "write_off_limit")
@@ -1216,7 +1236,7 @@ class calculate_taxes_and_totals:
 				self.doc.doctype == "Sales Invoice"
 				and self.doc.get("is_pos")
 				and self.doc.get("is_return")
-				and not self.doc.get("is_consolidated")
+				and not self.doc.flags.is_consolidated
 			):
 				self.set_total_amount_to_default_mop(total_amount_to_pay)
 				self.calculate_paid_amount()
@@ -1275,33 +1295,54 @@ class calculate_taxes_and_totals:
 
 			self.calculate_outstanding_amount()
 
-	def calculate_margin(self, item):
+	def get_item_base_rate(self, item):
+		applied_rules = get_applied_pricing_rules(item.pricing_rules)
+		has_pricing_rules = bool(applied_rules) and not self.doc.ignore_pricing_rule
+		base_rate = (
+			flt(item.price_list_rate)
+			if has_pricing_rules
+			else get_effective_base_rate(item, item.price_list_rate)
+		)
+		return base_rate, has_pricing_rules, applied_rules
+
+	def calculate_margin(self, item, base_rate=None, applied_rules=None, has_pricing_rules=None):
 		rate_with_margin = 0.0
 		base_rate_with_margin = 0.0
-		if item.price_list_rate:
+		if base_rate is None or applied_rules is None or has_pricing_rules is None:
+			computed_base_rate, computed_has_rules, computed_rules = self.get_item_base_rate(item)
+			if base_rate is None:
+				base_rate = computed_base_rate
+			if applied_rules is None:
+				applied_rules = computed_rules
+			if has_pricing_rules is None:
+				has_pricing_rules = computed_has_rules
+
+		if base_rate:
 			# An item no rule applied to may still hold "[]", which must not override the rate typed in
-			applied_rules = get_applied_pricing_rules(item.pricing_rules)
-			if applied_rules and not self.doc.ignore_pricing_rule:
+			if has_pricing_rules:
 				item.margin_type = None
 				item.margin_rate_or_amount = 0.0
 				for d in applied_rules:
 					pricing_rule = frappe.get_cached_doc("Pricing Rule", d)
 					apply_pricing_rule_margin(pricing_rule, item, self.doc)
 
-			if not applied_rules and flt(item.rate) > flt(item.price_list_rate):
+			if not has_pricing_rules and flt(item.rate) > flt(base_rate):
 				item.margin_type = "Amount"
 				item.margin_rate_or_amount = flt(
-					item.rate - item.price_list_rate, item.precision("margin_rate_or_amount")
+					item.rate - base_rate, item.precision("margin_rate_or_amount")
 				)
-				item.rate_with_margin = item.rate
+				item.discount_amount = 0.0
+				item.discount_percentage = 0.0
+				rate_with_margin = item.rate
+				base_rate_with_margin = flt(rate_with_margin) * flt(self.doc.conversion_rate)
 
 			elif item.margin_type and item.margin_rate_or_amount:
 				margin_value = (
 					item.margin_rate_or_amount
 					if item.margin_type == "Amount"
-					else flt(item.price_list_rate) * flt(item.margin_rate_or_amount) / 100
+					else flt(base_rate) * flt(item.margin_rate_or_amount) / 100
 				)
-				rate_with_margin = flt(item.price_list_rate) + flt(margin_value)
+				rate_with_margin = flt(base_rate) + flt(margin_value)
 				base_rate_with_margin = flt(rate_with_margin) * flt(self.doc.conversion_rate)
 
 		return rate_with_margin, base_rate_with_margin

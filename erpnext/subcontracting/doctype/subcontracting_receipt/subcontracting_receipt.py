@@ -7,6 +7,7 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 from frappe.model.mapper import get_mapped_doc
+from frappe.query_builder.functions import Sum
 from frappe.utils import cint, comma_and, flt, get_link_to_form, getdate, nowdate
 
 import erpnext
@@ -20,6 +21,7 @@ from erpnext.setup.doctype.item_group.item_group import get_item_group_defaults
 from erpnext.stock.doctype.item.item import get_item_defaults
 from erpnext.stock.get_item_details import get_default_cost_center, get_default_expense_account
 from erpnext.stock.stock_ledger import get_valuation_rate
+from erpnext.stock.utils import get_combine_datetime
 
 ROW_BASED_CHARGE_TYPES = ("On Previous Row Amount", "On Previous Row Total")
 
@@ -129,11 +131,39 @@ class SubcontractingReceipt(SubcontractingController):
 					"Stock Settings", "allow_to_make_quality_inspection_after_purchase_or_delivery"
 				),
 			)
+			if not self.is_return:
+				self.set_onload("has_rejected_qty_to_return", self.has_rejected_qty_to_return())
+
+	def has_rejected_qty_to_return(self) -> bool:
+		rejected_rows = {row.name: row for row in self.items if flt(row.rejected_qty)}
+		if not rejected_rows:
+			return False
+
+		item = frappe.qb.DocType("Subcontracting Receipt Item")
+		returned_qty = frappe._dict(
+			frappe.qb.from_(item)
+			.select(item.subcontracting_receipt_item, Sum(item.qty))
+			.where(
+				item.subcontracting_receipt_item.isin(list(rejected_rows))
+				& (item.return_qty_from_rejected_warehouse == 1)
+				& (item.docstatus == 1)
+			)
+			.groupby(item.subcontracting_receipt_item)
+			.run()
+		)
+		# return qty is negative
+		return any(
+			flt(row.rejected_qty + flt(returned_qty.get(name)), row.precision("rejected_qty")) > 0
+			for name, row in rejected_rows.items()
+		)
 
 	def before_validate(self):
 		super().before_validate()
 		self.validate_items_qty()
 		self.set_items_bom()
+		self.set_items_accounting_defaults()
+
+	def set_items_accounting_defaults(self):
 		self.set_items_cost_center()
 
 		if self.company:
@@ -150,6 +180,8 @@ class SubcontractingReceipt(SubcontractingController):
 		if not self.get("is_return"):
 			self.validate_inspection()
 			self.validate_purchase_orders_share_terms()
+			self.validate_additional_cost_accounts()
+			self.validate_order_costs_are_not_repeated()
 
 		if getdate(self.posting_date) > getdate(nowdate()):
 			frappe.throw(_("Posting Date cannot be future date"))
@@ -163,8 +195,14 @@ class SubcontractingReceipt(SubcontractingController):
 			row_filter=lambda row: not row.is_scrap_item,
 		)
 
-		if self.is_new() and self.get("_action") == "save" and not frappe.flags.in_test:
+		# a return takes back the scrap rows of the receipt as they were received
+		if self.is_return:
+			self.set_scrap_item_references_for_return()
+		elif self.is_new() and self.get("_action") in ("save", "submit") and not frappe.flags.in_test:
 			self.get_scrap_items()
+			# the scrap rows come after the row defaults and item checks above
+			self.set_items_accounting_defaults()
+			self.validate_items()
 
 		self.set_missing_values()
 		self.validate_with_previous_doc()
@@ -172,6 +210,7 @@ class SubcontractingReceipt(SubcontractingController):
 		self.validate_return_supplier_warehouse()
 
 		if self.get("_action") == "submit":
+			self.validate_returned_raw_materials()
 			self.validate_scrap_items()
 			self.validate_accepted_warehouse()
 			self.validate_rejected_warehouse()
@@ -226,7 +265,6 @@ class SubcontractingReceipt(SubcontractingController):
 		self.update_status_updater_args()
 		self.update_prevdoc_status()
 		self.set_subcontracting_order_status(update_bin=False)
-		self.set_consumed_qty_in_subcontract_order()
 		self.make_bundle_for_sales_purchase_return()
 
 		for table_name in ["items", "supplied_items"]:
@@ -234,6 +272,8 @@ class SubcontractingReceipt(SubcontractingController):
 
 		self.validate_returned_serial_batches()
 		self.update_stock_ledger()
+		# after the ledger makes the automatic bundles, so consumed serial nos and batches are known
+		self.set_consumed_qty_in_subcontract_order()
 		self.validate_consumed_batches()
 		self.make_gl_entries()
 		self.repost_future_sle_and_gle()
@@ -401,6 +441,27 @@ class SubcontractingReceipt(SubcontractingController):
 
 	@frappe.whitelist()
 	def get_scrap_items(self, recalculate_rate=False):
+		# a return keeps the scrap rows of its receipt
+		if not self.is_return:
+			self.add_scrap_items()
+
+		if recalculate_rate:
+			self.set_additional_costs()
+			self.calculate_items_qty_and_amount()
+
+	def get_valuation_rate_at_posting(self, item_code, warehouse):
+		return get_valuation_rate(
+			item_code,
+			warehouse,
+			self.doctype,
+			self.name,
+			currency=erpnext.get_company_currency(self.company),
+			company=self.company,
+			posting_datetime=get_combine_datetime(self.posting_date, self.posting_time),
+			creation=self.first_sle_creation,
+		)
+
+	def add_scrap_items(self):
 		self.remove_scrap_items()
 
 		for item in list(self.items):
@@ -409,14 +470,7 @@ class SubcontractingReceipt(SubcontractingController):
 				for scrap_item in bom.scrap_items:
 					qty = flt(item.qty) * (flt(scrap_item.stock_qty) / flt(bom.quantity))
 					rate = (
-						get_valuation_rate(
-							scrap_item.item_code,
-							self.set_warehouse,
-							self.doctype,
-							self.name,
-							currency=erpnext.get_company_currency(self.company),
-							company=self.company,
-						)
+						self.get_valuation_rate_at_posting(scrap_item.item_code, self.set_warehouse)
 						or scrap_item.rate
 					)
 					self.append(
@@ -428,6 +482,7 @@ class SubcontractingReceipt(SubcontractingController):
 							"item_name": scrap_item.item_name,
 							"qty": qty,
 							"stock_uom": scrap_item.stock_uom,
+							"conversion_factor": 1,
 							"rate": rate,
 							"rm_cost_per_qty": 0,
 							"service_cost_per_qty": 0,
@@ -439,9 +494,27 @@ class SubcontractingReceipt(SubcontractingController):
 						},
 					)
 
-		if recalculate_rate:
-			self.set_additional_costs()
-			self.calculate_items_qty_and_amount()
+	def set_scrap_item_references_for_return(self):
+		"""Point each returned scrap row at the return row of its finished good."""
+		scrap_rows = [row for row in self.items if row.is_scrap_item and row.subcontracting_receipt_item]
+		if not scrap_rows:
+			return
+
+		received_finished_goods = dict(
+			frappe.get_all(
+				"Subcontracting Receipt Item",
+				filters={"name": ("in", [row.subcontracting_receipt_item for row in scrap_rows])},
+				fields=["name", "reference_name"],
+				as_list=True,
+			)
+		)
+		returned_finished_goods = {
+			row.subcontracting_receipt_item: row.name for row in self.items if not row.is_scrap_item
+		}
+		for row in scrap_rows:
+			row.reference_name = returned_finished_goods.get(
+				received_finished_goods.get(row.subcontracting_receipt_item)
+			)
 
 	def remove_scrap_items(self, recalculate_rate=False):
 		for item in list(self.items):
@@ -463,6 +536,7 @@ class SubcontractingReceipt(SubcontractingController):
 		if self.is_return and self.return_against:
 			self.set_additional_costs_for_return()
 		else:
+			self.set_order_additional_costs()
 			self.set_additional_costs_base_amount()
 			self.calculate_additional_costs()
 
@@ -471,6 +545,127 @@ class SubcontractingReceipt(SubcontractingController):
 			row.base_amount = flt(
 				flt(row.amount) * (flt(row.exchange_rate) or 1), row.precision("base_amount")
 			)
+
+	def validate_order_costs_are_not_repeated(self):
+		"""Each order cost row is recomputed in full, so it can be mapped only once."""
+		seen = set()
+		for row in self.get("additional_costs"):
+			if not row.subcontracting_order_cost:
+				continue
+			if row.subcontracting_order_cost in seen:
+				frappe.throw(
+					_(
+						"Row #{0}: This Additional Costs row repeats a cost of the Subcontracting Order. Remove it."
+					).format(row.idx),
+					title=_("Duplicate Additional Cost"),
+				)
+			seen.add(row.subcontracting_order_cost)
+
+	def set_order_additional_costs(self):
+		"""Give each cost row mapped from a Subcontracting Order its share of what the order's row has left."""
+		rows = [row for row in self.get("additional_costs") if row.subcontracting_order_cost]
+		if not rows:
+			return
+
+		costs_left = self.get_order_costs_left([row.subcontracting_order_cost for row in rows])
+		shares = self.get_order_additional_cost_shares()
+		for row in rows:
+			order, cost_left = costs_left[row.subcontracting_order_cost]
+			row.amount = flt(cost_left * shares.get(order, 0), row.precision("amount"))
+
+	def get_order_costs_left(self, order_costs: list[str]) -> dict[str, tuple[str, float]]:
+		"""Order and amount each order cost row has left after the submitted receipts."""
+		charges = frappe.qb.DocType("Landed Cost Taxes and Charges")
+		taken = dict(
+			frappe.qb.from_(charges)
+			.select(charges.subcontracting_order_cost, Sum(charges.amount))
+			.where(
+				(charges.parenttype == "Subcontracting Receipt")
+				& (charges.docstatus == 1)
+				& charges.subcontracting_order_cost.isin(order_costs)
+			)
+			.groupby(charges.subcontracting_order_cost)
+			.run()
+		)
+		order = frappe.qb.DocType("Subcontracting Order")
+		rows = (
+			frappe.qb.from_(charges)
+			.inner_join(order)
+			.on(order.name == charges.parent)
+			.select(charges.name, charges.parent, charges.amount, order.total_additional_costs)
+			.where((charges.parenttype == "Subcontracting Order") & charges.name.isin(order_costs))
+			.run(as_dict=True)
+		)
+		unlinked_taken = self.get_order_costs_taken_by_unlinked_receipts(list({row.parent for row in rows}))
+		costs_left = {}
+		for row in rows:
+			# unlinked receipts take from each order row by its share of the order's cost
+			row_share = (
+				flt(row.amount) / flt(row.total_additional_costs) if flt(row.total_additional_costs) else 0
+			)
+			row_taken = flt(taken.get(row.name)) + flt(unlinked_taken.get(row.parent)) * row_share
+			cost_left = flt(row.amount) - row_taken
+			# a row booked in full or more before the upgrade has nothing left, never a reversal
+			costs_left[row.name] = (row.parent, cost_left if cost_left * flt(row.amount) > 0 else 0)
+		return costs_left
+
+	def get_order_costs_taken_by_unlinked_receipts(self, orders: list[str]) -> dict[str, float]:
+		"""Additional costs each order's submitted receipts booked without cost rows linked to the order."""
+		receipt = frappe.qb.DocType("Subcontracting Receipt")
+		receipt_item = frappe.qb.DocType("Subcontracting Receipt Item")
+		charges = frappe.qb.DocType("Landed Cost Taxes and Charges")
+		order_charges = frappe.qb.DocType("Landed Cost Taxes and Charges").as_("order_charges")
+		# receipts with a cost row linked to this item row's order
+		linked_receipts = (
+			frappe.qb.from_(charges)
+			.inner_join(order_charges)
+			.on(order_charges.name == charges.subcontracting_order_cost)
+			.select(charges.parent)
+			.where(
+				(charges.parenttype == "Subcontracting Receipt")
+				& (order_charges.parent == receipt_item.subcontracting_order)
+			)
+		)
+		booked = (
+			frappe.qb.from_(receipt_item)
+			.inner_join(receipt)
+			.on(receipt.name == receipt_item.parent)
+			.select(
+				receipt_item.subcontracting_order,
+				Sum(receipt_item.qty * receipt_item.additional_cost_per_qty),
+			)
+			.where(
+				(receipt.docstatus == 1)
+				& receipt_item.subcontracting_order.isin(orders)
+				& receipt.name.notin(linked_receipts)
+			)
+			.groupby(receipt_item.subcontracting_order)
+			.run()
+		)
+		return {order: flt(cost) for order, cost in booked}
+
+	def get_order_additional_cost_shares(self) -> dict[str, float]:
+		"""Share of each order's pending additional costs that this receipt's qty takes."""
+		received_qty = defaultdict(float)
+		for row in self.items:
+			if row.subcontracting_order_item:
+				received_qty[row.subcontracting_order_item] += flt(row.qty)
+
+		orders = list({row.subcontracting_order for row in self.items if row.subcontracting_order})
+		order_items = frappe.get_all(
+			"Subcontracting Order Item",
+			filters={"parent": ("in", orders)},
+			fields=["name", "parent", "qty", "received_qty", "additional_cost_per_qty"],
+		)
+		# orders whose costs net to zero are shared by qty
+		costed_orders = {row.parent for row in order_items if flt(row.additional_cost_per_qty)}
+		pending, received = defaultdict(float), defaultdict(float)
+		for row in order_items:
+			weight = flt(row.additional_cost_per_qty) if row.parent in costed_orders else 1
+			pending[row.parent] += max(flt(row.qty) - flt(row.received_qty), 0) * weight
+			received[row.parent] += received_qty[row.name] * weight
+
+		return {order: min(received[order] / pending[order], 1) if pending[order] else 0 for order in pending}
 
 	def set_additional_costs_for_return(self):
 		"""Take back the original receipt's additional costs allocated to the accepted qty returned."""
@@ -481,6 +676,7 @@ class SubcontractingReceipt(SubcontractingController):
 		total_basis = sum(flt(row.get(basis)) for row in original_rows.values())
 		total_cost = sum(flt(row.qty) * flt(row.additional_cost_per_qty) for row in original_rows.values())
 		returned_basis = returned_cost = 0.0
+		returned_orders = set()
 		for row in self.items:
 			original_row = original_rows.get(row.subcontracting_receipt_item)
 			if not original_row:
@@ -491,14 +687,20 @@ class SubcontractingReceipt(SubcontractingController):
 				row.additional_cost_per_qty = flt(original_row.additional_cost_per_qty)
 				returned_cost += flt(row.qty) * row.additional_cost_per_qty
 				returned_basis += flt(row.qty) * flt(original_row.get(basis)) / flt(original_row.qty)
+				returned_orders.add(original_row.subcontracting_order)
 
-		if total_cost:
-			ratio = returned_cost / total_cost
+		kept_rows = self.get_order_costs_kept_by_return(original, returned_orders)
+		shared_cost = flt(
+			total_cost - sum(flt(row.amount) for row in kept_rows), self.precision("total_additional_costs")
+		)
+		if shared_cost:
+			ratio = returned_cost / shared_cost
 		else:
 			ratio = returned_basis / total_basis if total_basis else 0.0
 
 		self.set("additional_costs", [])
 		for row in original.additional_costs:
+			row_ratio = 0.0 if row in kept_rows else ratio
 			self.append(
 				"additional_costs",
 				{
@@ -506,11 +708,35 @@ class SubcontractingReceipt(SubcontractingController):
 					"account_currency": row.account_currency,
 					"exchange_rate": row.exchange_rate,
 					"description": row.description,
-					"amount": flt(row.amount * ratio, row.precision("amount")),
-					"base_amount": flt(row.base_amount * ratio, row.precision("base_amount")),
+					"subcontracting_order_cost": row.subcontracting_order_cost,
+					"amount": flt(row.amount * row_ratio, row.precision("amount")),
+					"base_amount": flt(row.base_amount * row_ratio, row.precision("base_amount")),
 				},
 			)
 		self.total_additional_costs = sum(flt(row.amount) for row in self.additional_costs)
+
+	def get_order_costs_kept_by_return(self, original: Document, returned_orders: set[str]) -> list:
+		"""Original cost rows of orders none of whose goods are returned; no later receipt books them again."""
+		linked_rows = [row for row in original.additional_costs if row.subcontracting_order_cost]
+		if not linked_rows:
+			return []
+
+		order_of_cost = dict(
+			frappe.get_all(
+				"Landed Cost Taxes and Charges",
+				filters={"name": ("in", [row.subcontracting_order_cost for row in linked_rows])},
+				fields=["name", "parent"],
+				as_list=True,
+			)
+		)
+		kept_rows = [
+			row
+			for row in linked_rows
+			if order_of_cost.get(row.subcontracting_order_cost) not in returned_orders
+		]
+		# keep them only if other rows are left to take back the returned cost
+		shared_cost = sum(flt(row.amount) for row in original.additional_costs if row not in kept_rows)
+		return kept_rows if flt(shared_cost, self.precision("total_additional_costs")) else []
 
 	def set_available_qty_for_consumption(self):
 		supplied_items_details = {}
@@ -570,14 +796,15 @@ class SubcontractingReceipt(SubcontractingController):
 					scrap_cost_map[item.reference_name] = item.amount
 
 		rejected_return_rows = self.get_rejected_return_rows()
-		returned_service_costs = self.get_returned_service_costs()
+		returned_costs = self.get_returned_costs()
 		total_qty = total_amount = 0
 		for item in self.get("items") or []:
 			if not item.is_scrap_item:
+				returned = returned_costs.get(item.name)
 				# rejected qty is received without service cost
-				if item.name in returned_service_costs:
+				if returned:
 					item.service_cost_per_qty = (
-						0.0 if item.name in rejected_return_rows else returned_service_costs[item.name]
+						0.0 if item.name in rejected_return_rows else returned.service_cost_per_qty
 					)
 
 				if item.qty:
@@ -586,7 +813,10 @@ class SubcontractingReceipt(SubcontractingController):
 						item.rm_cost_per_qty = item.rm_supp_cost / item.qty
 						rm_cost_map.pop(item.name)
 
-					if item.name in scrap_cost_map:
+					# the stock ledger returns the finished good at its receipt rate
+					if returned and item.name not in rejected_return_rows:
+						item.scrap_cost_per_qty = returned.scrap_cost_per_qty
+					elif item.name in scrap_cost_map:
 						item.scrap_cost_per_qty = scrap_cost_map[item.name] / item.qty
 						scrap_cost_map.pop(item.name)
 					else:
@@ -608,26 +838,27 @@ class SubcontractingReceipt(SubcontractingController):
 			self.total_qty = total_qty
 			self.total = total_amount
 
-	def get_returned_service_costs(self) -> dict[str, float]:
-		"""Service cost per qty of the returned receipt row, for each return row."""
+	def get_returned_costs(self) -> dict[str, frappe._dict]:
+		"""Service and scrap cost per qty of the returned receipt row, for each return row."""
 		if not (self.is_return and self.return_against):
 			return {}
 
-		service_costs = dict(
-			frappe.get_all(
+		received_rows = {
+			row.name: row
+			for row in frappe.get_all(
 				"Subcontracting Receipt Item",
 				filters={"parent": self.return_against, "parenttype": "Subcontracting Receipt"},
-				fields=["name", "service_cost_per_qty"],
-				as_list=True,
+				fields=["name", "service_cost_per_qty", "scrap_cost_per_qty"],
 			)
-		)
+		}
 		return {
-			item.name: service_costs[item.subcontracting_receipt_item]
+			item.name: received_rows[item.subcontracting_receipt_item]
 			for item in self.items
-			if item.subcontracting_receipt_item in service_costs
+			if item.subcontracting_receipt_item in received_rows
 		}
 
 	def validate_scrap_items(self):
+		fg_rows = {item.name for item in self.items if not item.is_scrap_item}
 		for item in self.items:
 			if item.is_scrap_item:
 				if not item.qty:
@@ -649,6 +880,13 @@ class SubcontractingReceipt(SubcontractingController):
 						),
 					)
 
+				if item.reference_name not in fg_rows:
+					frappe.throw(
+						_(
+							"Row #{0}: The Finished Good row of Scrap Item {1} is not on this receipt. Remove the Scrap Item row."
+						).format(item.idx, frappe.bold(item.item_code)),
+					)
+
 	def validate_accepted_warehouse(self):
 		for item in self.get("items"):
 			if flt(item.qty) and not item.warehouse:
@@ -667,17 +905,19 @@ class SubcontractingReceipt(SubcontractingController):
 				)
 
 	def validate_bom_required_qty(self):
-		if (
+		# a return takes back what the receipt consumed, not what the BOM needs
+		if self.is_return or (
 			frappe.db.get_single_value("Buying Settings", "backflush_raw_materials_of_subcontract_based_on")
 			== "Material Transferred for Subcontract"
-		) and not (frappe.db.get_single_value("Buying Settings", "validate_consumed_qty")):
+			and not frappe.db.get_single_value("Buying Settings", "validate_consumed_qty")
+		):
 			return
 
 		precision = frappe.get_precision("Subcontracting Receipt Item", "qty")
 		rm_consumed_dict = self.get_rm_wise_consumed_qty()
 
 		for rm_item_code, required in self.get_rm_wise_required_qty(precision).items():
-			diff = flt(rm_consumed_dict.get(rm_item_code, 0), precision) - flt(required.qty, precision)
+			diff = flt(rm_consumed_dict.get(rm_item_code, 0) - required.qty, precision)
 
 			if diff < 0:
 				msg = _(
@@ -914,26 +1154,25 @@ class SubcontractingReceipt(SubcontractingController):
 							"stock_adjustment_account", ignore_validation=True
 						)
 
-						# Loss Account (Credit)
+						# the receipt amount the ledger did not take into stock is a loss
 						self.add_gl_entry(
 							gl_entries=gl_entries,
 							account=loss_account,
 							cost_center=item.cost_center,
-							debit=0.0,
-							credit=divisional_loss,
+							debit=divisional_loss,
+							credit=0.0,
 							remarks=remarks,
 							against_account=item.expense_account,
 							account_currency=get_account_currency(loss_account),
 							project=item.project,
 							item=item,
 						)
-						# Expense Account (Debit)
 						self.add_gl_entry(
 							gl_entries=gl_entries,
 							account=item.expense_account,
 							cost_center=item.cost_center,
-							debit=divisional_loss,
-							credit=0.0,
+							debit=0.0,
+							credit=divisional_loss,
 							remarks=remarks,
 							against_account=loss_account,
 							account_currency=get_account_currency(item.expense_account),

@@ -446,14 +446,17 @@ class TestPOSInvoice(unittest.TestCase):
 		)
 
 		pos.set("payments", [])
-		pos.append("payments", {"mode_of_payment": "Bank Draft", "amount": 50})
-		pos.append("payments", {"mode_of_payment": "Cash", "amount": 60, "default": 1})
+		pos.append("payments", {"mode_of_payment": "Bank Draft", "amount": 108})
+		pos.append("payments", {"mode_of_payment": "Cash", "amount": 2, "default": 1})
 
 		pos.insert()
 		pos.submit()
 
 		self.assertEqual(pos.grand_total, 105.0)
 		self.assertEqual(pos.change_amount, 5.0)
+
+		pos_return = make_sales_return(pos.name).insert()
+		self.assertEqual([row.amount for row in pos_return.payments], [-105, 0])
 
 	def test_without_payment(self):
 		inv = create_pos_invoice(do_not_save=1)
@@ -1044,6 +1047,68 @@ class TestPOSInvoice(unittest.TestCase):
 			dict.fromkeys(batch_nos, 9),
 		)
 
+	def test_pos_batch_reservation_in_stock_uom(self):
+		item = make_item(
+			properties={"is_stock_item": 1, "has_batch_no": 1, "create_new_batch": 1, "stock_uom": "Nos"},
+			uoms=[{"uom": "Box", "conversion_factor": 12}],
+		)
+		se = make_stock_entry(target="_Test Warehouse - _TC", item_code=item.name, qty=24, basic_rate=100)
+		batch_no = get_batch_from_bundle(se.items[0].serial_and_batch_bundle)
+
+		# 1 Box and 3 Nos of the same batch reserve 15 Nos
+		pos_inv = create_pos_invoice(
+			item=item.name, batch_no=batch_no, use_serial_batch_fields=1, rate=100, do_not_save=1
+		)
+		pos_inv.items[0].update({"uom": "Box", "conversion_factor": 12})
+		pos_inv.append("items", copy.deepcopy(pos_inv.items[0])).update(
+			{"uom": "Nos", "conversion_factor": 1, "qty": 3}
+		)
+		pos_inv.payments[0].amount = 400
+		pos_inv.insert().submit()
+
+		batch_args = frappe._dict(item_code=item.name, warehouse="_Test Warehouse - _TC")
+		self.assertEqual(
+			{batch.batch_no: batch.qty for batch in get_auto_batch_nos(batch_args)}, {batch_no: 9}
+		)
+
+		# returning the Box frees 12 Nos
+		pos_return = make_sales_return(pos_inv.name)
+		pos_return.items = [row for row in pos_return.items if row.uom == "Box"]
+		pos_return.payments[0].amount = -100
+		pos_return.insert().submit()
+		self.assertEqual(
+			{batch.batch_no: batch.qty for batch in get_auto_batch_nos(batch_args)}, {batch_no: 21}
+		)
+
+	def test_credit_note_for_batch_sold_out_by_unconsolidated_pos_invoice(self):
+		item_code = make_item(
+			"_Test Item Sold Out By POS Batch",
+			{"has_batch_no": 1, "create_new_batch": 1, "batch_number_series": "BATCH-TSOPB.####"},
+		).name
+		warehouse = "_Test Warehouse - _TC"
+		se = make_stock_entry(
+			item_code=item_code, target=warehouse, qty=1, basic_rate=10, posting_date=add_days(nowdate(), -2)
+		)
+		batch_no = get_batch_from_bundle(se.items[0].serial_and_batch_bundle)
+		make_stock_entry(
+			item_code=item_code,
+			target=warehouse,
+			qty=1,
+			basic_rate=30,
+			batch_no=batch_no,
+			posting_date=add_days(nowdate(), -1),
+		)
+
+		pos_inv = create_pos_invoice(item=item_code, rate=57, qty=2, batch_no=batch_no, do_not_submit=1)
+		pos_inv.append("payments", {"mode_of_payment": "Cash", "amount": pos_inv.grand_total})
+		pos_inv.submit()
+
+		# the POS Invoice has no stock ledger entry until it is consolidated, but its batch went out at 20
+		si = create_sales_invoice(
+			item=item_code, qty=-1, rate=57, is_return=1, update_stock=1, batch_no=batch_no
+		)
+		self.assertEqual(si.items[0].incoming_rate, 20)
+
 	def test_pos_batch_item_qty_validation(self):
 		from erpnext.stock.doctype.serial_and_batch_bundle.serial_and_batch_bundle import (
 			BatchNegativeStockError,
@@ -1250,6 +1315,33 @@ class TestPOSInvoice(unittest.TestCase):
 
 		frappe.set_user("test@example.com")
 
+	def test_resending_phone_payment_request_needs_email_permission(self):
+		from unittest.mock import patch
+
+		from erpnext.accounts.doctype.payment_request.payment_request import PaymentRequest
+		from erpnext.accounts.doctype.pos_invoice.pos_invoice import POSInvoice
+
+		invoice = frappe.new_doc("POS Invoice")
+		invoice.contact_mobile = "9999900000"
+		invoice.append("payments", {"type": "Phone", "amount": 100})
+		with as_user("Administrator"):
+			sales_user = make_fenced_user("pos-resend-sales@example.com", ["Sales User"])
+			accounts_user = make_fenced_user("pos-resend-accounts@example.com", ["Accounts User"])
+
+		with (
+			patch.object(
+				POSInvoice, "get_existing_payment_request", return_value=frappe.new_doc("Payment Request")
+			),
+			patch.object(PaymentRequest, "request_phone_payment") as request_phone_payment,
+		):
+			with as_user(sales_user):
+				self.assertRaises(frappe.PermissionError, invoice.create_payment_request)
+			request_phone_payment.assert_not_called()
+
+			with as_user(accounts_user):
+				invoice.create_payment_request()
+			request_phone_payment.assert_called_once()
+
 	def test_serial_and_batch_item_with_only_batch_in_fields(self):
 		from frappe.tests.utils import change_settings
 
@@ -1334,6 +1426,37 @@ class TestPOSInvoice(unittest.TestCase):
 		pos.submit()
 
 		self.assertEqual(pos.docstatus, 1)
+
+	@change_settings(
+		"Stock Settings",
+		{"use_serial_batch_fields": 0, "auto_create_serial_and_batch_bundle_for_outward": 1},
+	)
+	def test_packed_row_gets_a_bundle_at_submit(self):
+		from erpnext.selling.doctype.product_bundle.test_product_bundle import make_product_bundle
+
+		component = make_item(
+			properties={
+				"is_stock_item": 1,
+				"has_batch_no": 1,
+				"create_new_batch": 1,
+				"batch_number_series": "PPS-.#####",
+			}
+		).name
+		bundle = make_item(properties={"is_stock_item": 0}).name
+		make_product_bundle(bundle, [component])
+		make_stock_entry(item_code=component, target="_Test Warehouse - _TC", qty=5, basic_rate=100)
+
+		pos = create_pos_invoice(item=bundle, qty=2, rate=100, do_not_save=1)
+		pos.append("payments", {"mode_of_payment": "Cash", "amount": 200, "default": 1})
+		pos.insert()
+		pos.submit()
+
+		self.assertEqual(
+			frappe.db.get_value(
+				"Serial and Batch Bundle", pos.packed_items[0].serial_and_batch_bundle, "total_qty"
+			),
+			-2,
+		)
 
 	@change_settings("Stock Settings", {"allow_negative_stock": 0})
 	def test_stock_check_adds_up_rows_of_same_item(self):
@@ -1464,6 +1587,20 @@ class TestPOSInvoice(unittest.TestCase):
 
 		make_merge_log_for(pos)
 		self.assertEqual(frappe.db.get_value("Coupon Code", coupon.name, "used"), 1)
+
+	def test_item_query_checks_pos_profile(self):
+		from erpnext.accounts.doctype.pos_invoice.pos_invoice import item_query
+
+		def query(pos_profile):
+			return item_query("Item", "", "name", 0, 5, {"pos_profile": ["=", pos_profile]})
+
+		self.assertTrue(query(self.pos_profile.name))
+		assert_refused(self, query, {"warehouse": ["like", "%"]})
+		with as_user("Administrator"):
+			user = make_fenced_user("pos-items@example.com", ["Sales User"])
+		with as_user(user):
+			assert_refused(self, query, self.pos_profile.name)
+			assert_refused(self, query, "_Test Missing POS Profile")
 
 	def test_write_off_counts_as_paid(self):
 		pos = create_pos_invoice(rate=1000, do_not_save=1)

@@ -44,9 +44,9 @@ from erpnext.accounts.utils import (
 	update_voucher_outstanding,
 )
 from erpnext.assets.doctype.asset.depreciation import (
+	_get_disposal_account_and_cost_center,
 	depreciate_asset,
 	get_asset_disposal_values,
-	get_disposal_account_and_cost_center,
 	get_gl_entries_on_asset_disposal,
 	get_gl_entries_on_asset_regain,
 	get_last_depreciation_date,
@@ -291,7 +291,12 @@ class SalesInvoice(SellingController):
 			self.indicator_title = _("Paid")
 
 	def validate(self):
+		# Only POS consolidation may mark an invoice as consolidated.
+		if not self.flags.is_consolidated:
+			self.is_consolidated = 0
+
 		self.validate_auto_set_posting_time()
+		self.unlink_rate_adjustment_from_orders()
 		super().validate()
 
 		if not (self.is_pos or self.is_debit_note):
@@ -386,6 +391,7 @@ class SalesInvoice(SellingController):
 
 		self.allow_write_off_only_on_pos()
 		self.reset_default_field_value("set_warehouse", "items", "warehouse")
+		self.reset_default_field_value("set_target_warehouse", "items", "target_warehouse")
 
 	def validate_accounts(self):
 		self.validate_write_off_account()
@@ -414,11 +420,17 @@ class SalesInvoice(SellingController):
 					seen_assets.add(d.asset)
 				if d.asset:
 					if not self.is_return:
-						asset_status, asset_docstatus = frappe.db.get_value(
-							"Asset", d.asset, ["status", "docstatus"]
+						asset_status, asset_docstatus, asset_item, asset_company = frappe.db.get_value(
+							"Asset", d.asset, ["status", "docstatus", "item_code", "company"]
 						)
 						if self.update_stock:
 							frappe.throw(_("'Update Stock' cannot be checked for fixed asset sale"))
+						elif asset_item != d.item_code or asset_company != self.company:
+							frappe.throw(
+								_("Row #{0}: Asset {1} is not an asset of Item {2} in Company {3}").format(
+									d.idx, d.asset, d.item_code, self.company
+								)
+							)
 						elif asset_docstatus == 0:
 							frappe.throw(_("Row #{0}: Asset {1} must be submitted").format(d.idx, d.asset))
 						elif asset_status in ("Scrapped", "Cancelled", "Capitalized"):
@@ -533,6 +545,8 @@ class SalesInvoice(SellingController):
 				self.make_bundle_using_old_serial_batch_fields(table_name)
 
 			self.validate_standalone_serial_nos_customer()
+			# reservations read the delivered serial and batch nos from the bundles
+			self.make_packed_item_bundles()
 			self.update_stock_reservation_entries()
 			self.update_stock_ledger()
 			self.validate_produced_serial_nos_against_reservation()
@@ -889,7 +903,9 @@ class SalesInvoice(SellingController):
 	@frappe.whitelist()
 	def set_account_for_mode_of_payment(self):
 		for payment in self.payments:
-			payment.account = get_bank_cash_account(payment.mode_of_payment, self.company).get("account")
+			payment.account = get_mode_of_payment_account(payment.mode_of_payment, self.company).get(
+				"account"
+			)
 
 	def validate_time_sheets_are_submitted(self):
 		# Note: This validation is skipped for return invoices
@@ -915,10 +931,16 @@ class SalesInvoice(SellingController):
 						)
 					)
 			if data.time_sheet:
-				status = frappe.db.get_value("Timesheet", data.time_sheet, "status")
+				status, customer = frappe.db.get_value("Timesheet", data.time_sheet, ["status", "customer"])
 				if status not in ["Submitted", "Payslip", "Partially Billed", "Billed"]:
 					frappe.throw(
 						_("Timesheet {0} cannot be invoiced in its current state").format(data.time_sheet)
+					)
+				if customer and customer != self.customer:
+					frappe.throw(
+						_("Row {0}: Timesheet {1} belongs to Customer {2}").format(
+							data.idx, frappe.bold(data.time_sheet), frappe.bold(customer)
+						)
 					)
 
 	def set_pos_fields(self, for_validate=False):
@@ -1097,11 +1119,19 @@ class SalesInvoice(SellingController):
 		if (
 			cint(frappe.db.get_single_value("Selling Settings", "maintain_same_sales_rate"))
 			and not self.is_return
-			and not self.is_internal_customer
 		):
 			self.validate_rate_with_reference_doc(
 				[["Sales Order", "sales_order", "so_detail"], ["Delivery Note", "delivery_note", "dn_detail"]]
 			)
+
+	def unlink_rate_adjustment_from_orders(self):
+		"""A rate adjustment re-prices billed rows, so it must not bill their orders or delivery notes again."""
+		if not self.is_debit_note or self.is_return:
+			return
+
+		self.set_po_nos(for_validate=True)
+		for d in self.items:
+			d.sales_order = d.so_detail = d.delivery_note = d.dn_detail = None
 
 	def validate_closed_delivery_notes(self):
 		delivery_notes = {d.delivery_note for d in self.items if d.delivery_note}
@@ -1201,7 +1231,7 @@ class SalesInvoice(SellingController):
 
 	def validate_pos(self):
 		# Consolidation posts payments already accepted on submitted POS invoices.
-		if not self.get("is_consolidated"):
+		if not self.flags.is_consolidated:
 			for payment in self.get("payments") or []:
 				validate_enabled_mode_of_payment(payment.mode_of_payment)
 
@@ -1352,7 +1382,7 @@ class SalesInvoice(SellingController):
 		self.set("timesheets", [])
 		if self.project:
 			exchange_rates = {}
-			for data in get_projectwise_timesheet_data(self.project):
+			for data in get_projectwise_timesheet_data(self.project, customer=self.customer):
 				self.append("timesheets", self.get_timesheet_row(data, exchange_rates))
 
 			self.calculate_billing_amount_for_timesheet()
@@ -1421,7 +1451,7 @@ class SalesInvoice(SellingController):
 		for d in self.get("items"):
 			if d.is_fixed_asset:
 				if not disposal_account:
-					disposal_account, depreciation_cost_center = get_disposal_account_and_cost_center(
+					disposal_account, depreciation_cost_center = _get_disposal_account_and_cost_center(
 						self.company
 					)
 
@@ -2572,6 +2602,12 @@ def get_list_context(context=None):
 
 @frappe.whitelist()
 def get_bank_cash_account(mode_of_payment, company):
+	frappe.has_permission("Company", "select", company, throw=True)
+	frappe.has_permission("Mode of Payment", "select", mode_of_payment, throw=True)
+	return get_mode_of_payment_account(mode_of_payment, company)
+
+
+def get_mode_of_payment_account(mode_of_payment, company):
 	account = frappe.db.get_value(
 		"Mode of Payment Account", {"parent": mode_of_payment, "company": company}, "default_account"
 	)
@@ -2620,7 +2656,10 @@ def make_delivery_note(source_name, target_doc=None):
 		"Sales Invoice",
 		source_name,
 		{
-			"Sales Invoice": {"doctype": "Delivery Note", "validation": {"docstatus": ["=", 1]}},
+			"Sales Invoice": {
+				"doctype": "Delivery Note",
+				"validation": {"docstatus": ["=", 1], "is_debit_note": ["=", 0]},
+			},
 			"Sales Invoice Item": {
 				"doctype": "Delivery Note Item",
 				"field_map": {
@@ -2736,6 +2775,16 @@ def validate_inter_company_transaction(doc, doctype):
 		frappe.throw(_("No {0} found for Inter Company Transactions.").format(_(partytype)))
 
 
+def validate_no_counterpart_sales_invoice(purchase_invoice):
+	"""Purchase Invoice rows link no Sales Invoice rows, so its header link marks it as already invoiced."""
+	if sales_invoice := purchase_invoice.inter_company_invoice_reference:
+		frappe.throw(
+			_(
+				"Cannot create Intercompany Sales Invoice. Purchase Invoice {0} already has Sales Invoice {1}."
+			).format(purchase_invoice.name, get_link_to_form("Sales Invoice", sales_invoice))
+		)
+
+
 @frappe.whitelist()
 def make_inter_company_purchase_invoice(source_name, target_doc=None):
 	return make_inter_company_transaction("Sales Invoice", source_name, target_doc)
@@ -2764,6 +2813,9 @@ def make_inter_company_transaction(doctype, source_name, target_doc=None):
 			if doctype == "Purchase Order"
 			else {}
 		)
+
+	if doctype != "Purchase Invoice":
+		validate_not_made_from_counterpart(source_doc, target_doctype, received_items)
 
 	validate_inter_company_transaction(source_doc, doctype)
 	details = get_inter_company_details(source_doc, doctype)
@@ -2946,6 +2998,9 @@ def make_inter_company_transaction(doctype, source_name, target_doc=None):
 		target_doc,
 		set_missing_values,
 	)
+	if doctype == "Purchase Invoice":
+		validate_no_counterpart_sales_invoice(source_doc)
+
 	if not doclist.get("items"):
 		if target_doctype in ("Sales Invoice", "Purchase Invoice"):
 			message = _(
@@ -2959,6 +3014,21 @@ def make_inter_company_transaction(doctype, source_name, target_doc=None):
 			)
 		frappe.throw(message.format(target_doctype, doctype, target_doctype))
 	return doclist
+
+
+def validate_not_made_from_counterpart(source_doc, target_doctype, received_items):
+	"""A document made from its counterpart links it, but the counterpart rows link none of its rows back."""
+	reference_field = get_inter_company_counterpart(source_doc.doctype)[1]
+	reference = source_doc.get(reference_field)
+	if reference and not any(row.name in received_items for row in source_doc.items):
+		frappe.throw(
+			_("Cannot create Intercompany {0}. {1} {2} was created from {0} {3}.").format(
+				target_doctype,
+				source_doc.doctype,
+				source_doc.name,
+				get_link_to_form(target_doctype, reference),
+			)
+		)
 
 
 def clear_item_tax_template_of_other_company(item, company):
@@ -2995,29 +3065,39 @@ def get_received_items(reference_name: str, doctype: str, reference_fieldname: s
 			frappe.ValidationError,
 		)
 
-	filters = {
-		reference_field: reference_name,
-		"docstatus": 1,
-	}
-
-	target_doctypes = frappe.get_all(
-		doctype,
-		filters=filters,
-		pluck="name",
-	)
 	received_items_map = {}
-	if target_doctypes:
-		received_items_data = frappe.get_all(
-			doctype + " Item",
-			filters={"parent": ("in", target_doctypes)},
-			fields=[reference_fieldname, "stock_qty"],
-		)
-		for item in received_items_data:
-			key = item.get(reference_fieldname)
-			if key:
-				received_items_map[key] = received_items_map.get(key, 0.0) + flt(item.stock_qty)
+	for item in get_inter_company_items(
+		doctype, {reference_field: reference_name}, reference_fieldname, ["stock_qty"]
+	):
+		key = item.get(reference_fieldname)
+		if key:
+			received_items_map[key] = received_items_map.get(key, 0.0) + flt(item.stock_qty)
 
 	return received_items_map
+
+
+def get_inter_company_items(doctype, filters, reference_fieldname, fields):
+	"""Items of the submitted documents matching `filters`, and of their returns for Purchase Invoices.
+	A return row links only the invoice row it returns, so it gets that row's `reference_fieldname`."""
+	parents = frappe.get_all(doctype, filters={**filters, "docstatus": 1}, pluck="name")
+	if not parents:
+		return []
+
+	fields = ["name", reference_fieldname, *fields]
+	if doctype == "Purchase Invoice":
+		parents += frappe.get_all(
+			doctype, filters={"return_against": ("in", parents), "docstatus": 1}, pluck="name"
+		)
+		fields.append("purchase_invoice_item")
+
+	items = frappe.get_all(doctype + " Item", filters={"parent": ("in", parents)}, fields=fields)
+	reference_by_row = {item.name: item.get(reference_fieldname) for item in items}
+	for item in items:
+		item[reference_fieldname] = reference_by_row[item.name] or reference_by_row.get(
+			item.get("purchase_invoice_item")
+		)
+
+	return items
 
 
 def set_purchase_references(doc):
@@ -3184,6 +3264,9 @@ def get_loyalty_programs(customer: str):
 
 @frappe.whitelist()
 def create_invoice_discounting(source_name, target_doc=None):
+	frappe.has_permission("Sales Invoice", doc=source_name, throw=True)
+	frappe.has_permission("Invoice Discounting", ptype="create", throw=True)
+
 	invoice = frappe.get_doc("Sales Invoice", source_name)
 	invoice_discounting = frappe.new_doc("Invoice Discounting")
 	invoice_discounting.company = invoice.company

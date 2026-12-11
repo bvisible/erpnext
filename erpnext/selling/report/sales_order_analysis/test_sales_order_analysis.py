@@ -339,7 +339,9 @@ class TestSalesOrderAnalysis(FrappeTestCase):
 
 		credit_note = make_sales_return(sinv.name)
 		credit_note.update_billed_amount_in_sales_order = 1
-		credit_note.items[0].update({"uom": "Nos", "conversion_factor": 1, "qty": -2})
+		credit_note.items[0].update(
+			{"uom": "Nos", "conversion_factor": 1, "qty": -2, "rate": credit_note.items[0].rate / 10}
+		)
 		credit_note.submit()
 
 		columns, data, message, chart = execute(
@@ -418,6 +420,7 @@ class TestSalesOrderAnalysis(FrappeTestCase):
 		user = "_test_soa_perm@example.com"
 		if not frappe.db.exists("User", user):
 			u = frappe.new_doc("User")
+			u.send_welcome_email = 0
 			u.email = user
 			u.first_name = "SOA Perm"
 			u.append("roles", {"role": "Sales User"})

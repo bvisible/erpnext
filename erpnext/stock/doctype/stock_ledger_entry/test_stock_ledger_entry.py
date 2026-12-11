@@ -8,11 +8,9 @@ from uuid import uuid4
 
 import frappe
 from frappe.core.page.permission_manager.permission_manager import reset
-from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 from frappe.tests.utils import FrappeTestCase, change_settings
 from frappe.utils import add_days, add_to_date, flt, today
 
-from erpnext.accounts.doctype.gl_entry.gl_entry import rename_gle_sle_docs
 from erpnext.stock.doctype.delivery_note.test_delivery_note import create_delivery_note
 from erpnext.stock.doctype.item.test_item import make_item
 from erpnext.stock.doctype.landed_cost_voucher.test_landed_cost_voucher import (
@@ -1209,6 +1207,28 @@ class TestStockLedgerEntry(FrappeTestCase, StockTestMixin):
 		backdated.cancel()
 		self.assertEqual([1], ordered_qty_after_transaction())
 
+	@patch.dict(frappe.flags, {"dont_execute_stock_reposts": True})
+	def test_same_time_entries_keep_bin_value_without_repost(self):
+		item = make_item(properties={"is_stock_item": 1, "valuation_method": "Moving Average"}).name
+		warehouse = "_Test Warehouse - _TC"
+		posting = {"posting_date": add_days(today(), -1), "posting_time": "10:00:00"}
+
+		vouchers = [
+			make_stock_entry(item_code=item, target=warehouse, qty=10, basic_rate=5, **posting).name,
+			make_stock_entry(item_code=item, source=warehouse, qty=4, **posting).name,
+			make_stock_entry(item_code=item, target=warehouse, qty=2, basic_rate=7, **posting).name,
+		]
+
+		bin = frappe.db.get_value(
+			"Bin", {"item_code": item, "warehouse": warehouse}, ["actual_qty", "stock_value"], as_dict=True
+		)
+		self.assertEqual((bin.actual_qty, bin.stock_value), (8, 44))
+		self.assertFalse(
+			frappe.get_all(
+				"Repost Item Valuation", or_filters={"item_code": item, "voucher_no": ["in", vouchers]}
+			)
+		)
+
 	def test_repost_does_not_revive_entry_cancelled_midway(self):
 		from erpnext.stock.stock_ledger import update_entries_after
 
@@ -1668,6 +1688,34 @@ class TestStockLedgerEntry(FrappeTestCase, StockTestMixin):
 						get_stock_balance(item, warehouse, issue.posting_date, issue.posting_time), 0
 					)
 					self.assertEqual(get_stock_value_on(warehouses=warehouse, item_code=item), 0)
+
+	def test_valuation_rate_without_a_voucher_reads_the_ledger(self):
+		from erpnext.stock.stock_ledger import get_valuation_rate
+
+		item_code = make_item(properties={"is_stock_item": 1, "valuation_rate": 999}).name
+		warehouse = "_Test Warehouse - _TC"
+		make_stock_entry(item_code=item_code, target=warehouse, qty=10, rate=100)
+
+		self.assertEqual(get_valuation_rate(item_code, warehouse, None, None), 100)
+		self.assertEqual(get_valuation_rate(item_code, warehouse, "Stock Entry", None), 100)
+
+	@change_settings("System Settings", {"float_precision": 6, "currency_precision": 2})
+	def test_queue_rate_for_small_leftover(self):
+		"""A small leftover keeps its queue rate, not the rounding remainder of the stock value."""
+		warehouse = "_Test Warehouse - _TC"
+		for valuation_method in ("FIFO", "LIFO"):
+			with self.subTest(valuation_method=valuation_method):
+				item = make_item(properties={"valuation_method": valuation_method, "stock_uom": "Kg"}).name
+				make_stock_entry(item_code=item, target=warehouse, qty=532.804521, rate=2)
+				issue = make_stock_entry(item_code=item, source=warehouse, qty=532.804518)
+
+				valuation_rate = frappe.db.get_value(
+					"Stock Ledger Entry", {"voucher_no": issue.name, "is_cancelled": 0}, "valuation_rate"
+				)
+				self.assertEqual(valuation_rate, 2)
+
+				receipt = make_stock_entry(item_code=item, target=warehouse, qty=40)
+				self.assertEqual(receipt.items[0].basic_rate, 2)
 
 	@change_settings("System Settings", {"float_precision": 4})
 	def test_negative_qty_with_precision(self):
@@ -2415,81 +2463,3 @@ def get_unique_suffix():
 	# Used to isolate valuation sensitive
 	# tests to prevent future tests from failing.
 	return str(uuid4())[:8].upper()
-
-
-class TestDeferredNaming(FrappeTestCase):
-	@classmethod
-	def setUpClass(cls) -> None:
-		super().setUpClass()
-		cls.gle_autoname = frappe.get_meta("GL Entry").autoname
-		cls.sle_autoname = frappe.get_meta("Stock Ledger Entry").autoname
-
-	def setUp(self) -> None:
-		self.item = make_item().name
-		self.warehouse = "Stores - TCP1"
-		self.company = "_Test Company with perpetual inventory"
-
-	def tearDown(self) -> None:
-		make_property_setter(
-			doctype="GL Entry",
-			for_doctype=True,
-			property="autoname",
-			value=self.gle_autoname,
-			property_type="Data",
-			fieldname=None,
-		)
-		make_property_setter(
-			doctype="Stock Ledger Entry",
-			for_doctype=True,
-			property="autoname",
-			value=self.sle_autoname,
-			property_type="Data",
-			fieldname=None,
-		)
-
-		# since deferred naming autocommits, commit all changes to avoid flake
-		frappe.db.commit()  # nosemgrep
-
-	@staticmethod
-	def get_gle_sles(se):
-		filters = {"voucher_type": se.doctype, "voucher_no": se.name}
-		gle = set(frappe.get_list("GL Entry", filters, pluck="name"))
-		sle = set(frappe.get_list("Stock Ledger Entry", filters, pluck="name"))
-		return gle, sle
-
-	def test_deferred_naming(self):
-		se = make_stock_entry(
-			item_code=self.item, to_warehouse=self.warehouse, qty=10, rate=100, company=self.company
-		)
-
-		gle, sle = self.get_gle_sles(se)
-		rename_gle_sle_docs()
-		renamed_gle, renamed_sle = self.get_gle_sles(se)
-
-		self.assertFalse(gle & renamed_gle, msg="GLEs not renamed")
-		self.assertFalse(sle & renamed_sle, msg="SLEs not renamed")
-		se.cancel()
-
-	def test_hash_naming(self):
-		# disable naming series
-		for doctype in ("GL Entry", "Stock Ledger Entry"):
-			make_property_setter(
-				doctype=doctype,
-				for_doctype=True,
-				property="autoname",
-				value="hash",
-				property_type="Data",
-				fieldname=None,
-			)
-
-		se = make_stock_entry(
-			item_code=self.item, to_warehouse=self.warehouse, qty=10, rate=100, company=self.company
-		)
-
-		gle, sle = self.get_gle_sles(se)
-		rename_gle_sle_docs()
-		renamed_gle, renamed_sle = self.get_gle_sles(se)
-
-		self.assertEqual(gle, renamed_gle, msg="GLEs are renamed while using hash naming")
-		self.assertEqual(sle, renamed_sle, msg="SLEs are renamed while using hash naming")
-		se.cancel()

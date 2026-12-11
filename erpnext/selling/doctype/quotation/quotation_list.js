@@ -42,7 +42,8 @@ frappe.listview_settings["Quotation"] = {
 			"Cancelled": "red",
 		};
 		if (status_colors[doc.status]) {
-			return [__(doc.status), status_colors[doc.status], "status,=," + doc.status];
+			//// Neoffice — the context is the one upstream gave to each status label (15.129): the French of "Open" or "Ordered" may differ per doctype.
+			return [__(doc.status, null, "Quotation"), status_colors[doc.status], "status,=," + doc.status];
 		}
 	},
 };

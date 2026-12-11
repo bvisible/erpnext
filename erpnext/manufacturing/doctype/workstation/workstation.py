@@ -65,6 +65,10 @@ class Workstation(Document):
 		workstation_type: DF.Link | None
 	# end: auto-generated types
 
+	def before_insert(self):
+		if self.holiday_list is None:
+			self.holiday_list = get_default_holiday_list()
+
 	def before_save(self):
 		self._set_data_based_on_workstation_type()
 		self.set_hour_rate()
@@ -113,12 +117,12 @@ class Workstation(Document):
 			if not data:
 				return
 
+			overwrite = not self.is_new() and self.has_value_changed("workstation_type")
 			for field in fields:
-				if self.get(field):
+				if self.get(field) and (field == "description" or not overwrite):
 					continue
 
-				if value := data.get(field):
-					self.set(field, value)
+				self.set(field, data.get(field))
 
 	def on_update(self):
 		self.validate_overlap_for_operation_timings()

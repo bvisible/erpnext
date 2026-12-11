@@ -240,8 +240,7 @@ class StatusUpdater(Document):
 		self.global_amount_allowance = None
 
 		for args in self.status_updater:
-			if "target_ref_field" not in args or args.get("validate_qty") is False:
-				# if target_ref_field is not specified or validate_qty is explicitly set to False, skip validation
+			if "target_ref_field" not in args:
 				continue
 
 			is_installation = args.get("overflow_type") == "installation"
@@ -269,7 +268,12 @@ class StatusUpdater(Document):
 							),
 						)
 
-				if d.doctype == args["source_dt"] and d.get(args["join_field"]) and not skip_on_cancel:
+				if (
+					d.doctype == args["source_dt"]
+					and d.get(args["join_field"])
+					and args.get("validate_overflow") is not False
+					and not skip_on_cancel
+				):
 					args["name"] = d.get(args["join_field"])
 
 					# installation consumes delivered-minus-returned qty (returned_qty is in stock UOM)
@@ -301,11 +305,16 @@ class StatusUpdater(Document):
 						item["idx"] = d.idx
 						item["target_ref_field"] = args["target_ref_field"].replace("_", " ")
 
-						# skip qty over-allowance check for non-stock items
+						# skip qty over-allowance check for non-stock items, except a subcontracted
+						# service row, which is received with its finished goods
 						if (
 							"qty" in args.get("target_ref_field", "")
 							and not is_installation
 							and not frappe.get_cached_value("Item", item["item_code"], "is_stock_item")
+							and not (
+								args["target_dt"] == "Purchase Order Item"
+								and frappe.db.get_value("Purchase Order Item", args["name"], "fg_item")
+							)
 						):
 							continue
 
@@ -407,6 +416,56 @@ class StatusUpdater(Document):
 			title=_("Limit Crossed"),
 		)
 
+	def warn_about_overflow(self):
+		"""Warn about rows over the target qty where going over is allowed."""
+		for args in self.status_updater:
+			if args.get("warn_on_overflow"):
+				self.warn_about_rows_over_target_qty(args)
+
+	def warn_about_rows_over_target_qty(self, args):
+		join_field = args["join_field"]
+		# the source row holds its qty in the same field as the target row
+		qty_field = args["target_ref_field"]
+		rows_by_target = {}
+		for row in self.get("items"):
+			if row.get(join_field):
+				rows_by_target.setdefault(row.get(join_field), []).append(row)
+
+		if not rows_by_target:
+			return
+
+		targets = frappe.get_all(
+			args["target_dt"],
+			filters={"name": ("in", list(rows_by_target))},
+			fields=["name", "parent", "parenttype", qty_field, args["target_field"]],
+		)
+		precision = frappe.get_precision(args["target_dt"], qty_field)
+
+		for target in sorted(targets, key=lambda target: rows_by_target[target.name][0].idx):
+			rows = rows_by_target[target.name]
+			ordered_qty = flt(target[args["target_field"]])
+			# a submitted document's rows are already in the target's ordered qty
+			if self.docstatus.is_draft():
+				ordered_qty += sum(flt(row.get(qty_field)) for row in rows)
+
+			over_qty = flt(ordered_qty - flt(target[qty_field]), precision)
+			if over_qty > 0:
+				uom = rows[0].stock_uom if qty_field == "stock_qty" else rows[0].uom
+				frappe.msgprint(
+					_(
+						"Row #{0}: Item {1} exceeds the quantity in {2} {3} by {4} {5}, counting all documents made against it."
+					).format(
+						rows[0].idx,
+						frappe.bold(rows[0].item_code),
+						_(target.parenttype),
+						get_link_to_form(target.parenttype, target.parent),
+						frappe.bold(over_qty),
+						uom,
+					),
+					title=_("Quantity Exceeded"),
+					indicator="orange",
+				)
+
 	def warn_about_bypassing_with_role(self, item, qty_or_amount, role):
 		if qty_or_amount == "qty":
 			msg = _("Over Receipt/Delivery of {0} {1} ignored for item {2} because you have {3} role.")
@@ -490,6 +549,15 @@ class StatusUpdater(Document):
 
 				if args["second_source_condition"]:
 					args["source_dt_value"] += flt(args["second_source_condition"])
+
+				round_total = args.get("round_to_target_precision")
+				if callable(round_total):
+					round_total = round_total(d)
+
+				if round_total:
+					args["source_dt_value"] = flt(
+						args["source_dt_value"], frappe.get_precision(args["target_dt"], args["target_field"])
+					)
 
 				target_value = args["source_dt_value"]
 				if args.get("target_conversion_factor"):

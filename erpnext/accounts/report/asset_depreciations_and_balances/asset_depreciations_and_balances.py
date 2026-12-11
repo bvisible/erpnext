@@ -12,10 +12,12 @@ DISPOSAL_VALUE_FIELDS = {
 	"Capitalized": "value_of_capitalized_asset",
 }
 
+from erpnext.accounts.report.trial_balance.trial_balance import validate_company_permission
 from erpnext.accounts.report.utils import validate_date_range
 
 
 def execute(filters=None):
+	validate_company_permission(filters.company)
 	validate_date_range(filters)
 	filters.day_before_from_date = add_days(filters.from_date, -1)
 	columns, data = get_columns(filters), get_data(filters)
@@ -160,9 +162,6 @@ def get_asset_categories_for_grouped_by_category(filters):
 def get_assets_for_grouped_by_category(filters):
 	condition = ""
 	if filters.get("asset_category"):
-		# //// Neoffice — upstream v15 interpolates the filter value into the SQL text (SQL injection through the report
-		# //// filters, GHSA-q65v-fm9p-9vh3). Bound as a query parameter like finance_book. Upstream fixed it on version-16
-		# //// only (16.9.0, c6000c0522, query builder rewrite); remove this when v15 gets that fix (neoffice-maintenance#2648).
 		condition = " and a.asset_category = %(asset_category)s"
 	finance_book_filter = f" and {get_finance_book_condition(filters)}"
 	if filters.get("finance_book"):
@@ -238,6 +237,7 @@ def get_assets_for_grouped_by_category(filters):
 			"to_date": filters.to_date,
 			"from_date": filters.from_date,
 			"company": filters.company,
+			"asset_category": filters.get("asset_category"),
 			"finance_book": filters.get("finance_book", ""),
 			"asset_category": filters.get("asset_category"),  # //// Neoffice — see above
 		},
@@ -418,9 +418,6 @@ def get_permitted_assets(asset_details: list) -> list:
 def get_assets_for_grouped_by_asset(filters):
 	condition = ""
 	if filters.get("asset"):
-		# //// Neoffice — upstream v15 interpolates the filter value into the SQL text (SQL injection through the report
-		# //// filters, GHSA-q65v-fm9p-9vh3). Bound as a query parameter like finance_book. Upstream fixed it on version-16
-		# //// only (16.9.0, c6000c0522, query builder rewrite); remove this when v15 gets that fix (neoffice-maintenance#2648).
 		condition = " and a.name = %(asset)s"
 	finance_book_filter = f" and {get_finance_book_condition(filters)}"
 	if filters.get("finance_book"):
@@ -496,6 +493,7 @@ def get_assets_for_grouped_by_asset(filters):
 			"to_date": filters.to_date,
 			"from_date": filters.from_date,
 			"company": filters.company,
+			"asset": filters.get("asset"),
 			"finance_book": filters.get("finance_book", ""),
 			"asset": filters.get("asset"),  # //// Neoffice — see above
 		},

@@ -11,6 +11,7 @@ from frappe.contacts.address_and_contact import (
 	delete_contact_and_address,
 	load_address_and_contact,
 )
+from frappe.contacts.doctype.address.address import render_address
 from frappe.model.mapper import get_mapped_doc
 from frappe.model.naming import set_name_by_naming_series, set_name_from_naming_options
 from frappe.model.utils.rename_doc import update_linked_doctypes
@@ -186,6 +187,10 @@ class Customer(TransactionBase):
 		self.flags.is_new_doc = self.is_new()
 		self.flags.old_lead = self.lead_name
 		self.validate_customer_group()
+		if self.has_value_changed("customer_primary_address"):
+			self.primary_address = render_address(
+				self.customer_primary_address, check_permissions=not self.flags.ignore_permissions
+			)
 		self.validate_lead_not_converted()
 		validate_party_accounts(self)
 		self.validate_duplicate_credit_limit_company()
@@ -818,6 +823,8 @@ def get_customer_outstanding(customer, company, ignore_outstanding_sales_order=F
 		.on((returned_items.name == SalesInvoiceItem.dn_detail) & (SalesInvoice.is_return == 1))
 		.select(billed_dn_detail.as_("dn_detail"), Sum(SalesInvoiceItem.stock_qty).as_("billed_qty"))
 		.where(SalesInvoiceItem.docstatus == 1)
+		.where(SalesInvoice.customer == customer)
+		.where(SalesInvoice.company == company)
 		.where((SalesInvoice.is_return == 0) | (SalesInvoice.update_billed_amount_in_delivery_note == 1))
 		.groupby(billed_dn_detail)
 	)

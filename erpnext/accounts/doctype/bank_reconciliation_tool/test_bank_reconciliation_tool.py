@@ -32,6 +32,9 @@ from erpnext.tests.permission_test_utils import (
 	make_fenced_user,
 )
 
+TOOL_MODULE = "erpnext.accounts.doctype.bank_reconciliation_tool.bank_reconciliation_tool"
+PAYMENT_ENTRY_MODULE = "erpnext.accounts.doctype.payment_entry.payment_entry"
+
 
 class TestBankReconciliationTool(AccountsTestMixin, FrappeTestCase):
 	def setUp(self):
@@ -196,6 +199,7 @@ class TestBankReconciliationTool(AccountsTestMixin, FrappeTestCase):
 		).save()
 		payment.reference_no = "123"
 		payment = payment.save().submit()
+		frappe.copy_doc(payment).submit()
 
 		# make bank transaction
 		bank_transaction = (
@@ -203,7 +207,7 @@ class TestBankReconciliationTool(AccountsTestMixin, FrappeTestCase):
 				{
 					"doctype": "Bank Transaction",
 					"date": to_date,
-					"deposit": 100,
+					"deposit": 200,
 					"bank_account": self.bank_account,
 					"reference_number": "123",
 					"currency": "INR",
@@ -229,6 +233,12 @@ class TestBankReconciliationTool(AccountsTestMixin, FrappeTestCase):
 		# assert API output post reconciliation
 		transactions = get_bank_transactions(self.bank_account, from_date, to_date)
 		self.assertEqual(len(transactions), 0)
+
+		# assert unreconciling removes both payments
+		bank_transaction.reload()
+		self.assertEqual(len(bank_transaction.payment_entries), 2)
+		bank_transaction.remove_payment_entries()
+		self.assertEqual(bank_transaction.reload().payment_entries, [])
 
 	def make_bank_transaction(self, date, deposit=100, withdrawal=0):
 		return (
@@ -290,6 +300,20 @@ class TestBankReconciliationTool(AccountsTestMixin, FrappeTestCase):
 		self.assertLessEqual(inside, matches)
 		self.assertFalse(outside & matches)
 
+	def test_journal_entry_bts_needs_an_exchange_rate(self):
+		frappe.db.set_single_value("Currency Exchange Settings", "disabled", 1)
+		transaction = self.make_bank_transaction(date=today())
+		with patch(f"{create_journal_entry_bts.__module__}.get_exchange_rate", return_value=0):
+			self.assertRaisesRegex(
+				frappe.ValidationError,
+				"No exchange rate found for USD to INR",
+				create_journal_entry_bts,
+				transaction.name,
+				posting_date=today(),
+				entry_type="Bank Entry",
+				second_account="_Test Bank USD - _TC",
+			)
+
 	def test_get_linked_payments_drops_rows_without_a_doctype(self):
 		transaction = self.make_bank_transaction(date=today())
 		rows = [frappe._dict(name="ROW-WITHOUT-DOCTYPE", paid_amount=100)]
@@ -336,6 +360,96 @@ class TestBankReconciliationTool(AccountsTestMixin, FrappeTestCase):
 				filter_by_reference_date=True,
 				from_reference_date=from_date,
 				to_reference_date=to_date,
+			)
+
+	def test_payment_entry_bts_rounds_the_party_amount(self):
+		self.create_usd_receivable_account()
+		self.create_customer("_Test Customer USD", "USD", self.debtors_usd, self.company)
+		if not frappe.db.get_value("Company", self.company, "exchange_gain_loss_account"):
+			frappe.db.set_value(
+				"Company", self.company, "exchange_gain_loss_account", "Exchange Gain/Loss - _TC"
+			)
+		txn = (
+			frappe.get_doc(
+				{
+					"doctype": "Bank Transaction",
+					"date": today(),
+					"deposit": 1000,
+					"bank_account": self.bank_account,
+					"currency": "INR",
+					"reference_number": "TEST-FX-REF",
+				}
+			)
+			.save()
+			.submit()
+		)
+
+		def exchange_rate(from_currency, to_currency, posting_date=None, *args, **kwargs):
+			if from_currency == to_currency:
+				return 1
+			return 83 if (from_currency, to_currency) == ("USD", "INR") else 1 / 83
+
+		with (
+			patch(f"{TOOL_MODULE}.get_exchange_rate", side_effect=exchange_rate),
+			patch(f"{PAYMENT_ENTRY_MODULE}.get_exchange_rate", side_effect=exchange_rate),
+		):
+			create_payment_entry_bts(
+				txn.name,
+				party_type="Customer",
+				party=self.customer,
+				posting_date=today(),
+				reference_number="TEST-FX-RECEIVE",
+				reference_date=today(),
+			)
+
+		payment_name = frappe.get_value(
+			"Bank Transaction Payments",
+			{"parent": txn.name, "payment_document": "Payment Entry"},
+			"payment_entry",
+		)
+		pe = frappe.get_doc("Payment Entry", payment_name)
+		self.assertEqual((pe.paid_amount, pe.received_amount), (12.05, 1000))
+		self.assertTrue(pe.deductions[0].is_exchange_gain_loss)
+		self.assertEqual(pe.deductions[0].amount, 0.15)
+
+		entries = frappe.get_all(
+			"GL Entry",
+			filters={"voucher_type": "Payment Entry", "voucher_no": pe.name},
+			fields=["account", "debit", "credit"],
+		)
+		self.assertTrue(any(row.account == "Exchange Gain/Loss - _TC" for row in entries))
+		self.assertFalse(any(row.account == "Round Off - _TC" for row in entries))
+
+	def test_journal_entry_bts_rounds_the_foreign_amount(self):
+		self.create_usd_receivable_account()
+		self.create_customer("_Test Customer USD", "USD", self.debtors_usd, self.company)
+
+		def exchange_rate(from_currency, to_currency, posting_date=None):
+			return 83 if from_currency == "USD" else 1
+
+		for side, amount in (
+			("credit", {"deposit": 1000}),
+			("debit", {"deposit": 0, "withdrawal": 1000}),
+		):
+			txn = self.make_bank_transaction(today(), **amount)
+			with patch(f"{TOOL_MODULE}.get_exchange_rate", side_effect=exchange_rate):
+				create_journal_entry_bts(
+					txn.name,
+					entry_type="Bank Entry",
+					second_account=self.debtors_usd,
+					party_type="Customer",
+					party=self.customer,
+					posting_date=today(),
+					reference_number="TEST-FX-JE",
+					reference_date=today(),
+				)
+
+			txn.reload()
+			je = frappe.get_doc("Journal Entry", txn.payment_entries[0].payment_entry)
+			party_row = je.accounts[0]
+			self.assertEqual((je.docstatus, je.total_debit, je.total_credit), (1, 1000, 1000))
+			self.assertEqual(
+				(party_row.get(side), party_row.get(f"{side}_in_account_currency")), (1000, 12.05)
 			)
 
 

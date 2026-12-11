@@ -26,6 +26,7 @@ from erpnext.assets.doctype.asset_depreciation_schedule.asset_depreciation_sched
 	make_new_active_asset_depr_schedules_and_cancel_current_ones,
 )
 from erpnext.controllers.accounts_controller import AccountsController
+from erpnext.stock.serial_batch_bundle import set_bundle_header_values
 
 
 class AssetRepair(AccountsController):
@@ -88,6 +89,8 @@ class AssetRepair(AccountsController):
 		self.update_status()
 
 	def validate_asset(self):
+		if self.asset_doc.docstatus != 1:
+			frappe.throw(_("Asset {0} must be submitted").format(get_link_to_form("Asset", self.asset)))
 		if self.asset_doc.status in ("Sold", "Scrapped", "Capitalized"):
 			frappe.throw(
 				_("Asset {0} is in {1} status and cannot be repaired.").format(
@@ -360,9 +363,7 @@ class AssetRepair(AccountsController):
 				"voucher_type": "Stock Entry",
 			}
 
-			frappe.db.set_value(
-				"Serial and Batch Bundle", stock_item.serial_and_batch_bundle, values_to_update
-			)
+			set_bundle_header_values(stock_item.serial_and_batch_bundle, values_to_update)
 
 	def make_gl_entries(self, cancel=False):
 		if flt(self.total_repair_cost) > 0:

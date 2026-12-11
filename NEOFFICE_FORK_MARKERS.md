@@ -218,6 +218,33 @@ those edits are recorded here (the code edits are marked in place with `//// Neo
 
 ---
 
+## Merge with upstream v15.129.0 (2026-12-11)
+
+Upstream's v15.125.0 → v15.129.0 (2 982 commits: about 76 rights and escaping fixes, 16 data patches). 10 files in
+conflict, settled as the merge commit says; recorded here because what was dropped or reshaped no longer shows as a
+marker (neoffice-maintenance#2648):
+
+- **Absorbed by upstream, our marker dropped**: `accounts/report/asset_depreciations_and_balances` (the filter value is
+  now bound as a query parameter, our GHSA-q65v-fm9p-9vh3 patch), `accounts/party.py` (`get_party_account` annotates
+  `party_type`, `party` and `company`), `controllers/buying_controller.py` (the "Success" title goes through `_()`),
+  `report/profit_and_loss_statement/test_profit_and_loss_statement.py` (`clear_old_entries()` in `setUp`),
+  `controllers/sales_and_purchase_return.py` (upstream added `import json`; the file ends as upstream's does).
+- `controllers/selling_controller.py`: upstream no longer passes a title to the internal-transfer alert; ours
+  (`title=_("Internal Transfer")`) is dropped with its marker, an alert shows no title.
+- `controllers/queries.py` (`get_expense_account`): upstream now asks `frappe.get_list` with `or_filters`, which applies
+  the user's permissions. Our widening for a Purchase Invoice Item (every non-group enabled account of the company) is
+  carried onto it as a branch before upstream's call (the same `get_list` without `or_filters`), so upstream's call stays as it is. Contract below.
+- `accounts/doctype/payment_entry/payment_entry.py`: upstream's `vouchers` variable and our `exclude_proposed=not validate`.
+- `accounts/doctype/sales_invoice/test_sales_invoice.py`: our `clear_freezing_date` kept next to upstream's two new helpers.
+- `selling/doctype/quotation/quotation_list.js`: our status map is kept (Draft, Invoiced and Cancelled get a colour); the
+  labels are read in the context upstream gave them ("Quotation"), so the French of "Open" or "Ordered" follows it.
+- Upstream did not touch `locale/` in this release: `fr.po` and `main.pot` stay as they were.
+
+The 16 patches that come with it only touch Custom DocPerm rows (customer group, project, task), Plaid tokens, indexes of
+the serial and batch tables, and recalculations of quantities: none reads a Neoffice field. `update_serial_batch_entries`
+walks every row of `Serial and Batch Entry` in chunks of 50 000 and logs its progress: on a client with a large stock
+history it is the one that takes minutes.
+
 ## Merge with upstream v15.125.0 (2026-11-13)
 
 Upstream's hardening release (reports limited to what the user may read, 28 methods moved to POST only or given a
@@ -388,6 +415,9 @@ again (marked), or, if the decision itself has changed, edit the row and say why
 | `erpnext/locale/fr.po` | present | `msgstr "À la validation d'une commande client"` | #2837: the name of a default energy point rule; upstream's French (from the collaborative translation) was a calque (« Sur Client Creation », « Envoi de commande client »), and a merge of its catalogue would bring it back with no conflict. Our theme's patch renames the rules of a French site to these names. |
 | `erpnext/locale/fr.po` | present | `msgstr "À la validation d'une commande fournisseur"` | #2837: the name of a default energy point rule; upstream's French (from the collaborative translation) was a calque (« Sur Client Creation », « Envoi de commande client »), and a merge of its catalogue would bring it back with no conflict. Our theme's patch renames the rules of a French site to these names. |
 | `erpnext/locale/fr.po` | present | `msgstr "À l'achèvement d'une tâche"` | #2837: the name of a default energy point rule; upstream's French (from the collaborative translation) was a calque (« Sur Client Creation », « Envoi de commande client »), and a merge of its catalogue would bring it back with no conflict. Our theme's patch renames the rules of a French site to these names. |
+| `erpnext/controllers/queries.py` | present | `reference_doctype"\) == "Purchase Invoice Item"` | #2648: upstream v15.129.0 offers a purchase invoice row only Profit and Loss accounts and a few account types; a Swiss purchase invoice books to balance-sheet accounts too (asset purchases, prepayments), so for that row every non-group enabled account is offered. |
+| `erpnext/selling/doctype/quotation/quotation_list.js` | present | `const status_colors = \{` | 40468858e1: upstream's list indicator is an if/else chain over five statuses and shows nothing for Draft, Cancelled or Invoiced (the status our flow sets once a quotation is billed); ours is a map that colours them all. |
+| `erpnext/accounts/doctype/payment_entry/payment_entry.py` | present | `exclude_proposed=not validate` | Re-reading the outstanding of references a Payment Entry already carries must not hide the invoices of a payment run: a Payment Entry made by a Payment Proposal died on "has already been fully paid" (#2648). |
 
 ## The country a shipping rule refuses is named in the user's language (2026-11-17)
 
