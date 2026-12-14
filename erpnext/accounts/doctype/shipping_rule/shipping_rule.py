@@ -857,7 +857,7 @@ class ShippingRule(Document):
 	# //// language-independent lowercase form) is dropped, so an unrelated tax line named e.g.
 	# //// "Port autonome" would be silently removed. The bare `except:` above it hides errors too.
 	# //// Start: Custom Shipping Rule - Multiple Constraints ////
-	def remove_shipping_charges_from_tax_table(self, doc, remap_row_ids=True):
+	def remove_shipping_charges_from_tax_table(self, doc, remap_row_ids=True, replacing=False):
 		"""
 		Remove all shipping-related charges from the tax table.
 		
@@ -867,20 +867,18 @@ class ShippingRule(Document):
 				point at them (see _remap_row_ids). add_shipping_rule_to_tax_table asks for False and
 				does it itself, once the new rows are back in place.
 
+		replacing: a new row is about to take the old one's place (add_shipping_rule_to_tax_table).
+
 		Returns the rows removed and, by their old idx, all the rows the table had before.
 		"""
 		# //// Neoffice — the table as it was, before any row leaves it (see _remap_row_ids)
 		old_idx_to_row = {
 			tax.get("idx"): tax for tax in doc.get("taxes", []) if tax.get("idx")
 		}
-		# Get all shipping account heads and labels to identify shipping taxes
-		shipping_accounts = []
+		# //// Neoffice — the labels alone, not the accounts: a row is a shipping rule's by its label (see below)
 		shipping_labels = []
 		try:
-			shipping_rules = frappe.get_all("Shipping Rule", fields=["account", "label"])
-			for rule in shipping_rules:
-				if rule.account and rule.account not in shipping_accounts:
-					shipping_accounts.append(rule.account)
+			for rule in frappe.get_all("Shipping Rule", fields=["label"]):
 				if rule.label and rule.label not in shipping_labels:
 					shipping_labels.append(rule.label)
 		except:
@@ -891,12 +889,11 @@ class ShippingRule(Document):
 			
 		# Identify shipping taxes to remove
 		shipping_taxes_to_remove = []
+		# //// Neoffice — a row is a shipping rule's by its label, never by its account alone: a cash-on-delivery fee or a
+		# //// levy on the same account lost its row and the total came out too low (neoffice-maintenance#4083). On this
+		# //// rule's account only the last such row is the freight, and only one row is, as upstream has it.
+		own_rows = []
 		for i, tax in enumerate(doc.get("taxes", [])):
-			# Check if this is a shipping-related tax using account_head
-			if hasattr(tax, "account_head") and tax.account_head in shipping_accounts:
-				shipping_taxes_to_remove.append(i)
-				continue
-				
 			if not hasattr(tax, "description") or not tax.description:
 				continue
 				
@@ -906,7 +903,23 @@ class ShippingRule(Document):
 			# //// « Taxe d'importation », « Transport » or « Multiplicateur » when the freight became free
 			# //// (neoffice-maintenance#1769).
 			if any(tax.description == label or tax.description.startswith(f"{label} - ") for label in shipping_labels):
-				shipping_taxes_to_remove.append(i)
+				if getattr(tax, "account_head", None) == self.account:
+					own_rows.append(i)
+				else:
+					shipping_taxes_to_remove.append(i)
+
+		# //// Neoffice — a freight row written under another label is, as upstream finds it, the last "Actual" row of
+		# //// the rule's account.
+		if replacing and not own_rows:
+			centers = [self.cost_center]
+			if not self.cost_center:
+				centers = [None, "", erpnext.get_default_cost_center(doc.company)]
+			own_rows = [
+				i
+				for i, tax in enumerate(doc.get("taxes", []))
+				if tax.account_head == self.account and tax.charge_type == "Actual" and tax.cost_center in centers
+			]
+		shipping_taxes_to_remove += own_rows[-1:]
 		
 		# Remove shipping taxes in reverse order to avoid index issues
 		# //// Neoffice — keep the removed rows themselves, not just their ids, so
@@ -998,7 +1011,9 @@ class ShippingRule(Document):
 
 		# First remove any existing shipping charges
 		# //// Neoffice — the rows removed come back where they were, see the end of this method
-		removed_rows, old_idx_to_row = self.remove_shipping_charges_from_tax_table(doc, remap_row_ids=False)
+		removed_rows, old_idx_to_row = self.remove_shipping_charges_from_tax_table(
+			doc, remap_row_ids=False, replacing=True
+		)
 		
 		# Store loyalty taxes separately and remove them temporarily
 		loyalty_taxes = []
@@ -1163,6 +1178,12 @@ class ShippingRule(Document):
 			for tax in doc.taxes:
 				if hasattr(tax, 'idx') and tax.idx > max_idx:
 					max_idx = tax.idx
+
+			# //// Neoffice — upstream updates the freight row in place: ours keeps the custom fields of the row it replaces
+			replaced = next((row for row in removed_rows if row.account_head == self.account), None)
+			if replaced:
+				for field in frappe.get_meta(new_tax_row["doctype"]).get_custom_fields():
+					new_tax_row[field.fieldname] = replaced.get(field.fieldname)
 
 			# Add the main shipping charge with the next available idx
 			new_tax_row["idx"] = max_idx + 1
