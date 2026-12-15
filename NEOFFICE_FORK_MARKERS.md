@@ -475,3 +475,10 @@ again (marked), or, if the decision itself has changed, edit the row and say why
   Test: `erpnext/setup/test_neoffice_energy_point_rule_names.py` (added file). The theme's patch
   `default_energy_point_rules_in_the_sites_language` reads the names from this function, in English and in French, and
   renames the rules a French site still has under their English name.
+
+## « Ignorer la règle de prix » (2026-12-15)
+
+- `erpnext/locale/fr.po` — the msgstr of `Ignore Pricing Rule` (a check box of the sales and purchase documents, the
+  Pick List and the POS Profile) is « Ignorer la règle de prix » instead of upstream's « Ignorez Règle de Prix » (an
+  imperative, English title case), with a `# //// Neoffice` comment above the entry. The check box now stands in the row
+  of the bar code above the lines of a document, where it is read at each entry. Keep our msgstr at the next merge.

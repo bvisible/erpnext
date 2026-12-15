@@ -20759,6 +20759,7 @@ msgstr "Ignorer la quantité projetée existante"
 msgid "Ignore Is Opening check for reporting"
 msgstr "Ignorer la vérification « Est une ouverture » pour les rapports"
 
+# //// Neoffice — an infinitive in sentence case: upstream's msgstr was « Ignorez Règle de Prix » (an imperative, English title case). Keep ours at the next merge.
 #. Label of a Check field in DocType 'POS Invoice'
 #. Label of a Check field in DocType 'POS Profile'
 #. Label of a Check field in DocType 'Purchase Invoice'
@@ -20782,7 +20783,7 @@ msgstr "Ignorer la vérification « Est une ouverture » pour les rapports"
 #: erpnext/stock/doctype/pick_list/pick_list.json:213
 #: erpnext/stock/doctype/purchase_receipt/purchase_receipt.json:440
 msgid "Ignore Pricing Rule"
-msgstr "Ignorez Règle de Prix"
+msgstr "Ignorer la règle de prix"
 
 #: erpnext/selling/page/point_of_sale/pos_payment.js:193
 msgid "Ignore Pricing Rule is enabled. Cannot apply coupon code."
