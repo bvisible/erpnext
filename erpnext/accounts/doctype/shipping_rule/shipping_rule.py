@@ -58,6 +58,47 @@ class ManyBlankToValuesError(frappe.ValidationError):
 # ////   - the file lost its trailing newline in 5bb3903da1.
 # //// Given the size, resolve this file from these commits, not hunk by hunk.
 ########################################################################
+# //// Neoffice — one unit is written several ways on our sites ("Cm", "cm" and "Centimètre" stand side by
+# //// side with no factor between them): they are the same unit, never refused for a missing factor.
+SAME_UNIT_SPELLINGS = (
+	("cm", "centimeter", "centimetre", "centimètre", "zentimeter"),
+	("mm", "millimeter", "millimetre", "millimètre"),
+	("m", "meter", "metre", "mètre"),
+	("g", "gram", "gramme", "gramm"),
+	("kg", "kilogram", "kilogramme", "kilogramm"),
+)
+
+
+# //// Neoffice — a weight or a size that cannot be converted is never priced as it stands.
+class MissingConversionFactorError(frappe.ValidationError):
+	pass
+
+
+# //// Neoffice — added: the names a unit answers to, its own first.
+def unit_spellings(uom: str) -> tuple:
+	name = uom.strip().lower()
+	return next(((uom, *group) for group in SAME_UNIT_SPELLINGS if name in group), (uom,))
+
+
+# //// Neoffice — added: replaces a lookup that answered "1" when it found nothing.
+def get_uom_factor(from_uom: str, to_uom: str) -> float | None:
+	"""From one unit to the other under any spelling of each; None when the site records no factor."""
+	sources, targets = unit_spellings(from_uom), unit_spellings(to_uom)
+	if {source.lower() for source in sources} & {target.lower() for target in targets}:
+		return 1.0
+	for source in sources:
+		for target in targets:
+			if factor := frappe.db.get_value(
+				"UOM Conversion Factor", {"from_uom": source, "to_uom": target}, "value"
+			):
+				return flt(factor)
+			if factor := frappe.db.get_value(
+				"UOM Conversion Factor", {"from_uom": target, "to_uom": source}, "value"
+			):
+				return 1 / flt(factor)
+	return None
+
+
 class ShippingRule(Document):
 	# begin: auto-generated types
 	# This code is auto-generated. Do not modify anything in this block.
@@ -332,11 +373,8 @@ class ShippingRule(Document):
 						
 						# Convert weight to shipping rule's UOM if needed
 						if item_weight_uom and item_weight_uom != self.weight_uom:
-							try:
-								original_weight = item_weight
-								item_weight = self.convert_to_uom(item_weight, item_weight_uom, self.weight_uom)
-							except Exception as e:
-								frappe.log_error("ShippingRule_Constraints",f"Error converting weight unit: {str(e)} for item {item_code}")
+							# //// Neoffice — no try around the conversion: a unit with no factor must stop the price.
+							item_weight = self.convert_to_uom(item_weight, item_weight_uom, self.weight_uom)
 						
 						total_weight += item_weight
 						
@@ -348,12 +386,10 @@ class ShippingRule(Document):
 												
 						# Convert dimensions to shipping rule's UOM if needed
 						if item_dimensions_uom and item_dimensions_uom != self.dimensions_uom:
-							try:
-								item_length = self.convert_to_uom(item_length, item_dimensions_uom, self.dimensions_uom)
-								item_width = self.convert_to_uom(item_width, item_dimensions_uom, self.dimensions_uom)
-								item_height = self.convert_to_uom(item_height, item_dimensions_uom, self.dimensions_uom)
-							except Exception as e:
-								frappe.log_error("ShippingRule_Constraints",f"Error converting dimension unit: {str(e)} for item {item_code}")
+							# //// Neoffice — no try around the conversion: a unit with no factor must stop the price.
+							item_length = self.convert_to_uom(item_length, item_dimensions_uom, self.dimensions_uom)
+							item_width = self.convert_to_uom(item_width, item_dimensions_uom, self.dimensions_uom)
+							item_height = self.convert_to_uom(item_height, item_dimensions_uom, self.dimensions_uom)
 						
 						# Update max dimensions
 						if item_length > length:
@@ -387,10 +423,8 @@ class ShippingRule(Document):
 						
 						# Convert weight to shipping rule's UOM if needed
 						if item_weight_uom and item_weight_uom != self.weight_uom:
-							try:
-								item_weight = self.convert_to_uom(item_weight, item_weight_uom, self.weight_uom)
-							except Exception as e:
-								frappe.log_error("ShippingRule_Constraints",f"Error converting weight unit from item row: {str(e)}")
+							# //// Neoffice — no try around the conversion: a unit with no factor must stop the price.
+							item_weight = self.convert_to_uom(item_weight, item_weight_uom, self.weight_uom)
 						
 						total_weight += item_weight
 						
@@ -402,15 +436,13 @@ class ShippingRule(Document):
 												
 						# Convert dimensions if unit is specified and different
 						if item_dimensions_uom and item_dimensions_uom != self.dimensions_uom:
-							try:
-								if item_length:
-									item_length = self.convert_to_uom(item_length, item_dimensions_uom, self.dimensions_uom)
-								if item_width:
-									item_width = self.convert_to_uom(item_width, item_dimensions_uom, self.dimensions_uom)
-								if item_height:
-									item_height = self.convert_to_uom(item_height, item_dimensions_uom, self.dimensions_uom)
-							except Exception as e:
-								frappe.log_error("ShippingRule_Constraints",f"Error converting dimension unit from item row: {str(e)}")
+							# //// Neoffice — no try around the conversion: a unit with no factor must stop the price.
+							if item_length:
+								item_length = self.convert_to_uom(item_length, item_dimensions_uom, self.dimensions_uom)
+							if item_width:
+								item_width = self.convert_to_uom(item_width, item_dimensions_uom, self.dimensions_uom)
+							if item_height:
+								item_height = self.convert_to_uom(item_height, item_dimensions_uom, self.dimensions_uom)
 						
 						# Update max dimensions
 						if item_length > length:
@@ -774,59 +806,20 @@ class ShippingRule(Document):
 		}
 
 	def convert_to_uom(self, value, from_uom, to_uom):
-		"""Convert value from one UOM to another
-		
-		Args:
-			value (float): The value to convert
-			from_uom (str): Source UOM
-			to_uom (str): Target UOM
-		
-		Returns:
-			float: Converted value
-		"""
-		# If the value is null or the UOM is the same, return the value as is
+		"""The value in the other unit. Refused when the site records no factor between the two."""
 		if not value or not from_uom or not to_uom or from_uom == to_uom:
 			return value
-		
-		try:
-			# Try to find a direct conversion factor first
-			uom_conversion = frappe.db.get_value(
-				"UOM Conversion Factor",
-				{"from_uom": from_uom, "to_uom": to_uom},
-				"value"
+		factor = get_uom_factor(from_uom, to_uom)
+		# //// Neoffice — no factor: refused. The value used to come back as it was, and 0.9 kg was priced as 0.9 g.
+		if factor is None:
+			frappe.throw(
+				_(
+					"No conversion factor between {0} and {1}. Add it in UOM Conversion Factor to price the delivery."
+				).format(from_uom, to_uom),
+				MissingConversionFactorError,
+				title=_("Missing conversion factor"),
 			)
-			
-			if uom_conversion:
-				result = flt(value) * flt(uom_conversion)
-				return result
-			
-			# Try the reverse conversion
-			reverse_conversion = frappe.db.get_value(
-				"UOM Conversion Factor",
-				{"from_uom": to_uom, "to_uom": from_uom},
-				"value"
-			)
-			
-			if reverse_conversion:
-				result = flt(value) / flt(reverse_conversion)
-				return result
-			
-			# Fallback method: use standard conversion factors
-			from_conversion_factor = frappe.get_value("UOM Conversion Detail", 
-				{"parent": "UOM", "uom": from_uom}, "conversion_factor") or 1.0
-			to_conversion_factor = frappe.get_value("UOM Conversion Detail", 
-				{"parent": "UOM", "uom": to_uom}, "conversion_factor") or 1.0
-				
-			if from_conversion_factor and to_conversion_factor:
-				# Convert value
-				result = flt(value) * flt(from_conversion_factor) / flt(to_conversion_factor)
-				return result
-				
-			frappe.throw(_("No conversion factor found between {0} and {1}").format(from_uom, to_uom))
-			
-		except Exception as e:
-			# Return the original value if conversion fails
-			return value
+		return flt(value) * factor  # //// Neoffice — see the refusal above
 			# //// End: Custom Shipping Rule - Multiple Constraints ////
 
 	def validate_countries(self, doc):

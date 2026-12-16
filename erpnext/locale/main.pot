@@ -67099,3 +67099,11 @@ msgstr ""
 #, python-brace-format
 msgid "{} has submitted assets linked to it. You need to cancel the assets to create purchase return."
 msgstr ""
+
+#: erpnext/accounts/doctype/shipping_rule/shipping_rule.py
+msgid "No conversion factor between {0} and {1}. Add it in UOM Conversion Factor to price the delivery."
+msgstr ""
+
+#: erpnext/accounts/doctype/shipping_rule/shipping_rule.py
+msgid "Missing conversion factor"
+msgstr ""

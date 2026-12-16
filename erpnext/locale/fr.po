@@ -67172,3 +67172,11 @@ msgstr "Le vendeur paie le transport maritime jusqu'au port de destination ; le 
 
 msgid "Like CFR, and the seller also insures the goods (minimum cover) up to the port of destination."
 msgstr "Comme CFR, et le vendeur assure en plus la marchandise (assurance minimale) jusqu'au port de destination."
+
+#: erpnext/accounts/doctype/shipping_rule/shipping_rule.py
+msgid "No conversion factor between {0} and {1}. Add it in UOM Conversion Factor to price the delivery."
+msgstr "Aucun facteur de conversion entre {0} et {1}. Ajoutez-le dans « Facteur de Conversion de l'UdM » pour calculer le prix du port."
+
+#: erpnext/accounts/doctype/shipping_rule/shipping_rule.py
+msgid "Missing conversion factor"
+msgstr "Facteur de conversion manquant"

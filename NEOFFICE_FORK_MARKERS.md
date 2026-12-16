@@ -482,3 +482,5 @@ again (marked), or, if the decision itself has changed, edit the row and say why
   Pick List and the POS Profile) is « Ignorer la règle de prix » instead of upstream's « Ignorez Règle de Prix » (an
   imperative, English title case), with a `# //// Neoffice` comment above the entry. The check box now stands in the row
   of the bar code above the lines of a document, where it is read at each entry. Keep our msgstr at the next merge.
+- `erpnext/locale/fr.po` and `main.pot` — two entries appended for the Shipping Rule's refusal of a unit with no
+  conversion factor (`shipping_rule.py`, marked in place). Keep them at the next merge.
