@@ -30,5 +30,5 @@ class TestNeofficeExchangeGainLossMessage(FrappeTestCase):
 				None,
 			)
 		message = str(refused.exception)
-		self.assertIn("/app/company/", message)
+		self.assertRegex(message, "/(app|desk)/company/")  # the desk is at /app on Frappe 15, /desk on Frappe 16
 		self.assertIn(company, message)

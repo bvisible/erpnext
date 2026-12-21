@@ -65,21 +65,28 @@ def get_permission_query_conditions(user=None, doctype=None):
 	return f"(not exists ({limited}) or exists ({links} and ({allowed})))"
 
 
+def _no_objection():
+	"""What this hook answers when it has nothing against the act. Frappe 15 asks the next hook on None and ends the reading
+	on any other value; Frappe 16 takes every falsy answer for a refusal, None included, and asks the next hook on True: a
+	None there refused the payments, quotations, contacts and addresses to every account but Administrator."""
+	return True if int(str(frappe.__version__).split(".")[0]) >= 16 else None
+
+
 def has_permission(doc, ptype=None, user=None, debug=False):
-	"""False refuses; None leaves the decision to the other rules."""
+	"""False refuses; `_no_objection()` leaves the decision to the other rules."""
 	bounds = _bounds(user, doc.doctype)
 	if not bounds:
-		return None
+		return _no_objection()
 
 	if doc.doctype in PARTY_FIELDS:
 		type_field, name_field = PARTY_FIELDS[doc.doctype]
 		allowed = bounds.get(doc.get(type_field))
 		party = doc.get(name_field)
-		return False if allowed is not None and party and party not in allowed else None
+		return False if allowed is not None and party and party not in allowed else _no_objection()
 
 	if doc.doctype not in LINKED:
-		return None
+		return _no_objection()
 	links = [row for row in doc.get("links") or [] if row.link_doctype in bounds and row.link_name]
 	if links and not any(row.link_name in bounds[row.link_doctype] for row in links):
 		return False
-	return None
+	return _no_objection()
