@@ -540,14 +540,12 @@ class Customer(TransactionBase):
 		if self.loyalty_program:
 			return
 
-		# //// Neoffice — early return for the walk-in POS customer (419a1db67a, 2023-12-20 "prevent to
-		# //// show loyalty points in pos for passage"): "Passage" is the anonymous till customer every
-		# //// cash sale is booked against, so it accumulated the loyalty points of the whole shop and the
-		# //// POS offered to redeem them to whoever was at the counter.
-		# //// TO REVIEW: the customer is matched by its NAME, hard-coded — an instance that names its
-		# //// walk-in customer anything else silently gets the bug back.
-		# ////added if
-		if self.name == "Passage":
+		# //// Neoffice — early return for a customer used by the system (the walk-in customer of the till,
+		# //// flagged by the Neoffice theme, 21.12.2026). It is the anonymous customer every cash sale is
+		# //// booked against, so a program would pile the points of the whole shop on one account and the
+		# //// POS would offer them to whoever is at the counter. It used to be matched by its name
+		# //// (419a1db67a, 2023-12-20); the flag replaces the name, so a renamed one is covered too.
+		if self.get("used_by_system"):
 			return
 		# ////
 
