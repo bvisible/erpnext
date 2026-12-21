@@ -52,9 +52,34 @@ class ProjectCostQueries:
 
 		Stock items count once they are consumed, in `material_cost`.
 		"""
-		return combine(
+		bought = combine(
 			self.non_stock_purchase_cost(by_month), self.capitalised_landed_cost(by_month), sign=-1
 		)
+		# //// Neoffice — plus the expense lines of Journal Entries booked against the project, see journal_entry_expenses().
+		return combine(bought, self.journal_entry_expenses(by_month))
+
+	# //// Neoffice — added method: the expense lines of Journal Entries booked against the project are part of the
+	# //// purchase cost. Upstream rebuilds it from the invoice items alone, so a small expense booked by Journal
+	# //// Entry (taxi, petty cash, recurring subscription) raised no cost on the project. In version 15 this was
+	# //// `Project.get_journal_entry_expenses`. Drop this once upstream counts them.
+	def journal_entry_expenses(self, by_month: bool = False) -> float | MonthlyAmounts:
+		journal_entry = qb.DocType("Journal Entry")
+		entry_line = qb.DocType("Journal Entry Account")
+		account = qb.DocType("Account")
+		query = (
+			qb.from_(entry_line)
+			.join(journal_entry)
+			.on(journal_entry.name == entry_line.parent)
+			.join(account)
+			.on(account.name == entry_line.account)
+			.where(
+				(entry_line.project == self.project)
+				& (journal_entry.docstatus == 1)
+				& (account.root_type == "Expense")
+			)
+		)
+		query = self.keep_readable(query, journal_entry.name, "Journal Entry")
+		return sum_amount(query, entry_line.debit - entry_line.credit, journal_entry.posting_date, by_month)
 
 	def material_cost(self, by_month: bool = False) -> float | MonthlyAmounts:
 		"""Stock consumed against the project, plus costs capitalised on its stock entries."""

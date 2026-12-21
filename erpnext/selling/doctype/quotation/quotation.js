@@ -79,7 +79,18 @@ frappe.ui.form.on("Quotation", {
 	},
 
 	set_label: function (frm) {
-		frm.fields_dict.customer_address.set_label(__(frm.doc.quotation_to + " Address"));
+		//// Neoffice — upstream translated the concatenated string (quotation_to + " Address"), so only
+		//// Neoffice — the variants that happen to exist as a catalogue entry were translated. We spell
+		//// Neoffice — out one literal per variant so each is extracted and translated; the old
+		//// Neoffice — concatenation stays as the fallback for any other value.
+		const address_labels = {
+			Customer: __("Customer Address"),
+			Lead: __("Lead Address"),
+			Prospect: __("Prospect Address"),
+		};
+		frm.fields_dict.customer_address.set_label(
+			address_labels[frm.doc.quotation_to] || __(frm.doc.quotation_to + " Address")
+		);
 	},
 });
 
@@ -125,14 +136,20 @@ erpnext.selling.QuotationController = class QuotationController extends erpnext.
 		}
 
 		if (doc.docstatus == 1 && !["Lost", "Ordered"].includes(doc.status)) {
+			//// Neoffice — « Sales Order » stays on an expired quotation: the desk asks first (« This quotation has
+			//// expired », « Convert anyway », neoffice-theme.js) instead of the button vanishing and the only way out being a
+			//// new version. « Update Items » keeps upstream's condition: an expired quotation is not edited.
+			if (frappe.model.can_create("Sales Order")) {
+				this.frm.add_custom_button(__("Sales Order"), () => this.make_sales_order(), __("Create"));
+				cur_frm.page.set_inner_btn_group_as_primary(__("Create"));
+			}
 			if (
 				frappe.model.can_create("Sales Order") &&
 				(frappe.boot.sysdefaults.allow_sales_order_creation_for_expired_quotation ||
 					!doc.valid_till ||
 					frappe.datetime.get_diff(doc.valid_till, frappe.datetime.get_today()) >= 0)
 			) {
-				this.frm.add_custom_button(__("Sales Order"), () => this.make_sales_order(), __("Create"));
-				cur_frm.page.set_inner_btn_group_as_primary(__("Create"));
+				//// Neoffice — « Sales Order » and its primary group moved above, out of this condition (see there).
 				this.frm.add_custom_button(__("Update Items"), () => {
 					erpnext.utils.update_child_items({
 						frm: this.frm,

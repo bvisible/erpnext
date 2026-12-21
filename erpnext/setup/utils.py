@@ -15,6 +15,16 @@ from frappe.utils.nestedset import get_root_of
 from erpnext import get_default_company
 
 
+# //// Neoffice — upstream's `frappe.db.sql("delete from \`tabItem Price\`")` is commented out
+# //// (cdd6e7116b then 6eea69ece2, 2026-03-24). before_tests() runs at the start of every
+# //// `bench run-tests`, and our instances run tests against the working site: one test run wiped
+# //// every Item Price of a live shop. Upstream can afford it because it assumes a throw-away
+# //// test database.
+# //// TO REVIEW at the merge: keep this disabled, but the real fix is to stop running tests on a
+# //// site that holds customer data — a fresh-site CI makes the deletion harmless again.
+# //// Frappe 16: upstream removed `before_tests` altogether ("refactor(test): remove redundant before_tests"), so no
+# //// test run deletes the Item Prices any more: there is nothing left to disable.
+
 def get_pegged_currencies():
 	pegged_currencies = frappe.get_all(
 		"Pegged Currency Details",
@@ -237,7 +247,13 @@ def _enable_all_roles_for_admin():
 
 def set_defaults_for_tests():
 	defaults = {
-		"customer_group": get_root_of("Customer Group"),
+		# //// Neoffice — a Customer Group that is not a group, when the site has one. Upstream 15.124 (7a227e048e)
+		# //// refuses a customer in a group-type Customer Group, and the root, which this function made the
+		# //// default, is one: every test (or suite of an app) that creates a customer without naming its group
+		# //// failed. Selling Settings' link filter wants a leaf there, and so will the fleet once its default
+		# //// is moved off the root.
+		"customer_group": frappe.db.get_value("Customer Group", {"is_group": 0}, "name", order_by="lft asc")
+		or get_root_of("Customer Group"),
 		"territory": get_root_of("Territory"),
 	}
 	frappe.db.set_single_value("Selling Settings", defaults)

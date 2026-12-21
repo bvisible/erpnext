@@ -111,6 +111,14 @@ class TaxRule(Document):
 			"company": self.company,
 		}
 
+		# //// Neoffice — upstream version-15 writes from_date, to_date and name into the SQL text between quotes, unescaped
+		# //// (GHSA-q65v-fm9p-9vh3, SQL injection; upstream fixed it on version-16 only, 16.9.0, e2800e343e, with a query
+		# //// builder rewrite). The three values are escaped here and the query stays upstream's v15 one; remove this when
+		# //// version-15 gets the fix (neoffice-maintenance#2648).
+		# //// Neoffice — Frappe 16: done, this is upstream's query builder rewrite, which binds the values. Our escapes
+		# //// left with the string query. The two notes of version-15 are kept for the history of the change:
+		# //// Neoffice — the escaped values (see above)
+		# //// Neoffice — the escaped name (see above)
 		query = (
 			frappe.qb.from_(TaxRule).select(TaxRule.name, TaxRule.priority).where(TaxRule.name != self.name)
 		)

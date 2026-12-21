@@ -103,7 +103,8 @@ class CurrencyExchangeSettings(Document):
 				api_url, params=params, timeout=frappe.conf.get("currency_exchange_request_timeout") or 10
 			)
 		except requests.exceptions.RequestException as e:
-			frappe.throw("Error: " + str(e))
+			# //// Neoffice — upstream composes the text before translating it, so the catalogue key never matches; we use one template.
+			frappe.throw(_("Error: {0}").format(str(e)))
 
 		response.raise_for_status()
 		value = response.json()

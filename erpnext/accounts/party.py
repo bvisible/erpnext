@@ -535,6 +535,13 @@ def find_party_account(party_type, party, company):
 		# get default account on the basis of party type
 		if not account:
 			account_type = frappe.get_cached_value("Party Type", party_type, "account_type")
+			# //// Neoffice — upstream calls account_type.lower() on whatever the cache returns. A value that is
+			# //// not a Party Type (the translated label "Client" sent for "Customer") gives None there, and the
+			# //// call died with "'NoneType' object has no attribute 'lower'", an HTTP 500 on the payment
+			# //// reconciliation screen (neoffice-maintenance#1099). Say what is wrong instead; same message as
+			# //// the guards of validate_account_party_type. Remove when upstream guards it.
+			if not account_type:
+				frappe.throw(_("{0} is not a valid Party Type").format(party_type), frappe.DoesNotExistError)
 			default_account_name = "default_" + account_type.lower() + "_account"
 			account = frappe.get_cached_value("Company", company, default_account_name)
 
@@ -648,11 +655,13 @@ def validate_party_gle_currency(party_type, party, company, party_account_curren
 	existing_gle_currency = get_party_gle_currency(party_type, party, company)
 
 	if existing_gle_currency and party_account_currency != existing_gle_currency:
+		# //// Neoffice — upstream injects the raw English DocType name into a translated sentence; we translate the name with _().
 		frappe.throw(
 			_(
 				"{0} {1} has accounting entries in currency {2} for company {3}. Please select a receivable or payable account with currency {2}."
 			).format(
-				frappe.bold(party_type),
+				# //// Neoffice — see the marker above: the party type is translated before it is injected (15ccfa1a81 "fix(i18n): translate the party type injected in party validation messages")
+				frappe.bold(_(party_type)),
 				frappe.bold(party),
 				frappe.bold(existing_gle_currency),
 				frappe.bold(company),
@@ -693,8 +702,9 @@ def validate_party_account_rows(doc, party_type):
 	companies = set()
 	for row in doc.get("accounts"):
 		if row.company in companies:
+			# //// Neoffice — upstream injects the raw English DocType name into a translated sentence; we translate the name with _().
 			frappe.throw(
-				_("There can only be 1 Account per Company in {0} {1}").format(doc.doctype, doc.name),
+				_("There can only be 1 Account per Company in {0} {1}").format(_(doc.doctype), doc.name),
 				DuplicatePartyAccountError,
 			)
 		companies.add(row.company)
@@ -795,7 +805,8 @@ def validate_due_date_with_template(posting_date, due_date, bill_date, template_
 
 	if getdate(due_date) > getdate(default_due_date):
 		if frappe.get_single_value("Accounts Settings", "credit_controller") in frappe.get_roles():
-			party_type = "supplier" if doctype == "Purchase Invoice" else "customer"
+			# //// Neoffice — upstream injects an English literal into a translated sentence (never translated); we wrap it in _().
+			party_type = _("Supplier") if doctype == "Purchase Invoice" else _("Customer")
 
 			msgprint(
 				_("Note: Due Date exceeds allowed {0} credit days by {1} day(s)").format(
@@ -928,17 +939,20 @@ def validate_party_frozen_disabled(company, party_type, party_name):
 		if party_type in ("Customer", "Supplier"):
 			party = frappe.get_cached_value(party_type, party_name, ["is_frozen", "disabled"], as_dict=True)
 			if party.disabled:
-				frappe.throw(_("{0} {1} is disabled").format(party_type, party_name), PartyDisabled)
+				# //// Neoffice — upstream injects the raw English DocType name into a translated sentence; we translate the name with _().
+				frappe.throw(_("{0} {1} is disabled").format(_(party_type), party_name), PartyDisabled)
 			elif party.get("is_frozen"):
 				role_allowed_for_frozen_entries = frappe.get_cached_value(
 					"Company", company, "role_allowed_for_frozen_entries"
 				)
 				if role_allowed_for_frozen_entries not in frappe.get_roles():
-					frappe.throw(_("{0} {1} is frozen").format(party_type, party_name), PartyFrozen)
+					# //// Neoffice — upstream injects the raw English DocType name into a translated sentence; we translate the name with _().
+					frappe.throw(_("{0} {1} is frozen").format(_(party_type), party_name), PartyFrozen)
 
 		elif party_type == "Employee":
 			if frappe.db.get_value("Employee", party_name, "status") != "Active":
-				frappe.msgprint(_("{0} {1} is not active").format(party_type, party_name), alert=True)
+				# //// Neoffice — upstream injects the raw English DocType name into a translated sentence; we translate the name with _().
+				frappe.msgprint(_("{0} {1} is not active").format(_(party_type), party_name), alert=True)
 
 
 def validate_account_party_type(self):

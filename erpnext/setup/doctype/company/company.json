@@ -172,86 +172,6 @@
    "set_only_once": 1
   },
   {
-   "bold": 1,
-   "default": "0",
-   "fieldname": "is_group",
-   "fieldtype": "Check",
-   "in_list_view": 1,
-   "label": "Is Group"
-  },
-  {
-   "fieldname": "default_finance_book",
-   "fieldtype": "Link",
-   "label": "Default Finance Book",
-   "options": "Finance Book"
-  },
-  {
-   "fieldname": "cb0",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "domain",
-   "fieldtype": "Data",
-   "label": "Domain"
-  },
-  {
-   "fieldname": "parent_company",
-   "fieldtype": "Link",
-   "ignore_user_permissions": 1,
-   "label": "Parent Company",
-   "options": "Company"
-  },
-  {
-   "fieldname": "company_logo",
-   "fieldtype": "Attach Image",
-   "hidden": 1,
-   "label": "Company Logo"
-  },
-  {
-   "fieldname": "company_description",
-   "fieldtype": "Text Editor",
-   "label": "Company Description"
-  },
-  {
-   "fieldname": "sales_settings",
-   "fieldtype": "Section Break",
-   "label": "Buying & Selling Settings"
-  },
-  {
-   "fieldname": "sales_monthly_history",
-   "fieldtype": "Small Text",
-   "hidden": 1,
-   "label": "Sales Monthly History",
-   "no_copy": 1,
-   "read_only": 1
-  },
-  {
-   "fieldname": "transactions_annual_history",
-   "fieldtype": "Code",
-   "hidden": 1,
-   "label": "Transactions Annual History",
-   "no_copy": 1,
-   "read_only": 1
-  },
-  {
-   "fieldname": "monthly_sales_target",
-   "fieldtype": "Currency",
-   "label": "Monthly Sales Target",
-   "options": "default_currency"
-  },
-  {
-   "fieldname": "column_break_goals",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "total_monthly_sales",
-   "fieldtype": "Currency",
-   "label": "Total Monthly Sales",
-   "no_copy": 1,
-   "options": "default_currency",
-   "read_only": 1
-  },
-  {
    "fieldname": "default_currency",
    "fieldtype": "Link",
    "ignore_user_permissions": 1,
@@ -259,25 +179,6 @@
    "label": "Default Currency",
    "options": "Currency",
    "reqd": 1
-  },
-  {
-   "fieldname": "default_letter_head",
-   "fieldtype": "Link",
-   "label": "Default Letter Head",
-   "options": "Letter Head"
-  },
-  {
-   "fieldname": "default_holiday_list",
-   "fieldtype": "Link",
-   "label": "Default Holiday List",
-   "options": "Holiday List"
-  },
-  {
-   "fieldname": "default_warehouse_for_sales_return",
-   "fieldtype": "Link",
-   "label": "Default Warehouse for Sales Return",
-   "link_filters": "[[\"Warehouse\",\"is_group\",\"=\",0],[\"Warehouse\",\"disabled\",\"=\",0]]",
-   "options": "Warehouse"
   },
   {
    "fieldname": "country",
@@ -288,17 +189,184 @@
    "reqd": 1
   },
   {
+   "bold": 1,
+   "default": "0",
+   "fieldname": "is_group",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Is Group"
+  },
+  {
+   "fieldname": "default_holiday_list",
+   "fieldtype": "Link",
+   "label": "Default Holiday List",
+   "options": "Holiday List"
+  },
+  {
+   "fieldname": "cb0",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "default_letter_head",
+   "fieldtype": "Link",
+   "label": "Default Letter Head",
+   "options": "Letter Head"
+  },
+  {
+   "fieldname": "tax_id",
+   "fieldtype": "Data",
+   "label": "Tax ID"
+  },
+  {
+   "fieldname": "domain",
+   "fieldtype": "Data",
+   "label": "Domain"
+  },
+  {
+   "fieldname": "date_of_establishment",
+   "fieldtype": "Date",
+   "label": "Date of Establishment"
+  },
+  {
+   "fieldname": "parent_company",
+   "fieldtype": "Link",
+   "ignore_user_permissions": 1,
+   "label": "Parent Company",
+   "options": "Company"
+  },
+  {
+   "fieldname": "reporting_currency",
+   "fieldtype": "Link",
+   "label": "Reporting Currency",
+   "options": "Currency",
+   "print_hide": 1,
+   "read_only": 1
+  },
+  {
+   "collapsible": 1,
+   "depends_on": "eval: doc.docstatus == 0 && doc.__islocal != 1",
+   "fieldname": "company_info",
+   "fieldtype": "Section Break",
+   "label": "Address & Contact"
+  },
+  {
+   "fieldname": "company_logo",
+   "fieldtype": "Attach Image",
+   "hidden": 1,
+   "label": "Company Logo"
+  },
+  {
+   "fieldname": "date_of_incorporation",
+   "fieldtype": "Date",
+   "label": "Date of Incorporation"
+  },
+  {
+   "fieldname": "phone_no",
+   "fieldtype": "Data",
+   "label": "Phone No",
+   "oldfieldname": "phone_no",
+   "oldfieldtype": "Data",
+   "options": "Phone"
+  },
+  {
+   "fieldname": "email",
+   "fieldtype": "Data",
+   "label": "Email",
+   "oldfieldname": "email",
+   "oldfieldtype": "Data",
+   "options": "Email"
+  },
+  {
+   "fieldname": "company_description",
+   "fieldtype": "Text Editor",
+   "label": "Company Description"
+  },
+  {
+   "fieldname": "column_break1",
+   "fieldtype": "Column Break",
+   "oldfieldtype": "Column Break",
+   "width": "50%"
+  },
+  {
+   "depends_on": "eval:doc.date_of_incorporation",
+   "fieldname": "date_of_commencement",
+   "fieldtype": "Date",
+   "label": "Date of Commencement"
+  },
+  {
+   "fieldname": "fax",
+   "fieldtype": "Data",
+   "label": "Fax",
+   "oldfieldname": "fax",
+   "oldfieldtype": "Data",
+   "options": "Phone"
+  },
+  {
+   "fieldname": "website",
+   "fieldtype": "Data",
+   "label": "Website",
+   "oldfieldname": "website",
+   "oldfieldtype": "Data"
+  },
+  {
+   "fieldname": "address_html",
+   "fieldtype": "HTML"
+  },
+  {
+   "fieldname": "registration_info",
+   "fieldtype": "Section Break",
+   "oldfieldtype": "Section Break",
+   "width": "50%"
+  },
+  {
+   "description": "Company registration numbers for your reference. Tax numbers etc.",
+   "fieldname": "registration_details",
+   "fieldtype": "Code",
+   "label": "Registration Details",
+   "oldfieldname": "registration_details",
+   "oldfieldtype": "Code"
+  },
+  {
+   "fieldname": "lft",
+   "fieldtype": "Int",
+   "hidden": 1,
+   "label": "Lft",
+   "print_hide": 1,
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "rgt",
+   "fieldtype": "Int",
+   "hidden": 1,
+   "label": "Rgt",
+   "print_hide": 1,
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "old_parent",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "old_parent",
+   "print_hide": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "accounts_tab",
+   "fieldtype": "Tab Break",
+   "label": "Accounts"
+  },
+  {
+   "fieldname": "section_break_28",
+   "fieldtype": "Section Break",
+   "label": "Chart of Accounts"
+  },
+  {
    "fieldname": "create_chart_of_accounts_based_on",
    "fieldtype": "Select",
    "label": "Create Chart Of Accounts Based On",
    "options": "\nStandard Template\nExisting Company"
-  },
-  {
-   "depends_on": "eval:doc.create_chart_of_accounts_based_on===\"Standard Template\"",
-   "fieldname": "chart_of_accounts",
-   "fieldtype": "Select",
-   "label": "Chart Of Accounts Template",
-   "no_copy": 1
   },
   {
    "depends_on": "eval:doc.create_chart_of_accounts_based_on===\"Existing Company\"",
@@ -310,14 +378,15 @@
    "options": "Company"
   },
   {
-   "fieldname": "tax_id",
-   "fieldtype": "Data",
-   "label": "Tax ID"
+   "fieldname": "column_break_26",
+   "fieldtype": "Column Break"
   },
   {
-   "fieldname": "date_of_establishment",
-   "fieldtype": "Date",
-   "label": "Date of Establishment"
+   "depends_on": "eval:doc.create_chart_of_accounts_based_on===\"Standard Template\"",
+   "fieldname": "chart_of_accounts",
+   "fieldtype": "Select",
+   "label": "Chart Of Accounts Template",
+   "no_copy": 1
   },
   {
    "fieldname": "default_settings",
@@ -358,21 +427,14 @@
   },
   {
    "depends_on": "eval:!doc.__islocal",
-   "fieldname": "round_off_account",
+   "fieldname": "default_payable_account",
    "fieldtype": "Link",
    "ignore_user_permissions": 1,
-   "label": "Round Off Account",
+   "label": "Default Payable Account",
    "no_copy": 1,
+   "oldfieldname": "payables_group",
+   "oldfieldtype": "Link",
    "options": "Account"
-  },
-  {
-   "depends_on": "eval:!doc.__islocal",
-   "fieldname": "round_off_cost_center",
-   "fieldtype": "Link",
-   "ignore_user_permissions": 1,
-   "label": "Round Off Cost Center",
-   "no_copy": 1,
-   "options": "Cost Center"
   },
   {
    "depends_on": "eval:!doc.__islocal",
@@ -385,19 +447,10 @@
   },
   {
    "depends_on": "eval:!doc.__islocal",
-   "fieldname": "exchange_gain_loss_account",
+   "fieldname": "unrealized_profit_loss_account",
    "fieldtype": "Link",
    "ignore_user_permissions": 1,
-   "label": "Exchange Gain / Loss Account",
-   "no_copy": 1,
-   "options": "Account"
-  },
-  {
-   "depends_on": "eval:!doc.__islocal",
-   "fieldname": "unrealized_exchange_gain_loss_account",
-   "fieldtype": "Link",
-   "ignore_user_permissions": 1,
-   "label": "Unrealized Exchange Gain/Loss Account",
+   "label": "Unrealized Profit / Loss Account",
    "no_copy": 1,
    "options": "Account"
   },
@@ -413,17 +466,6 @@
    "fieldname": "allow_account_creation_against_child_company",
    "fieldtype": "Check",
    "label": "Allow Account Creation Against Child Company"
-  },
-  {
-   "depends_on": "eval:!doc.__islocal",
-   "fieldname": "default_payable_account",
-   "fieldtype": "Link",
-   "ignore_user_permissions": 1,
-   "label": "Default Payable Account",
-   "no_copy": 1,
-   "oldfieldname": "payables_group",
-   "oldfieldtype": "Link",
-   "options": "Account"
   },
   {
    "depends_on": "eval:!doc.__islocal",
@@ -445,21 +487,18 @@
   },
   {
    "depends_on": "eval:!doc.__islocal",
-   "fieldname": "default_deferred_revenue_account",
+   "fieldname": "default_discount_account",
    "fieldtype": "Link",
    "ignore_user_permissions": 1,
-   "label": "Default Deferred Revenue Account",
+   "label": "Default Payment Discount Account",
    "no_copy": 1,
    "options": "Account"
   },
   {
-   "depends_on": "eval:!doc.__islocal",
-   "fieldname": "default_deferred_expense_account",
+   "fieldname": "payment_terms",
    "fieldtype": "Link",
-   "ignore_user_permissions": 1,
-   "label": "Default Deferred Expense Account",
-   "no_copy": 1,
-   "options": "Account"
+   "label": "Default Payment Terms Template",
+   "options": "Payment Terms Template"
   },
   {
    "depends_on": "eval:!doc.__islocal",
@@ -471,78 +510,196 @@
    "options": "Cost Center"
   },
   {
-   "depends_on": "eval:!doc.__islocal",
-   "fieldname": "credit_limit",
-   "fieldtype": "Currency",
-   "label": "Credit Limit",
-   "oldfieldname": "credit_limit",
-   "oldfieldtype": "Currency",
-   "options": "default_currency"
-  },
-  {
-   "fieldname": "payment_terms",
+   "fieldname": "default_finance_book",
    "fieldtype": "Link",
-   "label": "Default Payment Terms Template",
-   "options": "Payment Terms Template"
+   "label": "Default Finance Book",
+   "options": "Finance Book"
   },
   {
-   "depends_on": "eval:!doc.__islocal",
-   "fieldname": "auto_accounting_for_stock_settings",
+   "fieldname": "exchange_gain__loss_section",
    "fieldtype": "Section Break",
-   "label": "Stock Settings"
+   "label": "Exchange Gain / Loss"
   },
   {
-   "default": "1",
-   "fieldname": "enable_perpetual_inventory",
-   "fieldtype": "Check",
-   "in_list_view": 1,
-   "label": "Enable Perpetual Inventory"
-  },
-  {
-   "fieldname": "default_inventory_account",
-   "fieldtype": "Link",
-   "label": "Default Inventory Account",
-   "options": "Account"
-  },
-  {
-   "fieldname": "stock_adjustment_account",
+   "depends_on": "eval:!doc.__islocal",
+   "fieldname": "exchange_gain_loss_account",
    "fieldtype": "Link",
    "ignore_user_permissions": 1,
-   "label": "Stock Adjustment Account",
+   "label": "Exchange Gain / Loss Account",
    "no_copy": 1,
    "options": "Account"
   },
   {
-   "description": "Used for items valued at Standard Cost: the difference between the purchase price and the standard rate is booked here.",
-   "fieldname": "default_purchase_price_variance_account",
-   "fieldtype": "Link",
-   "ignore_user_permissions": 1,
-   "label": "Default Purchase Price Variance Account",
-   "no_copy": 1,
-   "options": "Account",
-   "show_description_on_click": 1
-  },
-  {
-   "description": "For Standard Cost items: the Manufacture/Repack consumed cost vs standard rate difference is booked here.",
-   "fieldname": "default_manufacturing_variance_account",
-   "fieldtype": "Link",
-   "ignore_user_permissions": 1,
-   "label": "Default Manufacturing Variance Account",
-   "no_copy": 1,
-   "options": "Account",
-   "show_description_on_click": 1
-  },
-  {
-   "fieldname": "column_break_32",
+   "fieldname": "column_break_sttp",
    "fieldtype": "Column Break"
   },
   {
-   "fieldname": "stock_received_but_not_billed",
+   "depends_on": "eval:!doc.__islocal",
+   "fieldname": "unrealized_exchange_gain_loss_account",
    "fieldtype": "Link",
    "ignore_user_permissions": 1,
-   "label": "Stock Received But Not Billed",
+   "label": "Unrealized Exchange Gain/Loss Account",
    "no_copy": 1,
    "options": "Account"
+  },
+  {
+   "fieldname": "round_off_section",
+   "fieldtype": "Section Break",
+   "label": "Round Off"
+  },
+  {
+   "depends_on": "eval:!doc.__islocal",
+   "fieldname": "round_off_account",
+   "fieldtype": "Link",
+   "ignore_user_permissions": 1,
+   "label": "Round Off Account",
+   "no_copy": 1,
+   "options": "Account"
+  },
+  {
+   "depends_on": "eval:!doc.__islocal",
+   "fieldname": "round_off_cost_center",
+   "fieldtype": "Link",
+   "ignore_user_permissions": 1,
+   "label": "Round Off Cost Center",
+   "no_copy": 1,
+   "options": "Cost Center"
+  },
+  {
+   "fieldname": "column_break_jqfo",
+   "fieldtype": "Column Break"
+  },
+  {
+   "depends_on": "eval:!doc.__islocal",
+   "fieldname": "round_off_for_opening",
+   "fieldtype": "Link",
+   "ignore_user_permissions": 1,
+   "label": "Round Off for Opening",
+   "no_copy": 1,
+   "options": "Account"
+  },
+  {
+   "fieldname": "deferred_accounting_section",
+   "fieldtype": "Section Break",
+   "label": "Deferred Accounting"
+  },
+  {
+   "depends_on": "eval:!doc.__islocal",
+   "fieldname": "default_deferred_revenue_account",
+   "fieldtype": "Link",
+   "ignore_user_permissions": 1,
+   "label": "Default Deferred Revenue Account",
+   "no_copy": 1,
+   "options": "Account"
+  },
+  {
+   "fieldname": "column_break_dcdl",
+   "fieldtype": "Column Break"
+  },
+  {
+   "depends_on": "eval:!doc.__islocal",
+   "fieldname": "default_deferred_expense_account",
+   "fieldtype": "Link",
+   "ignore_user_permissions": 1,
+   "label": "Default Deferred Expense Account",
+   "no_copy": 1,
+   "options": "Account"
+  },
+  {
+   "fieldname": "advance_payments_section",
+   "fieldtype": "Section Break",
+   "label": "Advance Payments"
+  },
+  {
+   "default": "0",
+   "description": "Enabling this option will allow you to record - <br><br> 1. Advances Received in a <b>Liability Account</b> instead of the <b>Asset Account</b><br><br>2. Advances Paid in an <b>Asset Account</b> instead of the <b> Liability Account</b>",
+   "fieldname": "book_advance_payments_in_separate_party_account",
+   "fieldtype": "Check",
+   "label": "Book Advance Payments in Separate Party Account"
+  },
+  {
+   "default": "0",
+   "depends_on": "eval: doc.book_advance_payments_in_separate_party_account",
+   "description": "If <b>Enabled</b> - Reconciliation happens on the <b>Advance Payment posting date</b><br>\nIf <b>Disabled</b> - Reconciliation happens on oldest of 2 Dates: <b>Invoice Date</b> or the <b>Advance Payment posting date</b><br>\n",
+   "fieldname": "reconcile_on_advance_payment_date",
+   "fieldtype": "Check",
+   "hidden": 1,
+   "label": "Reconcile on Advance Payment Date"
+  },
+  {
+   "default": "Oldest Of Invoice Or Advance",
+   "fieldname": "reconciliation_takes_effect_on",
+   "fieldtype": "Select",
+   "label": "Reconciliation Takes Effect On",
+   "options": "Advance Payment Date\nOldest Of Invoice Or Advance\nReconciliation Date"
+  },
+  {
+   "fieldname": "column_break_fwcf",
+   "fieldtype": "Column Break"
+  },
+  {
+   "depends_on": "eval:doc.book_advance_payments_in_separate_party_account",
+   "description": "Only 'Payment Entries' made against this advance account are supported.",
+   "documentation_url": "https://docs.erpnext.com/docs/user/manual/en/advance-in-separate-party-account",
+   "fieldname": "default_advance_received_account",
+   "fieldtype": "Link",
+   "ignore_user_permissions": 1,
+   "label": "Default Advance Received Account",
+   "mandatory_depends_on": "book_advance_payments_as_liability",
+   "no_copy": 1,
+   "options": "Account"
+  },
+  {
+   "depends_on": "eval:doc.book_advance_payments_in_separate_party_account",
+   "description": "Only 'Payment Entries' made against this advance account are supported.",
+   "documentation_url": "https://docs.erpnext.com/docs/user/manual/en/advance-in-separate-party-account",
+   "fieldname": "default_advance_paid_account",
+   "fieldtype": "Link",
+   "ignore_user_permissions": 1,
+   "label": "Default Advance Paid Account",
+   "mandatory_depends_on": "book_advance_payments_as_liability",
+   "no_copy": 1,
+   "options": "Account"
+  },
+  {
+   "fieldname": "exchange_rate_revaluation_settings_section",
+   "fieldtype": "Section Break",
+   "label": "Exchange Rate Revaluation Settings"
+  },
+  {
+   "default": "0",
+   "fieldname": "auto_exchange_rate_revaluation",
+   "fieldtype": "Check",
+   "label": "Auto Create Exchange Rate Revaluation"
+  },
+  {
+   "fieldname": "auto_err_frequency",
+   "fieldtype": "Select",
+   "label": "Frequency",
+   "options": "Daily\nWeekly\nMonthly"
+  },
+  {
+   "default": "0",
+   "description": "Upon enabling this, the JV will be submitted for a different exchange rate.",
+   "fieldname": "submit_err_jv",
+   "fieldtype": "Check",
+   "label": "Submit ERR Journals?"
+  },
+  {
+   "fieldname": "budget_detail",
+   "fieldtype": "Section Break",
+   "label": "Budget Detail"
+  },
+  {
+   "fieldname": "exception_budget_approver_role",
+   "fieldtype": "Link",
+   "label": "Exception Budget Approver Role",
+   "options": "Role"
+  },
+  {
+   "fieldname": "fixed_asset_defaults",
+   "fieldtype": "Section Break",
+   "label": "Fixed Asset Defaults"
   },
   {
    "depends_on": "eval:!doc.__islocal",
@@ -608,120 +765,39 @@
    "options": "Account"
   },
   {
-   "fieldname": "budget_detail",
-   "fieldtype": "Section Break",
-   "label": "Budget Detail"
+   "fieldname": "accounts_closing_tab",
+   "fieldtype": "Tab Break",
+   "label": "Accounts Closing"
   },
   {
-   "fieldname": "exception_budget_approver_role",
+   "fieldname": "accounts_closing_section",
+   "fieldtype": "Section Break"
+  },
+  {
+   "description": "Accounting entries are frozen up to this date. Only users with the specified role can create or modify entries before this date.",
+   "fieldname": "accounts_frozen_till_date",
+   "fieldtype": "Date",
+   "label": "Accounts Frozen Till Date"
+  },
+  {
+   "fieldname": "column_break_tawz",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "role_allowed_for_frozen_entries",
    "fieldtype": "Link",
-   "label": "Exception Budget Approver Role",
+   "label": "Roles Allowed to Set and Edit Frozen Account Entries",
    "options": "Role"
   },
   {
-   "collapsible": 1,
-   "depends_on": "eval: doc.docstatus == 0 && doc.__islocal != 1",
-   "fieldname": "company_info",
+   "fieldname": "buying_and_selling_tab",
+   "fieldtype": "Tab Break",
+   "label": "Buying and Selling"
+  },
+  {
+   "fieldname": "sales_settings",
    "fieldtype": "Section Break",
-   "label": "Address & Contact"
-  },
-  {
-   "fieldname": "date_of_incorporation",
-   "fieldtype": "Date",
-   "label": "Date of Incorporation"
-  },
-  {
-   "fieldname": "address_html",
-   "fieldtype": "HTML"
-  },
-  {
-   "fieldname": "column_break1",
-   "fieldtype": "Column Break",
-   "oldfieldtype": "Column Break",
-   "width": "50%"
-  },
-  {
-   "depends_on": "eval:doc.date_of_incorporation",
-   "fieldname": "date_of_commencement",
-   "fieldtype": "Date",
-   "label": "Date of Commencement"
-  },
-  {
-   "fieldname": "phone_no",
-   "fieldtype": "Data",
-   "label": "Phone No",
-   "oldfieldname": "phone_no",
-   "oldfieldtype": "Data",
-   "options": "Phone"
-  },
-  {
-   "fieldname": "fax",
-   "fieldtype": "Data",
-   "label": "Fax",
-   "oldfieldname": "fax",
-   "oldfieldtype": "Data",
-   "options": "Phone"
-  },
-  {
-   "fieldname": "email",
-   "fieldtype": "Data",
-   "label": "Email",
-   "oldfieldname": "email",
-   "oldfieldtype": "Data",
-   "options": "Email"
-  },
-  {
-   "fieldname": "website",
-   "fieldtype": "Data",
-   "label": "Website",
-   "oldfieldname": "website",
-   "oldfieldtype": "Data"
-  },
-  {
-   "fieldname": "registration_info",
-   "fieldtype": "Section Break",
-   "oldfieldtype": "Section Break",
-   "width": "50%"
-  },
-  {
-   "description": "Company registration numbers for your reference. Tax numbers etc.",
-   "fieldname": "registration_details",
-   "fieldtype": "Code",
-   "label": "Registration Details",
-   "oldfieldname": "registration_details",
-   "oldfieldtype": "Code"
-  },
-  {
-   "fieldname": "lft",
-   "fieldtype": "Int",
-   "hidden": 1,
-   "label": "Lft",
-   "print_hide": 1,
-   "read_only": 1,
-   "search_index": 1
-  },
-  {
-   "fieldname": "rgt",
-   "fieldtype": "Int",
-   "hidden": 1,
-   "label": "Rgt",
-   "print_hide": 1,
-   "read_only": 1,
-   "search_index": 1
-  },
-  {
-   "fieldname": "old_parent",
-   "fieldtype": "Data",
-   "hidden": 1,
-   "label": "old_parent",
-   "print_hide": 1,
-   "read_only": 1
-  },
-  {
-   "fieldname": "default_selling_terms",
-   "fieldtype": "Link",
-   "label": "Default Selling Terms",
-   "options": "Terms and Conditions"
+   "label": "Buying & Selling Settings"
   },
   {
    "fieldname": "default_buying_terms",
@@ -730,155 +806,87 @@
    "options": "Terms and Conditions"
   },
   {
-   "fieldname": "default_in_transit_warehouse",
-   "fieldtype": "Link",
-   "label": "Default In-Transit Warehouse",
-   "link_filters": "[[\"Warehouse\",\"is_group\",\"=\",0],[\"Warehouse\",\"disabled\",\"=\",0],[\"Warehouse\",\"warehouse_type\",\"=\",\"Transit\"]]",
-   "options": "Warehouse"
+   "fieldname": "sales_monthly_history",
+   "fieldtype": "Small Text",
+   "hidden": 1,
+   "label": "Sales Monthly History",
+   "no_copy": 1,
+   "read_only": 1
   },
   {
-   "fieldname": "warehouse_defaults_section",
-   "fieldtype": "Section Break",
-   "label": "Warehouse Defaults"
+   "fieldname": "monthly_sales_target",
+   "fieldtype": "Currency",
+   "label": "Monthly Sales Target",
+   "options": "default_currency"
   },
   {
-   "fieldname": "default_warehouse",
-   "fieldtype": "Link",
-   "label": "Default Warehouse",
-   "link_filters": "[[\"Warehouse\",\"is_group\",\"=\",0],[\"Warehouse\",\"disabled\",\"=\",0]]",
-   "options": "Warehouse"
+   "fieldname": "total_monthly_sales",
+   "fieldtype": "Currency",
+   "label": "Total Monthly Sales",
+   "no_copy": 1,
+   "options": "default_currency",
+   "read_only": 1
   },
   {
-   "documentation_url": "https://docs.frappe.io/erpnext/retain-sample-stock",
-   "fieldname": "sample_retention_warehouse",
-   "fieldtype": "Link",
-   "label": "Sample Retention Warehouse",
-   "link_filters": "[[\"Warehouse\",\"is_group\",\"=\",0],[\"Warehouse\",\"disabled\",\"=\",0]]",
-   "options": "Warehouse"
-  },
-  {
-   "fieldname": "column_break_ware",
+   "fieldname": "column_break_goals",
    "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "default_selling_terms",
+   "fieldtype": "Link",
+   "label": "Default Selling Terms",
+   "options": "Terms and Conditions"
+  },
+  {
+   "fieldname": "default_sales_contact",
+   "fieldtype": "Link",
+   "label": "Default Sales Contact",
+   "options": "Contact"
   },
   {
    "depends_on": "eval:!doc.__islocal",
-   "fieldname": "unrealized_profit_loss_account",
-   "fieldtype": "Link",
-   "ignore_user_permissions": 1,
-   "label": "Unrealized Profit / Loss Account",
+   "fieldname": "credit_limit",
+   "fieldtype": "Currency",
+   "label": "Credit Limit",
+   "oldfieldname": "credit_limit",
+   "oldfieldtype": "Currency",
+   "options": "default_currency"
+  },
+  {
+   "fieldname": "transactions_annual_history",
+   "fieldtype": "Code",
+   "hidden": 1,
+   "label": "Transactions Annual History",
    "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "purchase_expense_section",
+   "fieldtype": "Section Break",
+   "label": "Purchase Expense"
+  },
+  {
+   "fieldname": "purchase_expense_account",
+   "fieldtype": "Link",
+   "label": "Purchase Expense Account",
    "options": "Account"
   },
   {
-   "depends_on": "eval:!doc.__islocal",
-   "fieldname": "default_discount_account",
+   "description": "For service item",
+   "fieldname": "service_expense_account",
    "fieldtype": "Link",
-   "ignore_user_permissions": 1,
-   "label": "Default Payment Discount Account",
-   "no_copy": 1,
+   "label": "Service Expense Account",
    "options": "Account"
   },
   {
-   "fieldname": "column_break_26",
+   "fieldname": "column_break_ereg",
    "fieldtype": "Column Break"
   },
   {
-   "fieldname": "fixed_asset_defaults",
-   "fieldtype": "Section Break",
-   "label": "Fixed Asset Defaults"
-  },
-  {
-   "fieldname": "section_break_28",
-   "fieldtype": "Section Break",
-   "label": "Chart of Accounts"
-  },
-  {
-   "default": "0",
-   "fieldname": "enable_provisional_accounting_for_non_stock_items",
-   "fieldtype": "Check",
-   "label": "Enable Provisional Accounting For Non Stock Items"
-  },
-  {
-   "fieldname": "default_provisional_account",
+   "fieldname": "purchase_expense_contra_account",
    "fieldtype": "Link",
-   "ignore_user_permissions": 1,
-   "label": "Default Provisional Account",
-   "no_copy": 1,
+   "label": "Purchase Expense Contra Account",
    "options": "Account"
-  },
-  {
-   "fieldname": "advance_payments_section",
-   "fieldtype": "Section Break",
-   "label": "Advance Payments"
-  },
-  {
-   "depends_on": "eval:doc.book_advance_payments_in_separate_party_account",
-   "description": "Only 'Payment Entries' made against this advance account are supported.",
-   "documentation_url": "https://docs.erpnext.com/docs/user/manual/en/advance-in-separate-party-account",
-   "fieldname": "default_advance_received_account",
-   "fieldtype": "Link",
-   "ignore_user_permissions": 1,
-   "label": "Default Advance Received Account",
-   "mandatory_depends_on": "book_advance_payments_as_liability",
-   "no_copy": 1,
-   "options": "Account"
-  },
-  {
-   "depends_on": "eval:doc.book_advance_payments_in_separate_party_account",
-   "description": "Only 'Payment Entries' made against this advance account are supported.",
-   "documentation_url": "https://docs.erpnext.com/docs/user/manual/en/advance-in-separate-party-account",
-   "fieldname": "default_advance_paid_account",
-   "fieldtype": "Link",
-   "ignore_user_permissions": 1,
-   "label": "Default Advance Paid Account",
-   "mandatory_depends_on": "book_advance_payments_as_liability",
-   "no_copy": 1,
-   "options": "Account"
-  },
-  {
-   "fieldname": "column_break_fwcf",
-   "fieldtype": "Column Break"
-  },
-  {
-   "default": "0",
-   "description": "Enabling this option will allow you to record - <br><br> 1. Advances Received in a <b>Liability Account</b> instead of the <b>Asset Account</b><br><br>2. Advances Paid in an <b>Asset Account</b> instead of the <b> Liability Account</b>",
-   "fieldname": "book_advance_payments_in_separate_party_account",
-   "fieldtype": "Check",
-   "label": "Book Advance Payments in Separate Party Account"
-  },
-  {
-   "fieldname": "exchange_rate_revaluation_settings_section",
-   "fieldtype": "Section Break",
-   "label": "Exchange Rate Revaluation Settings"
-  },
-  {
-   "default": "0",
-   "fieldname": "auto_exchange_rate_revaluation",
-   "fieldtype": "Check",
-   "label": "Auto Create Exchange Rate Revaluation"
-  },
-  {
-   "fieldname": "auto_err_frequency",
-   "fieldtype": "Select",
-   "label": "Frequency",
-   "options": "Daily\nWeekly\nMonthly"
-  },
-  {
-   "default": "0",
-   "description": "Upon enabling this, the JV will be submitted for a different exchange rate.",
-   "fieldname": "submit_err_jv",
-   "fieldtype": "Check",
-   "label": "Submit ERR Journals?"
-  },
-  {
-   "fieldname": "accounts_tab",
-   "fieldtype": "Tab Break",
-   "label": "Accounts"
-  },
-  {
-   "fieldname": "buying_and_selling_tab",
-   "fieldtype": "Tab Break",
-   "label": "Buying and Selling"
   },
   {
    "fieldname": "stock_expense_section",
@@ -907,19 +915,94 @@
    "label": "Stock and Manufacturing"
   },
   {
-   "fieldname": "dashboard_tab",
-   "fieldtype": "Tab Break",
-   "label": "Dashboard",
-   "show_dashboard": 1
+   "depends_on": "eval:!doc.__islocal",
+   "fieldname": "auto_accounting_for_stock_settings",
+   "fieldtype": "Section Break",
+   "label": "Stock Settings"
+  },
+  {
+   "default": "1",
+   "fieldname": "enable_perpetual_inventory",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Enable Perpetual Inventory",
+   "hidden": 1
   },
   {
    "default": "0",
-   "depends_on": "eval: doc.book_advance_payments_in_separate_party_account",
-   "description": "If <b>Enabled</b> - Reconciliation happens on the <b>Advance Payment posting date</b><br>\nIf <b>Disabled</b> - Reconciliation happens on oldest of 2 Dates: <b>Invoice Date</b> or the <b>Advance Payment posting date</b><br>\n",
-   "fieldname": "reconcile_on_advance_payment_date",
+   "description": "If enabled, the system will use the inventory account set in the Item Master or Item Group or Brand. Otherwise, it will use the inventory account set in the Warehouse.",
+   "fieldname": "enable_item_wise_inventory_account",
+   "fieldtype": "Check",
+   "label": "Enable Item-wise Inventory Account"
+  },
+  {
+   "default": "0",
+   "fieldname": "enable_provisional_accounting_for_non_stock_items",
    "fieldtype": "Check",
    "hidden": 1,
-   "label": "Reconcile on Advance Payment Date"
+   "label": "Enable Provisional Accounting For Non Stock Items"
+  },
+  {
+   "fieldname": "default_inventory_account",
+   "fieldtype": "Link",
+   "label": "Default Inventory Account",
+   "options": "Account"
+  },
+  {
+   "default": "FIFO",
+   "fieldname": "valuation_method",
+   "fieldtype": "Select",
+   "label": "Default Stock Valuation Method",
+   "options": "FIFO\nMoving Average\nLIFO",
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_break_32",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "stock_adjustment_account",
+   "fieldtype": "Link",
+   "ignore_user_permissions": 1,
+   "label": "Stock Adjustment Account",
+   "no_copy": 1,
+   "options": "Account"
+  },
+  {
+   "description": "Used for items valued at Standard Cost: the difference between the purchase price and the standard rate is booked here.",
+   "fieldname": "default_purchase_price_variance_account",
+   "fieldtype": "Link",
+   "ignore_user_permissions": 1,
+   "label": "Default Purchase Price Variance Account",
+   "no_copy": 1,
+   "options": "Account",
+   "show_description_on_click": 1
+  },
+  {
+   "description": "For Standard Cost items: the Manufacture/Repack consumed cost vs standard rate difference is booked here.",
+   "fieldname": "default_manufacturing_variance_account",
+   "fieldtype": "Link",
+   "ignore_user_permissions": 1,
+   "label": "Default Manufacturing Variance Account",
+   "no_copy": 1,
+   "options": "Account",
+   "show_description_on_click": 1
+  },
+  {
+   "fieldname": "stock_received_but_not_billed",
+   "fieldtype": "Link",
+   "ignore_user_permissions": 1,
+   "label": "Stock Received But Not Billed",
+   "no_copy": 1,
+   "options": "Account"
+  },
+  {
+   "fieldname": "default_provisional_account",
+   "fieldtype": "Link",
+   "ignore_user_permissions": 1,
+   "label": "Default Provisional Account",
+   "no_copy": 1,
+   "options": "Account"
   },
   {
    "fieldname": "manufacturing_section",
@@ -933,98 +1016,42 @@
    "options": "Account"
   },
   {
-   "depends_on": "eval:!doc.__islocal",
-   "fieldname": "round_off_for_opening",
+   "fieldname": "warehouse_defaults_section",
+   "fieldtype": "Section Break",
+   "label": "Warehouse Defaults"
+  },
+  {
+   "fieldname": "default_warehouse",
    "fieldtype": "Link",
-   "ignore_user_permissions": 1,
-   "label": "Round Off for Opening",
-   "no_copy": 1,
-   "options": "Account"
+   "label": "Default Warehouse",
+   "link_filters": "[[\"Warehouse\",\"is_group\",\"=\",0],[\"Warehouse\",\"disabled\",\"=\",0]]",
+   "options": "Warehouse"
   },
   {
-   "fieldname": "exchange_gain__loss_section",
-   "fieldtype": "Section Break",
-   "label": "Exchange Gain / Loss"
+   "documentation_url": "https://docs.frappe.io/erpnext/retain-sample-stock",
+   "fieldname": "sample_retention_warehouse",
+   "fieldtype": "Link",
+   "label": "Sample Retention Warehouse",
+   "link_filters": "[[\"Warehouse\",\"is_group\",\"=\",0],[\"Warehouse\",\"disabled\",\"=\",0]]",
+   "options": "Warehouse"
   },
   {
-   "fieldname": "round_off_section",
-   "fieldtype": "Section Break",
-   "label": "Round Off"
+   "fieldname": "default_in_transit_warehouse",
+   "fieldtype": "Link",
+   "label": "Default In-Transit Warehouse",
+   "link_filters": "[[\"Warehouse\",\"is_group\",\"=\",0],[\"Warehouse\",\"disabled\",\"=\",0],[\"Warehouse\",\"warehouse_type\",\"=\",\"Transit\"]]",
+   "options": "Warehouse"
   },
   {
-   "fieldname": "deferred_accounting_section",
-   "fieldtype": "Section Break",
-   "label": "Deferred Accounting"
-  },
-  {
-   "fieldname": "column_break_sttp",
+   "fieldname": "column_break_ware",
    "fieldtype": "Column Break"
   },
   {
-   "fieldname": "column_break_jqfo",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "column_break_dcdl",
-   "fieldtype": "Column Break"
-  },
-  {
-   "default": "Oldest Of Invoice Or Advance",
-   "fieldname": "reconciliation_takes_effect_on",
-   "fieldtype": "Select",
-   "label": "Reconciliation Takes Effect On",
-   "options": "Advance Payment Date\nOldest Of Invoice Or Advance\nReconciliation Date"
-  },
-  {
-   "fieldname": "reporting_currency",
+   "fieldname": "default_warehouse_for_sales_return",
    "fieldtype": "Link",
-   "label": "Reporting Currency",
-   "options": "Currency",
-   "print_hide": 1,
-   "read_only": 1
-  },
-  {
-   "fieldname": "purchase_expense_section",
-   "fieldtype": "Section Break",
-   "label": "Purchase Expense"
-  },
-  {
-   "fieldname": "column_break_ereg",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "purchase_expense_account",
-   "fieldtype": "Link",
-   "label": "Purchase Expense Account",
-   "options": "Account"
-  },
-  {
-   "fieldname": "purchase_expense_contra_account",
-   "fieldtype": "Link",
-   "label": "Purchase Expense Contra Account",
-   "options": "Account"
-  },
-  {
-   "description": "For service item",
-   "fieldname": "service_expense_account",
-   "fieldtype": "Link",
-   "label": "Service Expense Account",
-   "options": "Account"
-  },
-  {
-   "default": "0",
-   "description": "If enabled, the system will use the inventory account set in the Item Master or Item Group or Brand. Otherwise, it will use the inventory account set in the Warehouse.",
-   "fieldname": "enable_item_wise_inventory_account",
-   "fieldtype": "Check",
-   "label": "Enable Item-wise Inventory Account"
-  },
-  {
-   "default": "FIFO",
-   "fieldname": "valuation_method",
-   "fieldtype": "Select",
-   "label": "Default Stock Valuation Method",
-   "options": "FIFO\nMoving Average\nLIFO",
-   "reqd": 1
+   "label": "Default Warehouse for Sales Return",
+   "link_filters": "[[\"Warehouse\",\"is_group\",\"=\",0],[\"Warehouse\",\"disabled\",\"=\",0]]",
+   "options": "Warehouse"
   },
   {
    "fieldname": "default_wip_warehouse",
@@ -1048,35 +1075,10 @@
    "options": "Warehouse"
   },
   {
-   "fieldname": "default_sales_contact",
-   "fieldtype": "Link",
-   "label": "Default Sales Contact",
-   "options": "Contact"
-  },
-  {
-   "description": "Accounting entries are frozen up to this date. Only users with the specified role can create or modify entries before this date.",
-   "fieldname": "accounts_frozen_till_date",
-   "fieldtype": "Date",
-   "label": "Accounts Frozen Till Date"
-  },
-  {
-   "fieldname": "accounts_closing_tab",
+   "fieldname": "dashboard_tab",
    "fieldtype": "Tab Break",
-   "label": "Accounts Closing"
-  },
-  {
-   "fieldname": "column_break_tawz",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "role_allowed_for_frozen_entries",
-   "fieldtype": "Link",
-   "label": "Roles Allowed to Set and Edit Frozen Account Entries",
-   "options": "Role"
-  },
-  {
-   "fieldname": "accounts_closing_section",
-   "fieldtype": "Section Break"
+   "label": "Dashboard",
+   "show_dashboard": 1
   }
  ],
  "grid_page_length": 50,
@@ -1085,7 +1087,7 @@
  "image_field": "company_logo",
  "is_tree": 1,
  "links": [],
- "modified": "2026-11-27 10:00:00.000000",
+ "modified": "2026-12-21 09:00:00.000000",
  "modified_by": "Administrator",
  "module": "Setup",
  "name": "Company",

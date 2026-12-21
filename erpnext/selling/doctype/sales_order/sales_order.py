@@ -2,6 +2,11 @@
 # License: GNU General Public License v3. See license.txt
 
 
+# //// Neoffice — the ONLY divergence of this 1900-line file from upstream v15.89.0 is that its
+# //// final newline is gone (a5f79d75b3, 2025-02-26 "update neov2", which stripped it from ten
+# //// files of this lot at once — an editor artefact, not a decision). Nothing else differs.
+# //// Consequence at the merge: git will report a conflict on the last line of the file for no
+# //// reason — take upstream's side there.
 import json
 from collections import defaultdict
 from typing import Literal
@@ -700,7 +705,9 @@ class SalesOrder(SellingController):
 		mod_db = frappe.db.get_value("Sales Order", self.name, "modified")
 		date_diff = frappe.db.sql(f"select TIMEDIFF('{mod_db}', '{cstr(self.modified)}')")
 		if date_diff and date_diff[0][0]:
-			frappe.throw(_("{0} {1} has been modified. Please refresh.").format(self.doctype, self.name))
+			# //// Neoffice — upstream injected the raw English document type name into the translated
+			# //// Neoffice — message. We translate the document type name before injecting it.
+			frappe.throw(_("{0} {1} has been modified. Please refresh.").format(_(self.doctype), self.name))
 
 	def update_status(self, status):
 		from erpnext.manufacturing.doctype.blanket_order.blanket_order import (

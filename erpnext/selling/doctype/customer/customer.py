@@ -191,7 +191,37 @@ class Customer(TransactionBase):
 		"""If customer created from Lead, update customer id in quotations, opportunities"""
 		self.update_lead_status()
 
+	# //// Neoffice — added method, no upstream equivalent (see validate() below).
+	def get_default_billing_currency(self) -> str | None:
+		"""Currency this customer is billed in: its own receivable account, else the default company."""
+		from erpnext import get_default_company, get_default_currency
+
+		rows = self.get("accounts") or []
+		row = next((r for r in rows if r.company == get_default_company()), None)
+		if row is None and len(rows) == 1:
+			row = rows[0]
+
+		if row and row.account:
+			currency = frappe.db.get_value("Account", row.account, "account_currency", cache=True)
+			if currency:
+				return currency
+
+		return get_default_currency()
+
 	def validate(self):
+		# //// Neoffice — default_currency is mandatory on our Customer (customer.json, reqd since
+		# //// 2023-11) while upstream leaves it optional. Every programmatic creation — webshop
+		# //// signup, POS quick customer, imports, upstream test fixtures — inserts without one and
+		# //// died on MandatoryError. Fill it before the mandatory check, so mandatory means "never
+		# //// empty", not "every caller must know".
+		# //// The value comes from the party's OWN receivable account when it has one, and only then
+		# //// from the default company: that is the currency ERPNext itself bills the party in
+		# //// (get_party_account_currency). Reading the default company first stamped a currency that
+		# //// contradicted the account the customer posts to, and every Subscription on such a
+		# //// customer then died in validate_party_billing_currency (upstream test_subscription
+		# //// recovery / future_subscription, 2026-09-04).
+		if not self.default_currency:
+			self.default_currency = self.get_default_billing_currency()
 		self.flags.is_new_doc = self.is_new()
 		self.flags.old_lead = self.lead_name
 		self.validate_customer_group()
@@ -345,8 +375,20 @@ class Customer(TransactionBase):
 
 	def on_update(self):
 		self.validate_name_with_customer_group()
+		# //// Neoffice — guard added (a47ceb00bb, 2024-03-05 "add supplier part ref in item search +
+		# //// avoid contact/address creation while importing"): upstream builds the primary Contact and
+		# //// Address on every on_update, so a Data Import of customers created one Contact and one
+		# //// Address per row — duplicating records the import was usually bringing in separately.
+		# //// Neoffice — since 2026-11-19 the CONTACT is made during an import too: a list of customers with their
+		# //// e-mail and phone is the self-service import a new client is sent to (« Importer ma liste »), and without
+		# //// it no customer of the list had a contact. The duplicates of 2024 stay away: the theme's
+		# //// create_primary_contact never gives a second contact to a customer that has one, make_contact reuses the
+		# //// contact that already carries the e-mail, and a contacts file imported afterwards is refused for an
+		# //// e-mail its customer already has (neoffice_theme contacts.refuse_contact_imported_twice). The address
+		# //// stays skipped: a customer row carries none (address_line1 is not a field of Customer).
 		self.create_primary_contact()
-		self.create_primary_address()
+		if not frappe.flags.in_import:  # //// added if condition
+			self.create_primary_address()
 
 		if self.flags.old_lead != self.lead_name:
 			self.update_lead_status()
@@ -494,6 +536,15 @@ class Customer(TransactionBase):
 		if not self.customer_group:
 			return
 
+		# //// Neoffice — upstream (7a227e048e, 2026-03-26) refuses a group-type Customer Group at EVERY save. On the
+		# //// fleet the French root "Tous les Groupes Client" is the default of Selling Settings and a group, and
+		# //// customers created by the shop, the till and NORA carry it (on osiris 185 of 292): none of them could
+		# //// be saved any more (a phone number, a portal user, a loyalty program). The check now applies where a
+		# //// group is chosen: a new customer, or a changed group. Drop it when the fleet's customers are moved to
+		# //// a non-group Customer Group.
+		if not self.is_new() and not self.has_value_changed("customer_group"):
+			return
+
 		is_group = frappe.db.get_value("Customer Group", self.customer_group, "is_group")
 		if is_group:
 			frappe.throw(
@@ -563,6 +614,17 @@ class Customer(TransactionBase):
 	def set_loyalty_program(self):
 		if self.loyalty_program:
 			return
+
+		# //// Neoffice — early return for the walk-in POS customer (419a1db67a, 2023-12-20 "prevent to
+		# //// show loyalty points in pos for passage"): "Passage" is the anonymous till customer every
+		# //// cash sale is booked against, so it accumulated the loyalty points of the whole shop and the
+		# //// POS offered to redeem them to whoever was at the counter.
+		# //// TO REVIEW: the customer is matched by its NAME, hard-coded — an instance that names its
+		# //// walk-in customer anything else silently gets the bug back.
+		# ////added if
+		if self.name == "Passage":
+			return
+		# ////
 
 		loyalty_program = get_loyalty_programs(self)
 		if not loyalty_program:
@@ -1133,17 +1195,68 @@ def make_contact(args, is_primary_contact=1):
 		contact.add_email(args.get("email_id"), is_primary=True)
 	if args.get("mobile_no"):
 		contact.add_phone(args.get("mobile_no"), is_primary_mobile_no=True)
+	# //// Neoffice — reuse an existing Contact instead of creating a second one (b8d3deee22,
+	# //// 2023-12-22 "add missing fix"): upstream always inserts a new Contact, so a customer whose
+	# //// e-mail already had one ended up with duplicates. When a Contact is reused, the object built
+	# //// above is DISCARDED and the found one is updated instead.
+	# //// That reuse used to find the Contact by e-mail ALONE and RE-INSERT it: any party created with
+	# //// an e-mail another Contact already carried (a placeholder typed in the quick-entry dialog, a
+	# //// shared mailbox) got a COPY of the other party's Contact — still linked to the other party,
+	# //// named with what was typed here, and set as this party's primary contact. Its contact panel
+	# //// showed nobody and « Customer Primary Contact » named a stranger (27 customers on one client,
+	# //// 2026-10, neoffice-maintenance#1801). A Contact is now reused only when it already belongs to THIS party or to nobody
+	# //// (_reusable_contact); it is saved where it is, never re-inserted; a party never takes another
+	# //// party's Contact. No e-mail, nothing to match on: an empty filter matches every Contact that
+	# //// has no e-mail either.
+	existing = _reusable_contact(args.get("email_id"), args.get("doctype"), args.get("name"))
+	if existing:
+		contact = frappe.get_doc("Contact", existing)
+		if not any(
+			row.link_doctype == args.get("doctype") and row.link_name == args.get("name")
+			for row in contact.links
+		):
+			contact.append("links", {"link_doctype": args.get("doctype"), "link_name": args.get("name")})
 	if args.get("first_name"):
 		contact.first_name = args.get("first_name")
 	if args.get("last_name"):
 		contact.last_name = args.get("last_name")
 
+	# //// Neoffice — see the block marker above: save reused contact in place, skip re-insert
+	if existing:
+		contact.save(ignore_permissions=True)
+		return contact
+
 	if flags := args.get("flags"):
 		contact.insert(ignore_permissions=flags.get("ignore_permissions"))
 	else:
-		contact.insert()
+		# ////
+		contact.insert(ignore_permissions=True)  # //// added ignore_permissions=True
 
 	return contact
+
+
+# //// Neoffice — added function (no upstream equivalent); see the reuse block in make_contact.
+def _reusable_contact(email_id, party_doctype, party_name):
+	"""The Contact carrying this e-mail that a party may reuse: one already linked to that party, else
+	one linked to nobody. Never a Contact that belongs to another party."""
+	email_id = (email_id or "").strip()
+	if not email_id:
+		return None
+
+	unowned = None
+	for name in frappe.get_all(
+		"Contact", filters={"email_id": email_id}, pluck="name", order_by="creation asc"
+	):
+		links = frappe.get_all(
+			"Dynamic Link",
+			filters={"parenttype": "Contact", "parent": name},
+			fields=["link_doctype", "link_name"],
+		)
+		if any(row.link_doctype == party_doctype and row.link_name == party_name for row in links):
+			return name
+		if not links and unowned is None:
+			unowned = name
+	return unowned
 
 
 def make_address(args, is_primary_address=1, is_shipping_address=1):
@@ -1220,11 +1333,24 @@ def get_customer_primary(doctype, txt, searchfield, start, page_len, filters):
 	return query.run()
 
 
+# //// Neoffice — the words that open a family name ("Jean de la Fontaine", "Ludwig van der Rohe"), see parse_full_name.
+NAME_PARTICLES = frozenset(
+	{"d'", "d\u2019", "da", "de", "del", "della", "den", "der", "des", "di", "du", "la", "le", "van", "von"}
+)
+
+
 def parse_full_name(full_name: str) -> tuple[str, str | None, str | None]:
 	"""Parse full name into first name, middle name and last name"""
+	# //// Neoffice — neoffice-maintenance#1103: upstream kept the first word as the first name and put the words
+	# //// between the first and the last into middle_name, which no Neoffice screen shows: "Marie Claire Dupont"
+	# //// read "Marie Dupont" on the contact of an Individual customer. The last word is the family name and the
+	# //// words before it the first name ("Marie Claire" / "Dupont"); the particles just before the last word go
+	# //// with it ("Jean de la Fontaine" -> "Jean" / "de la Fontaine"), always leaving one word of first name.
+	# //// middle_name stays in the signature for the callers (Lead, Customer, Supplier) and is always None.
 	names = full_name.split()
-	first_name = names[0]
-	middle_name = " ".join(names[1:-1]) if len(names) > 2 else None
-	last_name = names[-1] if len(names) > 1 else None
-
-	return first_name, middle_name, last_name
+	if len(names) < 2:
+		return names[0], None, None
+	start = len(names) - 1
+	while start > 1 and names[start - 1].lower() in NAME_PARTICLES:
+		start -= 1
+	return " ".join(names[:start]), None, " ".join(names[start:])

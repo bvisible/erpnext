@@ -196,23 +196,17 @@ class PurchaseInvoice(BuyingController):
 		shipping_address: DF.Link | None
 		shipping_address_display: DF.TextEditor | None
 		shipping_rule: DF.Link | None
-		status: DF.Literal[
-			"",
-			"Draft",
-			"Return",
-			"Debit Note Issued",
-			"Submitted",
-			"Paid",
-			"Partly Paid",
-			"Unpaid",
-			"Overdue",
-			"Cancelled",
-			"Internal Transfer",
-		]
+		# //// Neoffice — "In Payment Run" added to the status list (e84ce61bd4, 2025-11-28), together
+		# //// with the field in purchase_invoice.json: a submitted, still-outstanding invoice flagged
+		# //// is_proposed shows as being in a payment run instead of Unpaid/Overdue. Set in set_status()
+		# //// at the end of this file and coloured in purchase_invoice_list.js.
+		status: DF.Literal["", "Draft", "Return", "Debit Note Issued", "Submitted", "Paid", "Partly Paid", "Unpaid", "Overdue", "Cancelled", "Internal Transfer", "In Payment Run"]
 		subscription: DF.Link | None
 		supplied_items: DF.Table[PurchaseReceiptItemSupplied]
 		supplier: DF.Link
 		supplier_address: DF.Link | None
+		# //// Neoffice — supplier_group is a Custom Field of ours on Purchase Invoice; the line keeps the
+		# //// generated type block in step with the DocType as it exists on our sites.
 		supplier_group: DF.Link | None
 		supplier_name: DF.Data | None
 		supplier_warehouse: DF.Link | None
@@ -1204,7 +1198,57 @@ class PurchaseInvoice(BuyingController):
 			"Buying Settings", "set_landed_cost_based_on_purchase_invoice_rate"
 		)
 
+		# //// Neoffice — Swiss FLAT-RATE VAT (taux de dette fiscale nette) in the item GL entries. There
+		# //// is no upstream equivalent: upstream books net amounts and lets the tax table carry the VAT.
+		# //// Under the flat-rate method the input VAT is NOT reclaimed, so the expense must be booked
+		# //// VAT-included and the VAT tax rows must not be posted at all (see make_tax_gl_entries below).
+		# //// Lineage: 8fc9863753 + d2edcd9978 (2024-04-12, "updates to fix accounting vat" / "restore
+		# //// state after fixing flat rate vat issues"), then read from the per-company doctype instead
+		# //// of a global setting by 3e1125d454 and c9526355cc (2026-04-21, "read vat_accounting_method /
+		# //// vat settings from Neoffice Company Settings"). `wanted_vat` collects the tax account heads
+		# //// that carry a `tax_code` (our erpnextswiss Custom Field on Account).
+		# //// Cross-app dependency: erpnext now reads the `Neoffice Company Settings` doctype, which
+		# //// erpnext does not ship — guard or move this out at the merge.
+		# //// TO REVIEW: `company = frappe.defaults.get_global_default("company")` is dead — the code
+		# //// below uses self.company throughout.
+		# //// added block
+		company = frappe.defaults.get_global_default("company")
+		flat_rate = frappe.db.get_value("Neoffice Company Settings", self.company, "vat_accounting_method") == "Flat-rate taxation"
+		wanted_vat = []
+		# //// Neoffice — Account.tax_code is a hub-synced Custom Field (the Swiss VAT code), absent on a bare
+		# //// bench: read there it raised 1054 at submit, so no invoice could be submitted on CI (#606).
+		has_tax_code = frappe.db.has_column("Account", "tax_code")
+		for tax in self.get("taxes"):
+			tax_code = has_tax_code and frappe.db.get_value("Account", tax.account_head, "tax_code")
+
+			if tax_code:
+				wanted_vat.append(tax.account_head)
+		# ////
 		for item in self.get("items"):
+			# //// Neoffice — added guard + block (8fc9863753 / d2edcd9978, 2024-04-12): builds the `remark`
+			# //// string put on every item GL entry (total + currency, the customer_reference — our Custom
+			# //// Field — and the first 40 chars of the description) so a Swiss bank statement line can be
+			# //// matched back to the invoice, and `tax_excluded`, telling whether the line is booked net.
+			# //// The upstream loop below runs on `flt(item.base_net_amount) or (update_stock and a valuation
+			# //// rate or a stock value)`, WIDER than this guard: until 2026-09-03 a line with a zero net
+			# //// amount but a valuation rate reached `"remarks": remark` with `remark` never assigned
+			# //// (NameError). Both names are now defined on every line.
+			remark = None
+			tax_excluded = None
+			if flt(item.base_net_amount):
+       			# //// added block
+				remark = ""
+				remark += (str(self.rounded_total) or str(self.grand_total)) + " " + self.currency
+				# //// Neoffice — customer_reference is a site Custom Field, absent on a bare bench: read it with
+				# //// .get() so a Purchase Invoice can still be submitted without it (2026-09-04).
+				customer_reference = self.get("customer_reference")
+				if customer_reference:
+					remark += " " + customer_reference[:25]
+				remark += (" " + item.description[:40]) if item.description else ""
+				# ////
+				tax_excluded = flt(item.base_net_amount, item.precision("base_net_amount")) == flt(item.base_amount, item.precision("base_net_amount")) # //// added
+				account_currency = get_account_currency(item.expense_account)
+
 			if flt(item.base_net_amount) or (
 				self.get("update_stock")
 				and (item.valuation_rate or voucher_wise_stock_value.get((item.name, item.warehouse)))
@@ -1381,8 +1425,30 @@ class PurchaseInvoice(BuyingController):
 						else item.deferred_expense_account
 					)
 
+					# //// Neoffice — upstream: `amount, base_amount = self.get_amount_and_base_amount(item, None)`.
+					# //// Ours passes flat_rate on (the override lives in controllers/accounts_controller.py). From 02.02.2026
+					# //// (e8aaf3e9d7) to 14.09.2026 the two return values were unpacked the other way round: the expense line
+					# //// was debited in the invoice currency, so a foreign-currency invoice booked here could not be submitted
+					# //// (debit and credit differed by the exchange difference). The controller returns (amount, base_amount),
+					# //// as upstream, and sales_invoice.py reads it that way.
+					# //// The block that follows adds the item VAT back into the expense when the flat-rate method
+					# //// applies and the line was booked net (or an invoice-level discount shifted it), reading the
+					# //// rate from the line's Item Tax Template. Same lineage as the header marker above.
+					amount, base_amount = self.get_amount_and_base_amount(item, None, flat_rate) # //// added flat_rate
 					account_currency = get_account_currency(expense_account)
-					amount, base_amount = self.get_amount_and_base_amount(item, None)
+					# //// added
+					if flat_rate and (tax_excluded or self.get("discount_amount")):
+						if item.item_tax_template:
+							vat_details = frappe.db.get_all(
+								"Item Tax Template Detail",
+								{"parent": item.item_tax_template, "parenttype": "Item Tax Template", "tax_rate": [">", 0]},
+								["tax_type", "tax_rate"]
+							)
+							if vat_details and vat_details[0].tax_type in wanted_vat:
+								applied_tax_rate = vat_details[0].tax_rate
+								base_amount += base_amount * applied_tax_rate / 100
+								amount += amount * applied_tax_rate / 100
+					# ////
 
 					if provisional_accounting_for_non_stock_items:
 						self.make_provisional_gl_entry(gl_entries, item)
@@ -1402,6 +1468,9 @@ class PurchaseInvoice(BuyingController):
 									"debit_in_transaction_currency": amount,
 									"cost_center": item.cost_center,
 									"project": item.project or self.project,
+									# //// Neoffice — remarks on the expense GL entry; upstream leaves the field to get_gl_dict's
+									# //// default (the invoice remarks). See the `remark` block marker above.
+									"remarks": remark, # //// added
 								},
 								account_currency,
 								item=item,
@@ -1776,15 +1845,36 @@ class PurchaseInvoice(BuyingController):
 
 		return warehouse_debit_amount
 
+	# //// Neoffice — flat-rate VAT, tax side (same lineage as the item block above: 8fc9863753 /
+	# //// d2edcd9978 2024-04-12, then 3e1125d454 / c9526355cc 2026-04-21). Under the Swiss flat-rate
+	# //// method input VAT is not reclaimable, so a tax row whose account carries a `tax_code` is
+	# //// SKIPPED entirely (`continue`) — its amount is already inside the expense booked above.
+	# //// Upstream posts every tax row. The `remark` built here goes on the tax GL entry, same
+	# //// reason as on the item side. `company = frappe.defaults.get_global_default("company")` is
+	# //// dead here too (TO REVIEW).
 	def make_tax_gl_entries(self, gl_entries):
 		# tax table gl entries
 		valuation_tax = {}
 
+		company = frappe.defaults.get_global_default("company") # //// added
+		flat_rate = frappe.db.get_value("Neoffice Company Settings", self.company, "vat_accounting_method") == "Flat-rate taxation" # //// added
 		# Amount of each valuation charge actually capitalized into stock/asset valuation, keyed by
 		# tax row name - a non-stock item's share of a spread-across-all-items charge is excluded.
 		capitalized_valuation_tax = self.get_capitalized_valuation_tax()
 
 		for tax in self.get("taxes"):
+			# //// added if
+			if flat_rate and frappe.db.has_column("Account", "tax_code") and frappe.db.get_value("Account", tax.account_head, "tax_code"):  # //// Neoffice — same guard as wanted_vat (#606)
+				continue
+
+			remark = ""
+			remark += (str(self.rounded_total) or str(self.grand_total)) + " " + self.currency
+			# //// Neoffice — customer_reference is a site Custom Field, absent on a bare bench: read it with
+			# //// .get() so a Purchase Invoice can still be submitted without it (2026-09-04).
+			customer_reference = self.get("customer_reference")
+			if customer_reference:
+				remark += " " + customer_reference[:25]
+			# ////
 			amount, base_amount = self.get_tax_amounts(tax, None)
 			if tax.category in ("Total", "Valuation and Total") and flt(base_amount):
 				account_currency = get_account_currency(tax.account_head)
@@ -1802,6 +1892,8 @@ class PurchaseInvoice(BuyingController):
 							else amount,
 							dr_or_cr + "_in_transaction_currency": amount,
 							"cost_center": tax.cost_center,
+							# //// Neoffice — remarks on the tax GL entry (see the marker on make_tax_gl_entries above).
+							"remarks": remark, # //// added
 						},
 						account_currency,
 						item=tax,
@@ -2029,14 +2121,17 @@ class PurchaseInvoice(BuyingController):
 
 			if self.is_opening == "Yes" and self.rounding_adjustment:
 				if not round_off_for_opening:
+					# //// Neoffice — upstream injects an English literal into a translated sentence (never translated); we wrap it in _().
 					frappe.throw(
 						_(
 							"Opening Invoice has rounding adjustment of {0}.<br><br> '{1}' account is required to post these values. Please set it in Company: {2}.<br><br> Or, '{3}' can be enabled to not post any rounding adjustment."
 						).format(
 							frappe.bold(self.rounding_adjustment),
-							frappe.bold("Round Off for Opening"),
+							# //// Neoffice — see the marker above: the Round Off for Opening label is translated before it is injected (e31719c0d8 "fix(i18n): translate composed messages, titles and injected types in accounts doctypes and reports")
+							frappe.bold(_("Round Off for Opening")),
 							get_link_to_form("Company", self.company),
-							frappe.bold("Disable Rounded Total"),
+							# //// Neoffice — see the marker above: the Disable Rounded Total label is translated before it is injected (e31719c0d8 "fix(i18n): translate composed messages, titles and injected types in accounts doctypes and reports")
+							frappe.bold(_("Disable Rounded Total")),
 						)
 					)
 				else:
@@ -2297,6 +2392,12 @@ class PurchaseInvoice(BuyingController):
 			elif self.docstatus == 1:
 				if self.is_internal_transfer():
 					self.status = "Internal Transfer"
+				# //// Neoffice — added branch (e84ce61bd4, 2025-11-28): a submitted invoice flagged is_proposed
+				# //// (our Custom Field, set when the invoice enters a payment run) shows "In Payment Run"
+				# //// instead of Overdue/Partly Paid/Unpaid, so the accountant does not chase an invoice already
+				# //// queued for payment. Placed BEFORE the is_overdue test on purpose.
+				elif self.get("is_proposed") and outstanding_amount > 0:
+					self.status = "In Payment Run"
 				elif is_overdue(self, total):
 					self.status = "Overdue"
 				elif 0 < outstanding_amount < total:

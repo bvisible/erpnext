@@ -288,7 +288,8 @@ def make_journal_entry(doc, supplier, mode_of_payment=None):
 	je.flags.ignore_mandatory = True
 	je.save()
 	set_payment_reference([d.name for d in rows], je.name)
-	frappe.msgprint(_("{0} {1} created").format(je.doctype, je.name))
+	# //// Neoffice — upstream injects the raw English DocType name into a translated sentence; we translate the name with _().
+	frappe.msgprint(_("{0} {1} created").format(_(je.doctype), je.name))
 
 
 def get_unpaid_rows(doc, supplier, mode_of_payment=None):

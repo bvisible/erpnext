@@ -26,16 +26,24 @@ frappe.listview_settings["Quotation"] = {
 	},
 
 	get_indicator: function (doc) {
-		if (doc.status === "Open") {
-			return [__("Open", null, "Quotation"), "orange", "status,=,Open"];
-		} else if (doc.status === "Partially Ordered") {
-			return [__("Partially Ordered", null, "Quotation"), "yellow", "status,=,Partially Ordered"];
-		} else if (doc.status === "Ordered") {
-			return [__("Ordered", null, "Quotation"), "green", "status,=,Ordered"];
-		} else if (doc.status === "Lost") {
-			return [__("Lost", null, "Quotation"), "gray", "status,=,Lost"];
-		} else if (doc.status === "Expired") {
-			return [__("Expired", null, "Quotation"), "gray", "status,=,Expired"];
+		//// Neoffice — rewritten (40468858e1, 2026-03-16): upstream is an if/else chain over five
+		//// statuses only (Open, Partially Ordered, Ordered, Lost, Expired) and shows NO indicator for
+		//// anything else. Ours is a map, so Draft, Cancelled and above all "Invoiced" — the status our
+		//// flow sets once the quotation has been billed — get a colour instead of an empty cell.
+		//// Expired is red here where upstream greys it: an expired quotation is a lost sale to chase.
+		const status_colors = {
+			"Draft": "red",
+			"Open": "orange",
+			"Partially Ordered": "yellow",
+			"Ordered": "green",
+			"Invoiced": "green",
+			"Lost": "gray",
+			"Expired": "red",
+			"Cancelled": "red",
+		};
+		if (status_colors[doc.status]) {
+			//// Neoffice — the context is the one upstream gave to each status label (15.129): the French of "Open" or "Ordered" may differ per doctype.
+			return [__(doc.status, null, "Quotation"), status_colors[doc.status], "status,=," + doc.status];
 		}
 	},
 };

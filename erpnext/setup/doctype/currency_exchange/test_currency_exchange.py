@@ -100,6 +100,15 @@ class TestCurrencyExchange(ERPNextTestSuite):
 	def setUp(self):
 		self.load_test_records("Currency Exchange")
 		save_new_records(self.globalTestRecords["Currency Exchange"])
+		# //// Neoffice — the fleet's CI points Currency Exchange Settings to a local stub (provider Custom), and this
+		# //// test's mock only answers frankfurter.dev and exchangerate.host: it got a 404 and read a rate of 0. The
+		# //// provider the mock knows is set for the test, and the site's own is put back in tearDown.
+		# //// Neoffice — see setUp: the site's own provider is put back
+		# //// Version-16: by the rollback of ERPNextTestSuite.tearDown, so ours has no tearDown any more.
+		settings = frappe.get_single("Currency Exchange Settings")
+		if settings.service_provider != "frankfurter.dev":
+			settings.service_provider = "frankfurter.dev"
+			settings.save()
 
 	def clear_cache(self):
 		cache = frappe.cache()

@@ -60,23 +60,6 @@
    "width": "100px"
   },
   {
-   "fieldname": "serial_no",
-   "fieldtype": "Long Text",
-   "label": "Serial No",
-   "print_width": "100px",
-   "read_only": 1,
-   "width": "100px"
-  },
-  {
-   "fieldname": "batch_no",
-   "fieldtype": "Data",
-   "label": "Batch No",
-   "oldfieldname": "batch_no",
-   "oldfieldtype": "Data",
-   "read_only": 1,
-   "search_index": 1
-  },
-  {
    "fieldname": "warehouse",
    "fieldtype": "Link",
    "in_filter": 1,
@@ -111,6 +94,28 @@
    "print_width": "100px",
    "read_only": 1,
    "width": "100px"
+  },
+  {
+   "fieldname": "posting_datetime",
+   "fieldtype": "Datetime",
+   "label": "Posting Datetime"
+  },
+  {
+   "default": "0",
+   "fieldname": "is_adjustment_entry",
+   "fieldtype": "Check",
+   "label": "Is Adjustment Entry"
+  },
+  {
+   "default": "0",
+   "depends_on": "serial_and_batch_bundle",
+   "fieldname": "auto_created_serial_and_batch_bundle",
+   "fieldtype": "Check",
+   "label": "Auto Created Serial and Batch Bundle"
+  },
+  {
+   "fieldname": "column_break_6",
+   "fieldtype": "Column Break"
   },
   {
    "fieldname": "voucher_type",
@@ -151,12 +156,47 @@
    "width": "150px"
   },
   {
+   "fieldname": "serial_and_batch_bundle",
+   "fieldtype": "Link",
+   "label": "Serial and Batch Bundle",
+   "options": "Serial and Batch Bundle",
+   "search_index": 1
+  },
+  {
+   "fieldname": "dependant_sle_voucher_detail_no",
+   "fieldtype": "Data",
+   "label": "Dependant SLE Voucher Detail No"
+  },
+  {
+   "fieldname": "section_break_11",
+   "fieldtype": "Section Break"
+  },
+  {
+   "default": "0",
+   "fieldname": "recalculate_rate",
+   "fieldtype": "Check",
+   "label": "Recalculate Incoming/Outgoing Rate",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
    "fieldname": "actual_qty",
    "fieldtype": "Float",
    "in_filter": 1,
    "in_list_view": 1,
    "label": "Qty Change",
    "oldfieldname": "actual_qty",
+   "oldfieldtype": "Currency",
+   "print_width": "150px",
+   "read_only": 1,
+   "width": "150px"
+  },
+  {
+   "fieldname": "qty_after_transaction",
+   "fieldtype": "Float",
+   "in_filter": 1,
+   "label": "Qty After Transaction",
+   "oldfieldname": "bin_aqat",
    "oldfieldtype": "Currency",
    "print_width": "150px",
    "read_only": 1,
@@ -180,26 +220,8 @@
    "read_only": 1
   },
   {
-   "fieldname": "stock_uom",
-   "fieldtype": "Link",
-   "label": "Stock UOM",
-   "oldfieldname": "stock_uom",
-   "oldfieldtype": "Data",
-   "options": "UOM",
-   "print_width": "150px",
-   "read_only": 1,
-   "width": "150px"
-  },
-  {
-   "fieldname": "qty_after_transaction",
-   "fieldtype": "Float",
-   "in_filter": 1,
-   "label": "Qty After Transaction",
-   "oldfieldname": "bin_aqat",
-   "oldfieldtype": "Currency",
-   "print_width": "150px",
-   "read_only": 1,
-   "width": "150px"
+   "fieldname": "column_break_17",
+   "fieldtype": "Column Break"
   },
   {
    "fieldname": "valuation_rate",
@@ -238,11 +260,8 @@
    "read_only": 1
   },
   {
-   "fieldname": "project",
-   "fieldtype": "Link",
-   "label": "Project",
-   "options": "Project",
-   "search_index": 1
+   "fieldname": "section_break_21",
+   "fieldtype": "Section Break"
   },
   {
    "fieldname": "company",
@@ -257,6 +276,28 @@
    "width": "150px"
   },
   {
+   "fieldname": "stock_uom",
+   "fieldtype": "Link",
+   "label": "Stock UOM",
+   "oldfieldname": "stock_uom",
+   "oldfieldtype": "Data",
+   "options": "UOM",
+   "print_width": "150px",
+   "read_only": 1,
+   "width": "150px"
+  },
+  {
+   "fieldname": "project",
+   "fieldtype": "Link",
+   "label": "Project",
+   "options": "Project",
+   "search_index": 1
+  },
+  {
+   "fieldname": "column_break_26",
+   "fieldtype": "Column Break"
+  },
+  {
    "fieldname": "fiscal_year",
    "fieldtype": "Data",
    "in_filter": 1,
@@ -266,53 +307,6 @@
    "print_width": "150px",
    "read_only": 1,
    "width": "150px"
-  },
-  {
-   "default": "0",
-   "fieldname": "is_cancelled",
-   "fieldtype": "Check",
-   "label": "Is Cancelled",
-   "report_hide": 1
-  },
-  {
-   "fieldname": "dependant_sle_voucher_detail_no",
-   "fieldtype": "Data",
-   "label": "Dependant SLE Voucher Detail No"
-  },
-  {
-   "fieldname": "column_break_6",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "section_break_11",
-   "fieldtype": "Section Break"
-  },
-  {
-   "fieldname": "column_break_17",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "section_break_21",
-   "fieldtype": "Section Break"
-  },
-  {
-   "fieldname": "column_break_26",
-   "fieldtype": "Column Break"
-  },
-  {
-   "default": "0",
-   "fieldname": "recalculate_rate",
-   "fieldtype": "Check",
-   "label": "Recalculate Incoming/Outgoing Rate",
-   "no_copy": 1,
-   "read_only": 1
-  },
-  {
-   "fieldname": "serial_and_batch_bundle",
-   "fieldtype": "Link",
-   "label": "Serial and Batch Bundle",
-   "options": "Serial and Batch Bundle",
-   "search_index": 1
   },
   {
    "default": "0",
@@ -330,21 +324,27 @@
   },
   {
    "default": "0",
-   "fieldname": "is_adjustment_entry",
+   "fieldname": "is_cancelled",
    "fieldtype": "Check",
-   "label": "Is Adjustment Entry"
+   "label": "Is Cancelled",
+   "report_hide": 1
   },
   {
-   "default": "0",
-   "depends_on": "serial_and_batch_bundle",
-   "fieldname": "auto_created_serial_and_batch_bundle",
-   "fieldtype": "Check",
-   "label": "Auto Created Serial and Batch Bundle"
+   "fieldname": "serial_no",
+   "fieldtype": "Long Text",
+   "label": "Serial No",
+   "print_width": "100px",
+   "read_only": 1,
+   "width": "100px"
   },
   {
-   "fieldname": "posting_datetime",
-   "fieldtype": "Datetime",
-   "label": "Posting Datetime"
+   "fieldname": "batch_no",
+   "fieldtype": "Data",
+   "label": "Batch No",
+   "oldfieldname": "batch_no",
+   "oldfieldtype": "Data",
+   "read_only": 1,
+   "search_index": 1
   }
  ],
  "grid_page_length": 50,
@@ -354,7 +354,7 @@
  "in_create": 1,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-07 12:00:00.000000",
+ "modified": "2026-12-21 09:00:00.000000",
  "modified_by": "Administrator",
  "module": "Stock",
  "name": "Stock Ledger Entry",
@@ -373,10 +373,23 @@
    "read": 1,
    "report": 1,
    "role": "Accounts Manager"
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Administrator",
+   "share": 1,
+   "write": 1
   }
  ],
  "row_format": "Dynamic",
  "sort_field": "creation",
  "sort_order": "DESC",
- "states": []
+ "states": [],
+ "restrict_to_domain": "Gestion"
 }

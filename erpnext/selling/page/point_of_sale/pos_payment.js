@@ -143,10 +143,35 @@ erpnext.PointOfSale.Payment = class {
 		return info.decimal_str ? frappe.sys_defaults.currency_precision || info.precision : 0;
 	}
 
-	on_numpad_clicked($btn, from_numpad = true) {
+	//// Neoffice — on_numpad_clicked made async and made to WAIT for this.selected_mode. Upstream
+	//// assumes a payment mode is already selected when a numpad key is pressed; with our
+	//// default-mode selection running in a setTimeout (marked at the end of this file), a fast
+	//// cashier hit the numpad first and got a TypeError on undefined.
+	////
+	//// Repaired 2026-09-08 (neoffice-maintenance#207), on the money path, two defects deep:
+	////   - the guard `if (this.selected_mode.$input)` sat one line BELOW upstream's unguarded
+	////     `this.selected_mode.$input.get(0).focus();`, so the very statement it was meant to
+	////     replace threw first: the guard had never once done its job. That line is gone.
+	////   - the wait polled every 100 ms with NO timeout: on a screen where no mode is ever
+	////     selected (none configured, or the default-mode setTimeout failed), the interval ran
+	////     for ever and the promise never settled — one leaked interval per numpad press, and a
+	////     numpad that answered nothing at all. It is now bounded, and a press that times out
+	////     keeps the digit (the cashier does not retype it) instead of throwing on a mode that
+	////     is not there.
+	//// The "changes from v14 not applied. Maybe conflict" note was the original author's: this
+	//// method was already an unresolved v14->v15 carry-over.
+	//// Frappe 16: upstream now shows an alert and returns when no mode is selected (no more TypeError) and rebuilds the
+	//// typed value from the mode itself. What is carried is the wait: a press made while the default mode is still being
+	//// selected lands on it instead of raising the alert.
+	async on_numpad_clicked($btn, from_numpad = true) {
 		const button_value = from_numpad ? $btn.attr("data-button-value") : $btn;
 
+		//// Wait for a payment mode to be selected — but not for ever.
+		if (!this.selected_mode) await this.wait_for_selected_mode();
+
 		from_numpad && highlight_numpad_btn($btn);
+		//// No mode after the wait: keep the typed value and stop here. Writing it needs a mode,
+		//// and throwing would take the whole payment screen down.
 		if (!this.selected_mode) {
 			frappe.show_alert({
 				message: __("Select a Payment Method."),
@@ -187,6 +212,22 @@ erpnext.PointOfSale.Payment = class {
 				$btn.removeClass("shadow-base-inner bg-selected");
 			}, 100);
 		}
+	}
+
+	//// Neoffice — added (no upstream equivalent, neoffice-maintenance#207). Resolves as soon as a
+	//// payment mode is selected, and gives up after SELECTED_MODE_WAIT_MS so the interval can
+	//// never outlive the press that started it. Returns whether a mode showed up.
+	wait_for_selected_mode(timeout = 3000) {
+		if (this.selected_mode) return Promise.resolve(true);
+		return new Promise((resolve) => {
+			const started = Date.now();
+			const interval = setInterval(() => {
+				if (this.selected_mode || Date.now() - started >= timeout) {
+					clearInterval(interval);
+					resolve(Boolean(this.selected_mode));
+				}
+			}, 100);
+		});
 	}
 
 	bind_events() {
@@ -275,16 +316,40 @@ erpnext.PointOfSale.Payment = class {
 			const paid_amount = doc.paid_amount;
 			const items = doc.items;
 
+			//// Neoffice — the submit guard is widened (6ef39645d9 / 255a047ed1, 2025-03, coupon codes).
+			//// Upstream refuses a zero-paid order unless the invoice is 100 % discounted; ours also accepts
+			//// it when the discount amount equals the total (with or without the rounding adjustment) —
+			//// a coupon that brings the ticket to zero is a legitimate sale, not an empty order.
+			//// The block just below is the opposite guard (7eea61c52e, 2025-12-06): refuse a ticket where
+			//// EVERY line has a zero rate, so an unpriced item cannot be given away by mistake. A gift card
+			//// paid with real goods still passes, because one non-zero line is enough.
+			//// TO REVIEW: the widened condition mixes && and || without parentheses around the first group.
+			//// Frappe 16: merged with upstream's condition (partial payment allowed or not), same precedence written out.
+			//// Add discount check
 			if (
 				!items.length ||
 				(paid_amount == 0 &&
 					doc.additional_discount_percentage != 100 &&
+					doc.discount_amount != doc.total &&
+					doc.discount_amount != doc.total + doc.rounding_adjustment &&
 					this.allow_partial_payment === 0)
 			) {
 				const message = items.length
 					? __("You cannot submit the order without payment.")
 					: __("You cannot submit empty order.");
 				frappe.show_alert({ message, indicator: "orange" });
+				frappe.utils.play_sound("error");
+				return;
+			}
+
+			//// Block if all items have zero rate (no real products with value)
+			const has_non_zero_rate_item = items.some(item => flt(item.rate) > 0);
+			const grand_total = cint(frappe.sys_defaults.disable_rounded_total) ? doc.grand_total : doc.rounded_total;
+			if (flt(grand_total) <= 0 && !has_non_zero_rate_item) {
+				frappe.show_alert({
+					message: __("Cannot complete order: all items have zero price."),
+					indicator: "red"
+				});
 				frappe.utils.play_sound("error");
 				return;
 			}
@@ -404,7 +469,11 @@ erpnext.PointOfSale.Payment = class {
 			: doc.rounded_total;
 		const remaining_amount = grand_total - doc.paid_amount;
 		const current_value = this.selected_mode ? this.selected_mode.get_value() : undefined;
-		if (!current_value && remaining_amount > 0 && this.selected_mode) {
+		//// Neoffice — upstream pre-fills the payment field only when something is still DUE
+		//// (remaining_amount > 0). Ours also pre-fills a NEGATIVE remainder, i.e. change to give back
+		//// on a return / over-payment, which upstream leaves blank. Origin commit carries no rationale
+		//// (TO REVIEW).
+		if (!current_value && remaining_amount != 0 && this.selected_mode) { //// modified remaining_amount > 0 by remaining_amount != 0
 			this.selected_mode.set_value(remaining_amount);
 		}
 	}
@@ -486,7 +555,8 @@ erpnext.PointOfSale.Payment = class {
 
 	toggle_remarks_control() {
 		if (this.$remarks.find(".frappe-control").length) {
-			this.$remarks.html("+ Add Remark");
+			//// Neoffice — upstream wrote this label as an English literal into the DOM, without __().
+			this.$remarks.html(__("+ Add Remark"));
 		} else {
 			this.$remarks.html("");
 			this[`remark_control`] = frappe.ui.form.make_control({
@@ -521,8 +591,12 @@ erpnext.PointOfSale.Payment = class {
 							? format_currency(p.amount, currency)
 							: "";
 
+					//// Neoffice — the sanitised mode name is added as a class on the wrapper (5cacc68131,
+					//// 2023-10-30 "Change div payment-mode-wrapper"), so a POS theme can style or hide one payment
+					//// method (TWINT, card, cash) by name. Upstream only puts it on the inner elements.
+					//// added ${mode} in div.payment-mode-wrapper
 					return `
-					<div class="payment-mode-wrapper">
+					<div class="payment-mode-wrapper ${mode}">
 						<div class="mode-of-payment" data-mode="${mode}" data-payment-type="${payment_type}">
 							${frappe.utils.escape_html(p.mode_of_payment)}
 							<div class="${mode}-amount pay-amount">${amount}</div>
@@ -574,7 +648,31 @@ erpnext.PointOfSale.Payment = class {
 			const mode = this.sanitize_mode_of_payment(p.mode_of_payment);
 			if (p.default) {
 				setTimeout(() => {
-					this.$payment_modes.find(`.${mode}.mode-of-payment-control`).parent().click();
+					//// Neoffice — the auto-selection of the default payment mode now honours the POS Profile
+					//// `disable_auto_price` Custom Field (90bc163a95 / bdf73f7a80, 2025-03): upstream clicks the
+					//// default mode, which immediately fills it with the full amount due. Tills that take split or
+					//// partial payments want the mode selected but the amount EMPTY, so the cashier types what was
+					//// actually handed over. Upstream's line is kept above as a `////` dead comment.
+					//// TO REVIEW: reaches through the globals cur_pos / cur_frm, nests a 100 ms timer inside the
+					//// existing 500 ms one, and re-enables the submit button by writing an inline background colour
+					//// (`var(--blue-500)`) instead of a class.
+					////this.$payment_modes.find(`.${mode}.mode-of-payment-control`).parent().click();
+					//// added code block maybe conflict
+					frappe.db.get_value("POS Profile",{"name":cur_pos.pos_profile},"disable_auto_price").then((disable_auto_price) => {
+						if(disable_auto_price.message.disable_auto_price == 1){
+							//// Frappe 16: upstream's numpad rebuilds the value from the mode, so "delete" now removes one digit
+							//// of the pre-filled amount instead of emptying it: the field is emptied directly.
+							setTimeout(() => {
+								this[`${mode}_control`].set_value("");
+							}, 100);
+							this.$payment_modes.find(`.${mode}.mode-of-payment-control input`).val("");
+							if(cur_frm.doc.outstanding_amount == 0) {
+								$(".submit-order-btn").prop("disabled",false).css("background","var(--blue-500)");
+							}
+						}
+						this.$payment_modes.find(`.${mode}.mode-of-payment-control`).parent().click();
+					})
+					////
 				}, 500);
 			}
 		});
@@ -604,10 +702,13 @@ erpnext.PointOfSale.Payment = class {
 
 		const margin = this.$payment_modes.children().length % 2 === 0 ? "pr-2" : "pl-2";
 		const amount = doc.loyalty_amount > 0 ? format_currency(doc.loyalty_amount, doc.currency) : "";
+		//// Neoffice — upstream wrote the "Redeem Loyalty Points" label as an English literal in this
+		//// Neoffice — template, while the same text is translated right below in the control label.
 		this.$payment_modes.append(
+			//// Neoffice — see the marker above: the Redeem Loyalty Points label inside this template is translated; the marker stays outside the template literal, where it would be displayed (1697b10661 "fix(i18n): translate selling messages that were never passed through _()")
 			`<div class="payment-mode-wrapper">
 				<div class="mode-of-payment loyalty-card" data-mode="loyalty-amount" data-payment-type="loyalty-amount">
-					Redeem Loyalty Points
+					${__("Redeem Loyalty Points")}
 					<div class="loyalty-amount-amount pay-amount">${amount}</div>
 					<div class="loyalty-amount-name">${frappe.utils.escape_html(loyalty_program)}</div>
 					<div class="loyalty-amount mode-of-payment-control"></div>
@@ -670,10 +771,13 @@ erpnext.PointOfSale.Payment = class {
 
 	render_add_payment_method_dom() {
 		const docstatus = this.events.get_frm().doc.docstatus;
+		//// Neoffice — upstream wrote the "+ Add Payment Method" label as an English literal in this
+		//// Neoffice — template, without __().
 		if (docstatus === 0)
 			this.$payment_modes.append(
+				//// Neoffice — see the marker above: the Add Payment Method label inside this template is translated; the marker stays outside the template literal, where it would be displayed (1697b10661 "fix(i18n): translate selling messages that were never passed through _()")
 				`<div class="w-full pr-2">
-					<div class="add-mode-of-payment w-half text-grey mb-4 no-select pointer">+ Add Payment Method</div>
+					<div class="add-mode-of-payment w-half text-grey mb-4 no-select pointer">${__("+ Add Payment Method")}</div>
 				</div>`
 			);
 	}

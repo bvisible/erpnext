@@ -1,3 +1,5 @@
+# //// Neoffice — inspect: send_edited_payment_email (below) asks whether send_email takes the edited fields.
+import inspect
 import json
 from contextlib import contextmanager
 
@@ -279,9 +281,10 @@ class PaymentRequest(Document):
 				)
 				> ref_amount
 			):
+				# //// Neoffice — upstream injects the raw English DocType name into a translated sentence; we translate the name with _().
 				frappe.throw(
 					_("Total Payment Request amount cannot be greater than {0} amount").format(
-						self.reference_doctype
+						_(self.reference_doctype)
 					)
 				)
 
@@ -712,7 +715,8 @@ def make_payment_request(**args):
 		args = get_portal_payment_args(args.dt, args.dn, args.submit_doc)
 
 	if args.dt not in ALLOWED_DOCTYPES_FOR_PAYMENT_REQUEST:
-		frappe.throw(_("Payment Requests cannot be created against: {0}").format(frappe.bold(args.dt)))
+		# //// Neoffice — upstream injects the raw English DocType name into a translated sentence; we translate the name with _().
+		frappe.throw(_("Payment Requests cannot be created against: {0}").format(frappe.bold(_(args.dt))))
 
 	if args.dn and not isinstance(args.dn, str):
 		frappe.throw(_("Invalid parameter. 'dn' should be of type str"))
@@ -1190,6 +1194,49 @@ def get_print_format_list(ref_doctype):
 	print_format_list.extend(frappe.get_list("Print Format", filters={"doc_type": ref_doctype}, pluck="name"))
 
 	return {"print_format": print_format_list}
+
+
+# //// Neoffice — added (2483c36bc4, 2026-03-15): renders get_message() server-side so the
+# //// Send-by-Email dialog shows the resolved text ("Bonjour Jean Exemple", "22.90 CHF") instead
+# //// of the raw Jinja template. No upstream equivalent. Only for who can read the request (the
+# //// rendered text names the customer and the amount): checked since the merge with v15.123.0.
+@frappe.whitelist()
+def get_rendered_message(docname):
+	"""Return the rendered message for the Payment Request email dialog."""
+	pr = frappe.get_doc("Payment Request", docname)
+	pr.check_permission("read")
+	# //// Neoffice — as upstream's resend_payment_email since 15.124.0: the text names what the reference document says.
+	frappe.has_permission(pr.reference_doctype, "read", pr.reference_name, throw=True)
+	return pr.get_message()
+
+
+# //// Neoffice — added (b83a0c8847, 2026-03-15): the desk's Send-by-Email dialog (payment_request.js)
+# //// sends the recipients, subject and message the user edited. Upstream's document method
+# //// `resend_payment_email` (c38c9d5d9b) re-sends the stored mail only; until the merge with
+# //// v15.123.0 ours widened upstream's old module function, open to a guest. This one keeps upstream's
+# //// gates (POST, a submitted inward request still to be paid) and asks the right to WRITE the request,
+# //// since the caller chooses who receives what. The edited mail goes through neoffice_theme's
+# //// `send_email(recipients, subject, message)` (Oslo PDFs, timeline entry); without that override the
+# //// stored mail is sent, as upstream does.
+@frappe.whitelist(methods=["POST"])
+def send_edited_payment_email(docname, recipients=None, subject=None, message=None):
+	doc = frappe.get_doc("Payment Request", docname)
+	doc.check_permission("write")
+	# //// Neoffice — the rights upstream's resend_payment_email asks for since 15.124.0 (to send, and to read the
+	# //// reference document the mail carries), on top of the right to write the request.
+	doc.check_permission("email")
+	frappe.has_permission(doc.reference_doctype, "read", doc.reference_name, throw=True)
+	if not (
+		doc.docstatus == 1
+		and doc.payment_request_type == "Inward"
+		and doc.payment_channel != "Phone"
+		and doc.status not in ["Initiated", "Paid"]
+	):
+		frappe.throw(_("Payment Link couldn't be sent."))
+
+	if "recipients" in inspect.signature(doc.send_email).parameters:
+		return doc.send_email(recipients=recipients, subject=subject, message=message)
+	return doc.send_email()
 
 
 @frappe.whitelist()

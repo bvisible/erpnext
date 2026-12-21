@@ -1,3 +1,4 @@
+{#- //// Neoffice — upstream prints these labels as static English text, so a French voucher shows English captions; we pass every label through _() (the Jinja template is rendered by frappe.render_template, where _ is available). -#}
 {%- from "templates/print_formats/standard_macros.html" import add_header -%}
 <style>
     .table-bordered td.top-bottom {border-top: none !important;border-bottom: none !important;}
@@ -14,25 +15,29 @@
     <div class="row margin-bottom">
             <div class="col-xs-6">
                 <table>
-                <tr><td><strong>Voucher No: </strong></td><td>{{ doc.name }}</td></tr>
+                {# //// Neoffice — upstream prints this caption as static English text, so a French voucher shows it in English; we wrap it in _() (14aa3224ce "fix(i18n): translate the captions of the standard voucher print formats and of the fiscal-year notification"). #}
+                <tr><td><strong>{{ _("Voucher No") }}: </strong></td><td>{{ doc.name }}</td></tr>
                 </table>
             </div>
             <div class="col-xs-6">
                 <table>
-                    <tr><td><strong>Date: </strong></td><td>{{ frappe.utils.format_date(doc.creation) }}</td></tr>
+                    {# //// Neoffice — upstream prints this caption as static English text, so a French voucher shows it in English; we wrap it in _() (14aa3224ce "fix(i18n): translate the captions of the standard voucher print formats and of the fiscal-year notification"). #}
+                    <tr><td><strong>{{ _("Date") }}: </strong></td><td>{{ frappe.utils.format_date(doc.creation) }}</td></tr>
                 </table>
             </div>
     </div>
     <div class="margin-top">
         <table class="table table-bordered table-condensed">
             <tr>
-                <th>Account</th>
-                <th>Party Type</th>
-                <th>Party</th>
-                <th>Amount</th>
+                {# //// Neoffice — upstream prints these captions as static English text, so a French voucher shows them in English; we wrap each in _() (14aa3224ce "fix(i18n): translate the captions of the standard voucher print formats and of the fiscal-year notification"). #}
+                <th>{{ _("Account") }}</th>
+                <th>{{ _("Party Type") }}</th>
+                <th>{{ _("Party") }}</th>
+                <th>{{ _("Amount") }}</th>
             </tr>
             <tr>
-                    <td class="top-bottom" colspan="5"><strong>Debit</strong></td>
+                    {# //// Neoffice — upstream prints this caption as static English text, so a French voucher shows it in English; we wrap it in _() (14aa3224ce "fix(i18n): translate the captions of the standard voucher print formats and of the fiscal-year notification"). #}
+                    <td class="top-bottom" colspan="5"><strong>{{ _("Debit") }}</strong></td>
             </tr>
             {% for entries in gl %}
             {% if entries.credit == 0.0 %}
@@ -43,16 +48,19 @@
                 <td class="left top-bottom">{{ entries.debit }}</td>
             </tr>
             <tr>
-                <td class="top-bottom"colspan="4"><strong> Narration </strong><br>{{ entries.remarks }}</td>
+                {# //// Neoffice — upstream prints this caption as static English text, so a French voucher shows it in English; we wrap it in _() (14aa3224ce "fix(i18n): translate the captions of the standard voucher print formats and of the fiscal-year notification"). #}
+                <td class="top-bottom"colspan="4"><strong> {{ _("Narration") }} </strong><br>{{ entries.remarks }}</td>
             </tr>
             {% endif %}
             {% endfor %}
             <tr>
-                    <td class="right" colspan="3" ><strong>Total (debit) </strong></td>
+                    {# //// Neoffice — upstream prints this caption as static English text, so a French voucher shows it in English; we wrap it in _() (14aa3224ce "fix(i18n): translate the captions of the standard voucher print formats and of the fiscal-year notification"). #}
+                    <td class="right" colspan="3" ><strong>{{ _("Total (debit)") }} </strong></td>
                     <td class="left" >{{ frappe.format((gl | sum(attribute="debit")), {fieldtype: "Currency"}) }}</td>
             </tr>
             <tr>
-                    <td class="top-bottom" colspan="5"><strong>Credit</strong></td>
+                    {# //// Neoffice — upstream prints this caption as static English text, so a French voucher shows it in English; we wrap it in _() (14aa3224ce "fix(i18n): translate the captions of the standard voucher print formats and of the fiscal-year notification"). #}
+                    <td class="top-bottom" colspan="5"><strong>{{ _("Credit") }}</strong></td>
             </tr>
             {% for entries in gl %}
             {% if entries.debit == 0.0 %}
@@ -63,12 +71,14 @@
                 <td class="left top-bottom">{{ entries.credit }}</td>
             </tr>
             <tr>
-                <td class="top-bottom" colspan="4"><strong> Narration </strong><br>{{ entries.remarks }}</td>
+                {# //// Neoffice — upstream prints this caption as static English text, so a French voucher shows it in English; we wrap it in _() (14aa3224ce "fix(i18n): translate the captions of the standard voucher print formats and of the fiscal-year notification"). #}
+                <td class="top-bottom" colspan="4"><strong> {{ _("Narration") }} </strong><br>{{ entries.remarks }}</td>
             </tr>
             {% endif %}
             {% endfor %}
             <tr>
-                    <td class="right" colspan="3"><strong>Total (credit) </strong></td>
+                    {# //// Neoffice — upstream prints this caption as static English text, so a French voucher shows it in English; we wrap it in _() (14aa3224ce "fix(i18n): translate the captions of the standard voucher print formats and of the fiscal-year notification"). #}
+                    <td class="right" colspan="3"><strong>{{ _("Total (credit)") }} </strong></td>
                     <td class="left" >{{ frappe.format((gl | sum(attribute="credit")), {fieldtype: "Currency"}) }}</td>
             </tr>
         </table>

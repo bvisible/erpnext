@@ -9,6 +9,10 @@ from erpnext.selling.doctype.sales_order.test_sales_order import make_sales_orde
 from erpnext.selling.report.inactive_customers.inactive_customers import execute
 from erpnext.tests.utils import ERPNextTestSuite
 
+# //// Neoffice — the test records of a Sales Order (the company, the warehouse, the item, the customer group): the fork's
+# //// CI runs this test alone with `--module`, which does not load them by itself (upstream's CI builds every record).
+test_dependencies = ["Sales Order"]
+
 
 class TestInactiveCustomers(ERPNextTestSuite):
 	def setUp(self):

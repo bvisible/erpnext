@@ -404,9 +404,10 @@ class PaymentEntry(AccountsController):
 		for d in self.get("references"):
 			key = (d.reference_doctype, d.reference_name, d.payment_term, d.payment_request)
 			if key in reference_names:
+				# //// Neoffice — upstream injects the raw English DocType name into a translated sentence; we translate the name with _().
 				frappe.throw(
 					_("Row #{0}: Duplicate entry in References {1} {2}").format(
-						d.idx, d.reference_doctype, d.reference_name
+						d.idx, _(d.reference_doctype), d.reference_name
 					)
 				)
 
@@ -806,7 +807,8 @@ class PaymentEntry(AccountsController):
 
 			elif d.reference_name:
 				if not frappe.db.exists(d.reference_doctype, d.reference_name):
-					frappe.throw(_("{0} {1} does not exist").format(d.reference_doctype, d.reference_name))
+					# //// Neoffice — upstream injects the raw English DocType name into a translated sentence; we translate the name with _().
+					frappe.throw(_("{0} {1} does not exist").format(_(d.reference_doctype), d.reference_name))
 
 				ref_doc = frappe.get_lazy_doc(d.reference_doctype, d.reference_name)
 
@@ -1472,11 +1474,15 @@ class PaymentEntry(AccountsController):
 		if self.payment_type in ["Receive", "Pay"]:
 			for d in self.get("references"):
 				if d.allocated_amount:
+					# //// Neoffice — upstream injects the raw English DocType name into the translated sentence, so the stored
+					# //// remarks read "Montant CHF 129 pour Sales Invoice FA-…" in French. We translate the name with _() (the
+					# //// remarks are free text saved in the user's language: nothing reads them back).
 					remarks.append(
 						_("Amount {0} {1} adjusted against {2} {3}").format(
 							_(self.party_account_currency),
 							d.allocated_amount,
-							d.reference_doctype,
+							# //// Neoffice — see the marker above: the referenced document type is translated before it is injected (f3556563f5 "fix(i18n): the generated remarks of a payment entry name the referenced document type translated")
+							_(d.reference_doctype),
 							d.reference_name,
 						)
 					)
@@ -2169,10 +2175,11 @@ class PaymentEntry(AccountsController):
 		elif self.party_type in ("Supplier", "Customer"):
 			if paid_amount > total_negative_outstanding:
 				if total_negative_outstanding == 0:
+					# //// Neoffice — upstream injects the raw English DocType name into a translated sentence; we translate the name with _().
 					frappe.msgprint(
 						_("Cannot {0} from {1} without any negative outstanding invoice").format(
-							self.payment_type,
-							self.party_type,
+							_(self.payment_type),
+							_(self.party_type),
 						)
 					)
 				else:
@@ -2632,6 +2639,13 @@ def _get_outstanding_reference_documents(args, validate=False):
 			max_outstanding=args.get("outstanding_amt_less_than"),
 			accounting_dimensions=accounting_dimensions_filter,
 			vouchers=vouchers,
+			# //// Neoffice — validate=True means we are re-reading the outstanding of
+			# //// references a Payment Entry ALREADY carries (called from
+			# //// validate_allocated_amount_with_latest_data), not offering invoices to
+			# //// choose from. Hiding payment-run
+			# //// invoices here made every Payment Entry created by a Payment Proposal die on
+			# //// "has already been fully paid" — the proposal flags is_proposed itself.
+			exclude_proposed=not validate,
 		)
 
 		outstanding_invoices = split_refdocs_based_on_payment_terms(outstanding_invoices, args.get("company"))
@@ -3175,9 +3189,18 @@ def get_payment_entry(
 	payment_type: str | None = None,
 	reference_date: str | date | None = None,
 	created_from_payment_request: bool | None = False,
+	# //// Neoffice — three parameters added (f032a768e2, 2024-09-23): the Swiss payment proposal and the
+	# //// bank import of erpnextswiss create the entry with the bank reference, the mode of payment and the
+	# //// account the money went to. Upstream removed `ignore_permissions` (5289982059, never read):
+	# //// a caller that still passes it (erpnextswiss payment_proposal) must drop it before this merge.
+	reference_no=None, # ////
+	mode_of_payment=None, # ////
+	paid_to=None, # ////
 ):
 	frappe.has_permission("Payment Entry", ptype="create", throw=True)
 
+	if party_amount: # ////
+		party_amount = flt(party_amount) # ////
 	doc = frappe.get_doc(dt, dn)
 	doc.check_permission()
 	if dt == "Dunning" and (successor := doc.get_settled_successor()):
@@ -3231,7 +3254,8 @@ def get_payment_entry(
 	pe.cost_center = doc.get("cost_center")
 	pe.posting_date = nowdate()
 	pe.reference_date = reference_date
-	pe.mode_of_payment = doc.get("mode_of_payment")
+	pe.reference_no = reference_no # ////
+	pe.mode_of_payment = mode_of_payment or doc.get("mode_of_payment") # //// added mode_of_payment or
 	pe.party_type = party_type
 	pe.party = doc.get(scrub(party_type))
 	pe.contact_person = doc.get("contact_person")
@@ -3244,6 +3268,11 @@ def get_payment_entry(
 		party_account_currency if payment_type == "Receive" else bank.account_currency
 	)
 	pe.paid_to_account_currency = party_account_currency if payment_type == "Pay" else bank.account_currency
+	pe.paid_to = paid_to or pe.paid_to # //// added line
+	# //// added if
+	if paid_to:
+		pe.paid_to_account_balance = None
+		pe.paid_to_account_currency = None
 	pe.paid_from_account_type = frappe.db.get_value("Account", pe.paid_from, "account_type")
 	pe.paid_to_account_type = frappe.db.get_value("Account", pe.paid_to, "account_type")
 	pe.paid_amount = paid_amount
@@ -3263,6 +3292,12 @@ def get_payment_entry(
 	if pe.party_type in ["Customer", "Supplier"]:
 		bank_account = get_party_bank_account(pe.party_type, pe.party)
 		pe.set("party_bank_account", bank_account)
+		# //// Neoffice — upstream writes the company's default bank account on the entry, then set_bank_account_data()
+		# //// asks the person to read it: a cashier who collects an unpaid sale at the till was refused « No permission
+		# //// for Bank Account » and the sale stayed unpaid (maintenance#3459). The money goes to the account of the means
+		# //// of payment: whoever may not read the company's bank account gets an entry without it.
+		if pe.bank_account and not frappe.has_permission("Bank Account", "read", doc=pe.bank_account):
+			pe.bank_account = None
 		pe.set_bank_account_data()
 
 	# only Purchase Invoice can be blocked individually
@@ -3934,6 +3969,23 @@ def make_payment_order(source_name, target_doc=None):
 @erpnext.allow_regional
 def add_regional_gl_entries(gl_entries, doc):
 	return
+
+
+# //// Neoffice — added endpoint (f032a768e2, 2024-09-23 "last updates"), no upstream equivalent: the tax
+# //// rates of the Item Tax Template set on an account (custom field `taxable_account`). TO REVIEW: no
+# //// caller found in erpnext, neoffice-theme, erpnextswiss, webshop or pos_next on 2026-10-20.
+@frappe.whitelist()
+def get_tax_data(account):
+	item_tax_template = frappe.db.get_value("Account", account, "taxable_account")
+	if not item_tax_template:
+		return []
+	return frappe.db.sql(
+		"""SELECT ittd.tax_rate as rate, ittd.tax_type as account
+			FROM `tabItem Tax Template` itt
+			LEFT JOIN `tabItem Tax Template Detail`ittd on itt.name=ittd.parent
+			WHERE ittd.tax_rate > 0
+			AND itt.name = %s""", (item_tax_template), as_dict=True
+	)
 
 
 @frappe.whitelist()

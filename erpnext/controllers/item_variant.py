@@ -9,7 +9,9 @@ import frappe
 from frappe import _
 from frappe.query_builder import Case
 from frappe.query_builder.functions import Coalesce
-from frappe.utils import cstr, flt
+
+# //// Neoffice — see the block marker below: cint needed for manage_stock (c50547732a)
+from frappe.utils import cint, cstr, flt
 
 from erpnext.utilities.product import get_item_codes_by_attributes
 
@@ -374,6 +376,15 @@ def create_variant(item, args, use_template_image=False):
 
 	template = frappe.get_doc("Item", item)
 	variant = frappe.new_doc("Item")
+	# //// Neoffice — variant_selling_price / variant_buying_price /
+	# //// buying_standard_rate are Neoffice custom fields: .get() reads, or
+	# //// variant creation dies in AttributeError on a site without the
+	# //// customizations (CI runners, fresh sites).
+	if template.get("variant_selling_price") and not variant.standard_rate:
+		variant.standard_rate = template.variant_selling_price
+	if template.get("variant_buying_price") and not variant.get("buying_standard_rate"):
+		variant.buying_standard_rate = template.variant_buying_price
+	# ////
 	variant.variant_based_on = "Item Attribute"
 	variant_attributes = []
 
@@ -408,7 +419,8 @@ def enqueue_multiple_variant_creation(item, args, use_template_image=False):
 
 	total_variants = 1
 	for key in variants:
-		total_variants *= len(variants[key])
+		if key != "is_stock_item": # //// added if condition
+			total_variants *= len(variants[key])
 	if total_variants >= 600:
 		frappe.throw(_("Please do not create more than 500 items at a time"))
 		return
@@ -429,6 +441,10 @@ def create_multiple_variants(item, args, use_template_image=False):
 	count = 0
 	if isinstance(args, str):
 		args = json.loads(args)
+	# //// Neoffice — the "Manage Stock" choice of the dialog rides in `args`; it is read BEFORE the empty values are
+	# //// dropped. An unchecked box is 0, which that filter removed, so the `args.pop("is_stock_item")` that followed
+	# //// raised a KeyError and a batch of non-stock variants could never be created (found 2026-10-30).
+	manage_stock = args.pop("is_stock_item", None)
 	args = {key: values for key, values in args.items() if values}
 
 	template_item = frappe.get_doc("Item", item)
@@ -437,6 +453,9 @@ def create_multiple_variants(item, args, use_template_image=False):
 	for attribute_values in args_set:
 		if not get_variant(item, args=attribute_values):
 			variant = create_variant(item, attribute_values)
+			# //// Neoffice — the dialog's "Manage Stock" choice (3594a46c69); absent for a caller that does not send it
+			if manage_stock is not None:
+				variant.is_stock_item = cint(manage_stock)
 			if use_template_image and template_item.image:
 				variant.image = template_item.image
 			variant.save()
@@ -524,6 +543,7 @@ def get_fields_excluded_from_variant_copy(item, variant):
 		"opening_stock",
 		"variant_of",
 		"valuation_rate",
+		"is_stock_item", # //// added 
 	]
 
 	if item.variant_based_on == "Manufacturer":

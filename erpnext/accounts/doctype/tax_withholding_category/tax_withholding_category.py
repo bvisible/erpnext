@@ -111,6 +111,9 @@ class TaxWithholdingCategory(Document):
 		)
 
 
+# //// Neoffice — upstream injects the raw English DocType name into a translated sentence; we translate the name with _().
+# //// Frappe 16: upstream rewrote the withholding code, get_party_details(inv) and its "Please select {0} first" are
+# //// gone, so there is no sentence left to translate here. The note is kept.
 class TaxWithholdingDetails:
 	def __init__(
 		self,

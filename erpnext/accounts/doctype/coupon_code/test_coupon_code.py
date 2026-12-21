@@ -1,5 +1,6 @@
 # Copyright (c) 2018, Frappe Technologies Pvt. Ltd. and Contributors
 # See license.txt
+# //// Neoffice — added import for the skip below (maintenance#2218).
 import unittest
 
 import frappe
@@ -283,6 +284,9 @@ class TestCouponCode(ERPNextTestSuite):
 				self.assertEqual(copied_order.items[0].rate, expected_rate)
 				self.assertEqual(order.items[0].rate, 3500)
 
+	# //// Neoffice — upstream's gift card is bound to its customer; ours is a bearer card with a balance
+	# //// (pricing_rule/utils.py validate_coupon_code), so this case cannot hold here (maintenance#2218).
+	@unittest.skip("Neoffice gift cards are bearer cards; see validate_coupon_code (maintenance#2218)")
 	@ERPNextTestSuite.change_settings("POS Settings", {"invoice_type": "POS Invoice"})
 	def test_gift_card_customer(self):
 		coupon = frappe.get_doc("Coupon Code", "SAVE30")

@@ -1,116 +1,32 @@
 {
- "app": "erpnext",
- "charts": [
-  {
-   "chart_name": "Quality Inspections",
-   "label": "Quality Inspections"
-  }
- ],
- "content": "[{\"id\": \"21767b3f04\", \"type\": \"onboarding\", \"data\": {\"onboarding_name\": \"Quality Onboarding\", \"col\": 12}}, {\"id\": \"94a9c2ac37\", \"type\": \"chart\", \"data\": {\"chart_name\": \"Quality Inspections\", \"col\": 12}}, {\"id\": \"e150b6a2e8\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Open Quality Actions\", \"col\": 4}}, {\"id\": \"c40c46970c\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Open Non Conformances\", \"col\": 4}}, {\"id\": \"5319691877\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Open Quality Reviews\", \"col\": 4}}, {\"id\": \"qlycard000\", \"type\": \"card\", \"data\": {\"card_name\": \"Quality Reports\", \"col\": 4}}, {\"id\": \"qlycard001\", \"type\": \"card\", \"data\": {\"card_name\": \"Setup\", \"col\": 4}}]",
+ "charts": [],
+ "content": "[{\"id\":\"OM4_f-YnEc\",\"type\":\"header\",\"data\":{\"text\":\"<span class=\\\"h4\\\"><b>Accès rapide</b></span>\",\"col\":12}},{\"id\":\"rkZHFxLJml\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Quality Goal\",\"col\":3}},{\"id\":\"mW_U9TTfI8\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Quality Procedure\",\"col\":3}},{\"id\":\"LiioBfdSeB\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Quality Inspection\",\"col\":3}},{\"id\":\"SP4PovF7Pd\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Quality Review\",\"col\":3}},{\"id\":\"hHL7NIRrsb\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Quality Action\",\"col\":3}},{\"id\":\"0Wsu8ohwvh\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Non Conformance\",\"col\":3}},{\"id\":\"bAJZ17pNk6\",\"type\":\"spacer\",\"data\":{\"col\":12}},{\"id\":\"eRpI64zNdn\",\"type\":\"header\",\"data\":{\"text\":\"<span class=\\\"h4\\\"><b>Menu</b></span>\",\"col\":12}},{\"id\":\"SpakeDNd4e\",\"type\":\"card\",\"data\":{\"card_name\":\"Goal and Procedure\",\"col\":4}},{\"id\":\"WX4zSRVMb4\",\"type\":\"card\",\"data\":{\"card_name\":\"Feedback\",\"col\":4}},{\"id\":\"mIKML6L4QA\",\"type\":\"card\",\"data\":{\"card_name\":\"Meeting\",\"col\":4}},{\"id\":\"Eii933O2GJ\",\"type\":\"card\",\"data\":{\"card_name\":\"Review and Action\",\"col\":4}}]",
  "creation": "2020-03-02 15:49:28.632014",
  "custom_blocks": [],
  "docstatus": 0,
  "doctype": "Workspace",
  "for_user": "",
  "hide_custom": 0,
- "icon": "shield-check",
+ "icon": "quality",
  "idx": 0,
  "is_hidden": 0,
  "label": "Quality",
- "links": [
-  {
-   "hidden": 0,
-   "is_query_report": 0,
-   "label": "Quality Reports",
-   "link_count": 3,
-   "onboard": 0,
-   "type": "Card Break"
-  },
-  {
-   "hidden": 0,
-   "is_query_report": 1,
-   "label": "Quality Inspection Summary",
-   "link_count": 0,
-   "link_to": "Quality Inspection Summary",
-   "link_type": "Report",
-   "onboard": 0,
-   "type": "Link"
-  },
-  {
-   "hidden": 0,
-   "is_query_report": 1,
-   "label": "Review",
-   "link_count": 0,
-   "link_to": "Review",
-   "link_type": "Report",
-   "onboard": 0,
-   "type": "Link"
-  },
-  {
-   "hidden": 0,
-   "is_query_report": 1,
-   "label": "Maintenance Schedules",
-   "link_count": 0,
-   "link_to": "Maintenance Schedules",
-   "link_type": "Report",
-   "onboard": 0,
-   "type": "Link"
-  },
-  {
-   "hidden": 0,
-   "is_query_report": 0,
-   "label": "Setup",
-   "link_count": 2,
-   "onboard": 0,
-   "type": "Card Break"
-  },
-  {
-   "hidden": 0,
-   "is_query_report": 0,
-   "label": "Quality Inspection Parameter",
-   "link_count": 0,
-   "link_to": "Quality Inspection Parameter",
-   "link_type": "DocType",
-   "onboard": 0,
-   "type": "Link"
-  },
-  {
-   "hidden": 0,
-   "is_query_report": 0,
-   "label": "Quality Inspection Parameter Group",
-   "link_count": 0,
-   "link_to": "Quality Inspection Parameter Group",
-   "link_type": "DocType",
-   "onboard": 0,
-   "type": "Link"
-  }
- ],
- "modified": "2026-10-05 00:00:00.000000",
+ "links": [],
+ "modified": "2024-05-14 22:31:13.864528",
  "modified_by": "Administrator",
  "module": "Quality Management",
  "name": "Quality",
- "number_cards": [
-  {
-   "label": "Open Quality Actions",
-   "number_card_name": "Open Quality Actions"
-  },
-  {
-   "label": "Open Non Conformances",
-   "number_card_name": "Open Non Conformances"
-  },
-  {
-   "label": "Open Quality Reviews",
-   "number_card_name": "Open Quality Reviews"
-  }
- ],
+ "number_cards": [],
  "owner": "Administrator",
- "parent_page": "",
+ "parent_page": "CRM",
  "public": 1,
  "quick_lists": [],
- "restrict_to_domain": "",
+ "restrict_to_domain": "Gestion",
  "roles": [],
- "sequence_id": 9.0,
+ "sequence_id": 28.0,
  "shortcuts": [],
+ "title": "Quality",
+ "app": "erpnext",
  "sidebar_items": [
   {
    "child": 0,
@@ -266,6 +182,5 @@
   }
  ],
  "standard": 1,
- "title": "Quality",
  "type": "Workspace"
 }

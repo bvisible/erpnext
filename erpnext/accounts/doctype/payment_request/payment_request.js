@@ -58,17 +58,112 @@ frappe.ui.form.on("Payment Request", "refresh", function (frm) {
 		!frm.doc.__islocal &&
 		frm.doc.docstatus == 1
 	) {
-		frm.add_custom_button(__("Resend Payment Email"), function () {
-			if (sending_email) {
-				frappe.show_alert({ message: __("Sending Email"), indicator: "blue" });
-				return;
-			}
-			sending_email = true;
-			frappe.show_alert({ message: __("Sending Email"), indicator: "blue" });
-			frm.call("resend_payment_email").then((r) => {
-				const msg = !r.exc ? __("Email Sent") : __("Email couldn't be sent.");
-				frappe.show_alert({ message: msg, indicator: !r.exc ? "green" : "red" });
-				sending_email = false;
+		//// Neoffice — upstream's "Resend Payment Email" button (which re-sends the stored mail as it is) is
+		//// replaced by a "Send by Email" dialog (b83a0c8847 + 2483c36bc4, 2026-03-15; 132320ee4d, 2026-05-30):
+		//// (1) the message is rendered on the server (get_rendered_message), so the dialog shows its Jinja
+		//// placeholders resolved and the amount with its currency ("22.90 CHF", not "22.9"); (2) the sender
+		//// may edit recipients, subject and message; (3) the attachments listed are the real ones, from
+		//// neoffice_theme (get_payment_email_attachments), the reference document shown meanwhile and when
+		//// neoffice_theme is absent; (4) the mail leaves through send_edited_payment_email (payment_request.py),
+		//// which keeps upstream's gates and asks the right to write the request. Upstream's `sending_email`
+		//// flag guards against a double send. Rewritten at the merge with v15.123.0: same behaviour, the old
+		//// block was mis-indented. Cross-app dependency: this file calls into neoffice_theme.
+		frm.add_custom_button(__("Send by Email"), function () {
+			frappe.call({
+				method: "erpnext.accounts.doctype.payment_request.payment_request.get_rendered_message",
+				args: { docname: frm.doc.name },
+				callback: function (r) {
+					const rendered_message = r.message || frm.doc.message || "";
+					const reference =
+						"📎 " + (frm.doc.reference_name || "") + " (" + __(frm.doc.reference_doctype || "") + ")";
+
+					const d = new frappe.ui.Dialog({
+						title: __("Send Payment Request by Email"),
+						size: "large",
+						fields: [
+							{
+								fieldname: "recipients",
+								fieldtype: "Data",
+								label: __("To"),
+								default: frm.doc.email_to,
+								reqd: 1,
+							},
+							{
+								fieldname: "subject",
+								fieldtype: "Data",
+								label: __("Subject"),
+								default: frm.doc.subject,
+								reqd: 1,
+							},
+							{
+								fieldname: "message",
+								fieldtype: "Text Editor",
+								label: __("Message"),
+								default: rendered_message,
+							},
+							{
+								fieldname: "attachments_info",
+								fieldtype: "HTML",
+								options:
+									'<div style="margin-top:10px; padding:10px; background:#f5f5f5; border-radius:4px; font-size:12px;">' +
+									"<strong>" +
+									__("Attachments") +
+									" :</strong><br>" +
+									'<span class="pr-email-attachments">' +
+									frappe.utils.escape_html(reference) +
+									"</span></div>",
+							},
+						],
+						primary_action_label: __("Send"),
+						primary_action: function (values) {
+							if (sending_email) {
+								frappe.show_alert({ message: __("Sending Email"), indicator: "blue" });
+								return;
+							}
+							sending_email = true;
+							d.hide();
+							frappe.call({
+								method: "erpnext.accounts.doctype.payment_request.payment_request.send_edited_payment_email",
+								args: {
+									docname: frm.doc.name,
+									recipients: values.recipients,
+									subject: values.subject,
+									message: values.message,
+								},
+								freeze: true,
+								freeze_message: __("Sending"),
+								callback: function (r) {
+									if (!r.exc) {
+										frappe.msgprint(__("Message Sent"));
+									}
+								},
+								always: function () {
+									sending_email = false;
+								},
+							});
+						},
+					});
+					d.show();
+
+					// the real attachment list: the request and its reference document
+					frappe.call({
+						method: "neoffice_theme.override_doctype.payment_request.get_payment_email_attachments",
+						args: { docname: frm.doc.name },
+						callback: function (ar) {
+							if (ar.message && ar.message.length) {
+								d.$wrapper.find(".pr-email-attachments").html(
+									ar.message
+										.map(function (a) {
+											return frappe.utils.escape_html(
+												"📎 " + (a.name || "") + " (" + __(a.doctype || "") + ")"
+											);
+										})
+										.join("<br>")
+								);
+							}
+						},
+					});
+				},
 			});
 		});
 	}

@@ -306,6 +306,21 @@ erpnext.TransactionController = class TransactionController extends erpnext.taxe
 
 		if (this.frm.fields_dict["items"].grid.get_field("expense_account")) {
 			this.frm.set_query("expense_account", "items", function (doc) {
+				//// Neoffice — added branch: upstream restricts the item expense_account picker to Profit and
+				//// Loss accounts everywhere. On a Purchase Invoice / Purchase Order any non-group account of
+				//// the company is offered instead — the client-side counterpart of the widening in
+				//// controllers/queries.py get_expense_account (marked there, e44c5deb5f). Origin commit for
+				//// this file carries no rationale (TO REVIEW).
+				//// added if
+				if (doc.doctype == "Purchase Invoice" || doc.doctype == "Purchase Order") {
+					return {
+						filters: {
+							"company": doc.company,
+							"is_group": 0
+						}
+					};
+				}
+				////
 				return {
 					filters: {
 						company: doc.company,
@@ -2566,6 +2581,35 @@ erpnext.TransactionController = class TransactionController extends erpnext.taxe
 		refresh_field("items");
 	}
 
+	//// Neoffice — added method (no upstream equivalent), called from apply_price_list below (neoffice-maintenance#1073).
+	//// When apply_price_list swaps a row's price_list_rate (price list, currency, UOM or conversion factor changed), upstream
+	//// keeps the row's discount_amount, worked out on the OLD price, and apply_pricing_rule_on_item trusts that amount over
+	//// discount_percentage: a 15 % discount read 13.667 % on the new price, and the rate followed the old amount. The server
+	//// cannot repair it (_set_values_for_item_list skips the amount whenever a percentage comes back). So an amount that is
+	//// no longer discount_percentage of the new price is dropped, and apply_pricing_rule_on_item works it out again from the
+	//// percentage, which is what the callback asks for. A flat "Discount Amount" pricing rule is an amount and stays.
+	//// Frappe 16: upstream's apply_pricing_rule_on_item now works the amount out again from any non-zero percentage, so this
+	//// should no longer change anything; kept until a price list change is checked on a v16 site.
+	drop_stale_discount_amount(cdt, cdn) {
+		const item = frappe.get_doc(cdt, cdn);
+		if (!item || !flt(item.discount_percentage) || !flt(item.discount_amount) || !flt(item.price_list_rate)) return;
+		if (item.pricing_rule_for === "Discount Amount") return;
+
+		// the same base as apply_pricing_rule_on_item (taxes_and_totals.js)
+		let base = flt(item.price_list_rate);
+		if (["Sales Order", "Quotation"].includes(item.parenttype) && item.blanket_order_rate) {
+			base = flt(item.blanket_order_rate) * (flt(item.conversion_factor) || 1);
+		}
+		base = item.margin_type === "Percentage"
+			? base * (1 + flt(item.margin_rate_or_amount) / 100)
+			: base + flt(item.margin_rate_or_amount);
+
+		const expected = (base * flt(item.discount_percentage)) / 100;
+		if (Math.abs(flt(item.discount_amount) - expected) > Math.max(0.01, base * 0.00001)) {
+			item.discount_amount = 0;
+		}
+	}
+
 	apply_price_list(item, reset_plc_conversion) {
 		// We need to reset plc_conversion_rate sometimes because the call to
 		// `erpnext.stock.get_item_details.apply_price_list` is sensitive to its value
@@ -2612,6 +2656,7 @@ erpnext.TransactionController = class TransactionController extends erpnext.taxe
 								if (args.items.length) {
 									me._set_values_for_item_list(r.message.children);
 									$.each(r.message.children || [], function (i, d) {
+										me.drop_stale_discount_amount(d.doctype, d.name); //// Neoffice — #1073, see the method above
 										me.apply_discount_on_item(
 											d,
 											d.doctype,
@@ -2712,13 +2757,12 @@ erpnext.TransactionController = class TransactionController extends erpnext.taxe
 				!["Purchase Order", "Purchase Invoice"].includes(me.frm.doc.doctype)
 			) {
 				if (!me.frm.doc[fieldname]) {
-					frappe.msgprint(
-						__("Please specify") +
-							": " +
-							__(frappe.meta.get_label(me.frm.doc.doctype, fieldname, me.frm.doc.name)) +
-							". " +
-							__("It is needed to fetch Item Details.")
-					);
+					//// Neoffice — upstream glues two translated fragments around frappe.meta.get_label(), which returns the English field label,
+					//// so the message read "Please specify: Customer. ..." in French text; we use one template and translate the label.
+					//// Frappe 16: upstream now translates the label, but still glues the fragments: the template stays.
+					frappe.msgprint(__("Please specify: {0}. It is needed to fetch Item Details.", [
+						__(frappe.meta.get_label(me.frm.doc.doctype, fieldname, me.frm.doc.name))
+					]));
 					valid = false;
 				}
 			}
@@ -2814,6 +2858,7 @@ erpnext.TransactionController = class TransactionController extends erpnext.taxe
 				},
 				callback: function (r) {
 					if (!r.exc) {
+						const accounts_before = me.item_tax_accounts(); //// Neoffice — see drop_unused_item_tax_rows
 						$.each(me.frm.doc.items || [], function (i, item) {
 							if (
 								item.name &&
@@ -2825,10 +2870,48 @@ erpnext.TransactionController = class TransactionController extends erpnext.taxe
 								me.add_taxes_from_item_tax_template(item.item_tax_rate);
 							}
 						});
+						me.drop_unused_item_tax_rows(accounts_before); //// Neoffice — #1466
 					}
 				},
 			});
 		}
+	}
+
+	//// Neoffice — added methods (no upstream equivalent), called from update_item_tax_map (neoffice-maintenance#1466).
+	//// When the lines' tax templates change (a tax category set by hand or by the party), add_taxes_from_item_tax_template
+	//// adds rows for the new templates' accounts, but the rows the old templates brought stay: a purchase order made from
+	//// a sales order kept the sale's « TVA … - Due » rows at 0.00. A row is dropped only when its account came from the
+	//// lines' old templates, no line's template names it any more, and it is an « On Net Total » row at rate 0: with no
+	//// line naming its account it can only come to 0.00, so no amount changes.
+	item_tax_accounts() {
+		const accounts = new Set();
+		(this.frm.doc.items || []).forEach((item) => {
+			let tax_map = item.item_tax_rate || {};
+			if (typeof tax_map === "string") {
+				try {
+					tax_map = JSON.parse(tax_map || "{}");
+				} catch (e) {
+					tax_map = {};
+				}
+			}
+			Object.keys(tax_map || {}).forEach((account) => accounts.add(account));
+		});
+		return accounts;
+	}
+
+	drop_unused_item_tax_rows(accounts_before) {
+		const accounts_now = this.item_tax_accounts();
+		const unused = (this.frm.doc.taxes || []).filter(
+			(tax) =>
+				accounts_before.has(tax.account_head) &&
+				!accounts_now.has(tax.account_head) &&
+				tax.charge_type === "On Net Total" &&
+				!flt(tax.rate)
+		);
+		if (!unused.length) return;
+		unused.forEach((tax) => frappe.model.clear_doc(tax.doctype, tax.name));
+		this.frm.refresh_field("taxes");
+		this.calculate_taxes_and_totals();
 	}
 
 	refresh_item_tax_rates() {

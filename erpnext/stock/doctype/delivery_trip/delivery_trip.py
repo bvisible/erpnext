@@ -165,7 +165,14 @@ class DeliveryTrip(Document):
 				pluck="name",
 			)
 		)
-		if linked := [d for d in notes if open_trips and d.delivery_trip in open_trips]:
+		linked = [d for d in notes if open_trips and d.delivery_trip in open_trips]
+		# //// Neoffice — Frappe 16: upstream now reads the trip written on the note (`Delivery Note.delivery_trip`) instead
+		# //// of the stops of the other rounds. A trip whose stops for the note were all closed by our logistics does not
+		# //// hold it any more (maintenance#2832, see NEOFFICE_CLOSED_STOPS below).
+		if linked and frappe.db.has_column("Delivery Stop", "neo_status"):
+			holding = set(get_delivery_notes_on_other_trips([d.name for d in linked], self.name))
+			linked = [d for d in linked if (d.name, d.delivery_trip) in holding]
+		if linked:
 			frappe.throw(
 				_("Delivery Notes are already on another Delivery Trip: {0}").format(
 					", ".join(f"{d.name} ({d.delivery_trip})" for d in linked)
@@ -197,6 +204,13 @@ class DeliveryTrip(Document):
 	def update_delivery_notes(self, delete=False, delivery_notes=None):
 		if delivery_notes is None:
 			delivery_notes = {stop.delivery_note for stop in self.delivery_stops if stop.delivery_note}
+		# //// Neoffice — Frappe 16: upstream writes this trip on every note of its stops at each save, which would take a note
+		# //// handed to a new round back to the round that keeps its closed stop as history (maintenance#2832).
+		if not delete:
+			closed, held = set(), set()
+			for stop in self.delivery_stops:
+				(closed if stop.get("neo_status") in NEOFFICE_CLOSED_STOPS else held).add(stop.delivery_note)
+			delivery_notes = set(delivery_notes) - (closed - held)
 		if not delivery_notes:
 			return
 
@@ -414,6 +428,42 @@ def release_delivery_note(note, trip_name, trip_values):
 			values[field] = None
 
 	return values
+
+
+# //// Neoffice — the stops Neoffice's logistics closed (neoffice_theme/logistics/stops.py, `neo_status`): the delivery
+# //// failed, or the end of its round freed the stop (Skipped). The round keeps such a stop as its history (decision of
+# //// 2026-10-03) and the note goes back to the pool, to be handed to a new round (maintenance#2832).
+NEOFFICE_CLOSED_STOPS = ("Failed", "Skipped")
+
+
+def get_delivery_notes_on_other_trips(delivery_notes, trip_name):
+	trip = frappe.qb.DocType("Delivery Trip")
+	stop = frappe.qb.DocType("Delivery Stop")
+	# //// Neoffice — the query is kept rather than returned at once: the condition below
+	# //// lets go of the stops our logistics closed (maintenance#2832).
+	query = (
+		frappe.qb.from_(stop)
+		.inner_join(trip)
+		.on(trip.name == stop.parent)
+		.select(stop.delivery_note, trip.name)
+		.distinct()
+		.where(
+			(stop.parenttype == "Delivery Trip")
+			& (stop.delivery_note.isin(delivery_notes))
+			& (trip.docstatus < 2)
+			& (trip.name != (trip_name or ""))
+		)
+	)
+	# //// Neoffice — upstream (0874e4d40e4, v15.125) refuses a delivery note found on any other round that is not cancelled.
+	# //// Our logistics keeps the stop of a failed or freed delivery on its round, as history, and hands the note to a new
+	# //// round: the rule refused « Hand to… » after every missed delivery (maintenance#2832). A stop it closed
+	# //// (NEOFFICE_CLOSED_STOPS) no longer holds its note; any other stop still does, as upstream. The column is the theme's:
+	# //// without it (a site without the theme, upstream's tests) the rule is upstream's, whole.
+	if frappe.db.has_column("Delivery Stop", "neo_status"):
+		from frappe.query_builder.functions import Coalesce
+
+		query = query.where(Coalesce(stop.neo_status, "").notin(NEOFFICE_CLOSED_STOPS))
+	return query.run()
 
 
 @frappe.whitelist()

@@ -16,6 +16,17 @@ class TestQuotationTrends(ERPNextTestSuite):
 	"""The trends report buckets submitted Quotation quantities/amounts by period
 	(Yearly/Monthly) for the chosen `based_on` dimension (Item, Customer, ...)."""
 
+	# //// Neoffice — setUp kept for the clean-up below. Version-16: the Fiscal Year comes from BootStrapTestData
+	# //// and ERPNextTestSuite.tearDown does the rollback.
+	def setUp(self):
+		# //// Neoffice — the totals are read from a clean year: quotations of _Test Company for 2026 committed by
+		# other classes are taken out inside this test's transaction (tearDown rolls it back). They added 2000 to
+		# every total in the full suite of 13.11 (maintenance#2648).
+		frappe.db.delete(
+			"Quotation",
+			{"company": "_Test Company", "transaction_date": ("between", ["2026-01-01", "2026-12-31"])},
+		)
+
 	def run_report(self, **extra):
 		filters = frappe._dict(
 			{

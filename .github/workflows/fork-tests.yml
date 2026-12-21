@@ -1,0 +1,464 @@
+# //// Neoffice — added file (no upstream equivalent).
+#
+# Until 2026-09-08 this fork had 25 commits in fourteen days and ZERO test classes of its
+# own (#270), several of them on the path money takes. `tests.yml` next to this file runs
+# erpnext's WHOLE suite and is workflow_dispatch only, because that suite takes hours.
+# This one runs OUR classes only.
+#
+# Why not "on every push", the way the frappe fork's Tests workflow runs:
+# erpnext's before_tests builds a Company, a Fiscal Year and the rest before a single
+# assertion, so a run here is ~10 min against frappe's measured 2.6 — roughly 11 $/month
+# on this repo alone, against a 20 $/month budget for everything. Measured, not guessed.
+#
+# So it fires on the PATHS it actually covers: change the subscription billing gate or the
+# quotation expiry job and you get the signal; change anything else and you pay nothing.
+# Add a test elsewhere, add its path here — the list is the coverage, in one place.
+name: Fork tests
+on:
+  push:
+    branches: [version-15]
+    paths:
+      - "erpnext/accounts/doctype/subscription/**"
+      - "erpnext/selling/doctype/quotation/**"
+      # //// Neoffice — the security fixes taken from upstream ahead of the merge (neoffice-maintenance#1748)
+      - "erpnext/tests/test_neoffice_security_backports.py"
+      # //// Neoffice — GHSA-q65v-fm9p-9vh3, fixed upstream on version-16 only (maintenance#2648)
+      - "erpnext/accounts/report/asset_depreciations_and_balances/**"
+      - "erpnext/accounts/doctype/tax_rule/**"
+      - "erpnext/crm/frappe_crm_api.py"
+      - "erpnext/crm/doctype/appointment/**"
+      - "erpnext/accounts/doctype/cheque_print_template/**"
+      - "erpnext/accounts/doctype/payment_request/**"
+      # //// Neoffice — the portal login hook that assigns a shopper Customer (neoffice-maintenance#1756)
+      - "erpnext/portal/**"
+      # //// Neoffice — the shipping rule's own rows (neoffice-maintenance#1769) and the Sales Order test that asserts them (#1751)
+      - "erpnext/accounts/doctype/shipping_rule/**"
+      - "erpnext/selling/doctype/sales_order/**"
+      - "erpnext/accounts/doctype/budget/**"
+      - "erpnext/accounts/doctype/journal_entry/**"
+      - "erpnext/accounts/doctype/opening_invoice_creation_tool/**"
+      - "erpnext/accounts/doctype/payment_entry/**"
+      - "erpnext/accounts/report/inactive_sales_items/**"
+      - "erpnext/bulk_transaction/**"
+      - "erpnext/controllers/status_updater.py"
+      - "erpnext/controllers/website_list_for_contact.py"
+      # //// Neoffice — get_price: a Discount Amount rule is taken off once (merge of v15.124.1)
+      - "erpnext/utilities/product.py"
+      - "erpnext/utilities/test_product_neoffice.py"
+      # //// Neoffice — a transaction pricing rule that sets nothing does not recompute the document again (maintenance#2429)
+      - "erpnext/accounts/doctype/pricing_rule/utils.py"
+      - "erpnext/accounts/doctype/pricing_rule/test_neoffice_transaction_rules_recompute_once.py"
+      - "erpnext/selling/doctype/customer/**"
+      - "erpnext/crm/report/lost_opportunity/**"
+      - "erpnext/edi/doctype/code_list/**"
+      - "erpnext/manufacturing/doctype/workstation/**"
+      - "erpnext/selling/report/inactive_customers/**"
+      - "erpnext/selling/report/sales_analytics/**"
+      - "erpnext/setup/doctype/authorization_control/**"
+      - "erpnext/stock/doctype/material_request/**"
+      - "erpnext/stock/stock_balance.py"
+      # //// Neoffice — the purchase cost of a project counts the Journal Entry expense lines (neoffice-maintenance#1748)
+      - "erpnext/projects/doctype/project/**"
+      - "erpnext/accounts/general_ledger.py"
+      - "erpnext/accounts/test_neoffice_freeze_date_written_empty.py"
+      # //// Neoffice — the merge of v15.125.0 kept our buying price list and our till's reservations (maintenance#2648)
+      - "erpnext/tests/test_neoffice_merge_15_125.py"
+      - "erpnext/stock/doctype/item/item.py"
+      - "erpnext/accounts/doctype/pos_invoice/pos_invoice.py"
+      # //// Neoffice — the rule « one delivery note, one round » lets go of a stop our logistics closed (neoffice-maintenance#2832)
+      - "erpnext/stock/doctype/delivery_trip/**"
+      # //// Neoffice — our money code, where upstream's own suites cover it (neoffice-maintenance#1832): the invoices carry
+      # //// our shipping rule, our loyalty and our returns; the loyalty program and the payment reconciliation carry ours too.
+      - "erpnext/accounts/doctype/sales_invoice/**"
+      - "erpnext/accounts/doctype/purchase_invoice/**"
+      - "erpnext/accounts/doctype/loyalty_program/**"
+      - "erpnext/accounts/doctype/payment_reconciliation/**"
+      - "erpnext/accounts/doctype/shipping_rule_condition_multiple_constraints/**"
+      - "erpnext/accounts/party.py"
+      - "erpnext/accounts/utils.py"
+      - "erpnext/controllers/accounts_controller.py"
+      - "erpnext/controllers/selling_controller.py"
+      - "erpnext/controllers/buying_controller.py"
+      - "erpnext/controllers/sales_and_purchase_return.py"
+      # //// Neoffice — the reports that read past the reader's permissions keep a company-bound account to its companies
+      # //// (neoffice-maintenance#2838)
+      - "erpnext/utilities/company_bound.py"
+      - "erpnext/projects/report/billing_summary.py"
+      - "erpnext/stock/report/itemwise_recommended_reorder_level/**"
+      - "erpnext/tests/test_a_bound_account_reads_no_timesheet_or_stock_of_another_company.py"
+      # //// Neoffice — the monthly deferred run goes on past a company in error (neoffice-maintenance#3438)
+      - "erpnext/accounts/deferred_revenue.py"
+      - "erpnext/accounts/test_neoffice_deferred_run_continues.py"
+      - ".github/workflows/fork-tests.yml"
+  pull_request:
+    paths:
+      - "erpnext/accounts/doctype/subscription/**"
+      - "erpnext/selling/doctype/quotation/**"
+      - "erpnext/tests/test_neoffice_security_backports.py"
+      # //// Neoffice — GHSA-q65v-fm9p-9vh3, fixed upstream on version-16 only (maintenance#2648)
+      - "erpnext/accounts/report/asset_depreciations_and_balances/**"
+      - "erpnext/accounts/doctype/tax_rule/**"
+      - "erpnext/crm/frappe_crm_api.py"
+      - "erpnext/crm/doctype/appointment/**"
+      - "erpnext/accounts/doctype/cheque_print_template/**"
+      - "erpnext/accounts/doctype/payment_request/**"
+      # //// Neoffice — the portal login hook that assigns a shopper Customer (neoffice-maintenance#1756)
+      - "erpnext/portal/**"
+      # //// Neoffice — the shipping rule's own rows (neoffice-maintenance#1769) and the Sales Order test that asserts them (#1751)
+      - "erpnext/accounts/doctype/shipping_rule/**"
+      - "erpnext/selling/doctype/sales_order/**"
+      - "erpnext/accounts/doctype/budget/**"
+      - "erpnext/accounts/doctype/journal_entry/**"
+      - "erpnext/accounts/doctype/opening_invoice_creation_tool/**"
+      - "erpnext/accounts/doctype/payment_entry/**"
+      - "erpnext/accounts/report/inactive_sales_items/**"
+      - "erpnext/bulk_transaction/**"
+      - "erpnext/controllers/status_updater.py"
+      - "erpnext/controllers/website_list_for_contact.py"
+      # //// Neoffice — get_price: a Discount Amount rule is taken off once (merge of v15.124.1)
+      - "erpnext/utilities/product.py"
+      - "erpnext/utilities/test_product_neoffice.py"
+      # //// Neoffice — a transaction pricing rule that sets nothing does not recompute the document again (maintenance#2429)
+      - "erpnext/accounts/doctype/pricing_rule/utils.py"
+      - "erpnext/accounts/doctype/pricing_rule/test_neoffice_transaction_rules_recompute_once.py"
+      - "erpnext/selling/doctype/customer/**"
+      - "erpnext/crm/report/lost_opportunity/**"
+      - "erpnext/edi/doctype/code_list/**"
+      - "erpnext/manufacturing/doctype/workstation/**"
+      - "erpnext/selling/report/inactive_customers/**"
+      - "erpnext/selling/report/sales_analytics/**"
+      - "erpnext/setup/doctype/authorization_control/**"
+      - "erpnext/stock/doctype/material_request/**"
+      - "erpnext/stock/stock_balance.py"
+      # //// Neoffice — the purchase cost of a project counts the Journal Entry expense lines (neoffice-maintenance#1748)
+      - "erpnext/projects/doctype/project/**"
+      - "erpnext/accounts/general_ledger.py"
+      - "erpnext/accounts/test_neoffice_freeze_date_written_empty.py"
+      # //// Neoffice — the merge of v15.125.0 kept our buying price list and our till's reservations (maintenance#2648)
+      - "erpnext/tests/test_neoffice_merge_15_125.py"
+      - "erpnext/stock/doctype/item/item.py"
+      - "erpnext/accounts/doctype/pos_invoice/pos_invoice.py"
+      # //// Neoffice — the rule « one delivery note, one round » lets go of a stop our logistics closed (neoffice-maintenance#2832)
+      - "erpnext/stock/doctype/delivery_trip/**"
+      # //// Neoffice — our money code, where upstream's own suites cover it (neoffice-maintenance#1832): the invoices carry
+      # //// our shipping rule, our loyalty and our returns; the loyalty program and the payment reconciliation carry ours too.
+      - "erpnext/accounts/doctype/sales_invoice/**"
+      - "erpnext/accounts/doctype/purchase_invoice/**"
+      - "erpnext/accounts/doctype/loyalty_program/**"
+      - "erpnext/accounts/doctype/payment_reconciliation/**"
+      - "erpnext/accounts/doctype/shipping_rule_condition_multiple_constraints/**"
+      - "erpnext/accounts/party.py"
+      - "erpnext/accounts/utils.py"
+      - "erpnext/controllers/accounts_controller.py"
+      - "erpnext/controllers/selling_controller.py"
+      - "erpnext/controllers/buying_controller.py"
+      - "erpnext/controllers/sales_and_purchase_return.py"
+      # //// Neoffice — the reports that read past the reader's permissions keep a company-bound account to its companies
+      # //// (neoffice-maintenance#2838)
+      - "erpnext/utilities/company_bound.py"
+      - "erpnext/projects/report/billing_summary.py"
+      - "erpnext/stock/report/itemwise_recommended_reorder_level/**"
+      - "erpnext/tests/test_a_bound_account_reads_no_timesheet_or_stock_of_another_company.py"
+      # //// Neoffice — the monthly deferred run goes on past a company in error (neoffice-maintenance#3438)
+      - "erpnext/accounts/deferred_revenue.py"
+      - "erpnext/accounts/test_neoffice_deferred_run_continues.py"
+  workflow_dispatch:
+
+concurrency:
+  group: fork-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+# ONE JOB PER MODULE, on purpose: `bench run-tests --module A --module B` keeps only the
+# LAST one and says nothing about the others — a silent way to test a fraction of what you
+# listed. A second module therefore gets a second job, never a second --module.
+jobs:
+  subscription:
+    name: subscription — the gate that bills
+    uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
+    with:
+      app: erpnext
+      erpnext_bootstrap: false # erpnext IS the app under test: its own before_tests runs
+      skip_build: true # no app build: erpnext ships no SPA
+      build_frappe_assets: true # a test that queues an e-mail inlines CSS through assets.json
+      test_args: "--module erpnext.accounts.doctype.subscription.test_subscription_neoffice"
+    secrets: inherit
+
+  # //// Neoffice — the catch-up of a subscription that fell behind and the end date on the last day of its first period
+  # //// (neoffice-maintenance#1556, #1500): real invoices, made and rolled back, so a job of its own.
+  subscription_catch_up:
+    name: subscription — the catch-up and the end date
+    uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
+    with:
+      app: erpnext
+      erpnext_bootstrap: false
+      skip_build: true
+      build_frappe_assets: true
+      test_args: "--module erpnext.accounts.doctype.subscription.test_subscription_catch_up"
+    secrets: inherit
+
+  # //// Neoffice — get_price with a Pricing Rule: upstream 15.124.0 subtracts a "Discount Amount" itself, and our own
+  # //// subtraction left next to it took the discount twice (merge of v15.124.1).
+  product_price:
+    name: webshop price — a pricing rule is applied once
+    uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
+    with:
+      app: erpnext
+      erpnext_bootstrap: false
+      skip_build: true
+      build_frappe_assets: true
+      test_args: "--module erpnext.utilities.test_product_neoffice"
+    secrets: inherit
+
+  # //// Neoffice — a transaction pricing rule that sets nothing does not recompute the document again (maintenance#2429):
+  # //// an order of a shop was recomputed 43 times per save.
+  transaction_rules:
+    name: pricing rules — a transaction rule that sets nothing does not recompute again
+    uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
+    with:
+      app: erpnext
+      erpnext_bootstrap: false
+      skip_build: true
+      build_frappe_assets: true
+      test_args: "--module erpnext.accounts.doctype.pricing_rule.test_neoffice_transaction_rules_recompute_once"
+    secrets: inherit
+
+  # //// Neoffice — the Customer Group of a customer is checked where it is chosen, not at every save (merge of v15.124.1).
+  customer_group:
+    name: customer — a legacy group-type Customer Group does not lock the customer
+    uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
+    with:
+      app: erpnext
+      erpnext_bootstrap: false
+      skip_build: true
+      build_frappe_assets: true
+      test_args: "--module erpnext.selling.doctype.customer.test_neoffice_customer_group"
+    secrets: inherit
+
+  # //// Neoffice — Project.update_purchase_costing counts the Journal Entry expense lines in every rebuild (merge of v15.124.1,
+  # //// neoffice-maintenance#1748); the module also holds upstream's cost tests, which must keep passing next to it.
+  # //// Neoffice — an empty freeze date stored as text blocked every ledger posting (maintenance#1550).
+  freeze_date:
+    name: freeze date — an empty date stored as text freezes nothing
+    uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
+    with:
+      app: erpnext
+      erpnext_bootstrap: false
+      skip_build: true
+      build_frappe_assets: true
+      test_args: "--module erpnext.accounts.test_neoffice_freeze_date_written_empty"
+    secrets: inherit
+
+  project_cost:
+    name: project — the purchase cost counts Journal Entry expenses
+    uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
+    with:
+      app: erpnext
+      erpnext_bootstrap: false
+      skip_build: true
+      build_frappe_assets: true
+      test_args: "--doctype Project" # not --module: only a doctype run builds the Company, Customer and Item records the tests need
+    secrets: inherit
+
+  quotation:
+    name: quotation — the expiry job and a signed offer
+    uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
+    with:
+      app: erpnext
+      erpnext_bootstrap: false
+      skip_build: true
+      build_frappe_assets: true
+      test_args: "--module erpnext.selling.doctype.quotation.test_quotation_neoffice"
+    secrets: inherit
+
+  # //// Neoffice — the security fixes taken from upstream version-15 ahead of the full merge (neoffice-maintenance#1748):
+  # //// each test fails on the code before its fix.
+  security_backports:
+    name: security — upstream fixes taken ahead of the merge
+    uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
+    with:
+      app: erpnext
+      erpnext_bootstrap: false
+      skip_build: true
+      build_frappe_assets: true
+      test_args: "--module erpnext.tests.test_neoffice_security_backports"
+    secrets: inherit
+
+  # //// Neoffice — the two places where the merge of v15.125.0 kept our behaviour inside upstream's new code
+  # //// (maintenance#2648): add_price with `buying` stays on its buying price list, and the till takes a Sales Order
+  # //// reservation off once (Bin.reserved_qty and Bin.reserved_stock count the same units).
+  merge_15_125:
+    name: merge 15.125 — the buying price list and the till's reservations
+    uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
+    with:
+      app: erpnext
+      erpnext_bootstrap: false
+      skip_build: true
+      build_frappe_assets: true
+      test_args: "--module erpnext.tests.test_neoffice_merge_15_125"
+    secrets: inherit
+
+  # //// Neoffice — two homonyms must get separate Customers; the portal login hook must not merge them (neoffice-maintenance#1756)
+  # //// Neoffice — a free freight removes only the shipping rule's rows, not « Taxe d'importation » (neoffice-maintenance#1769)
+  shipping_rows:
+    name: shipping — a free freight removes only the rule's rows
+    uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
+    with:
+      app: erpnext
+      erpnext_bootstrap: false
+      skip_build: true
+      build_frappe_assets: true
+      test_args: "--module erpnext.accounts.doctype.shipping_rule.test_neoffice_shipping_rule_removes_only_its_rows"
+    secrets: inherit
+
+  portal_homonyms:
+    name: portal — homonyms get separate customers
+    uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
+    with:
+      app: erpnext
+      erpnext_bootstrap: false
+      skip_build: true
+      build_frappe_assets: true
+      # //// Neoffice — the portal hook reads Webshop Settings (owned by webshop); install it so the test runs the real path (neoffice-maintenance#1756)
+      install_apps: payments,webshop  # webshop requires payments
+      test_args: "--module erpnext.portal.test_portal_homonyms_get_separate_customers"
+    secrets: inherit
+
+  # //// Neoffice — the upstream tests of the modules whose SQL was hardened ahead of the merge (neoffice-maintenance#1748).
+  # //// They need ERPNext's own test records, which a copy of a production site does not have: a fresh site runs them.
+  sql_backports:
+    name: sql fixes — ${{ matrix.args }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # `--doctype` loads the test records of the doctype and of everything it links to (`_Test Company`…); `--module`
+        # does not, so the report's test declares its own test_dependencies.
+        args:
+          - '--module erpnext.selling.report.inactive_customers.test_inactive_customers'
+          - '--doctype "Opening Invoice Creation Tool"'
+          - '--doctype "Budget"'
+          - '--doctype "Journal Entry"'
+          - '--doctype "Material Request"'
+          - '--doctype "Sales Order"'
+          - '--doctype "Payment Entry"'
+    uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
+    with:
+      app: erpnext
+      # the test records of Journal Entry, Sales Order… link to Payment Gateway, a doctype of the payments app
+      install_apps: payments
+      erpnext_bootstrap: false
+      skip_build: true
+      build_frappe_assets: true
+      test_args: ${{ matrix.args }}
+    secrets: inherit
+
+  # //// Neoffice — the "Manage Stock" choice of the multiple-variants dialog: unchecked, it used to raise a KeyError
+  # //// (the empty-value filter dropped the 0 before it was read), so non-stock variants could not be made in a batch.
+  item_variant_manage_stock:
+    name: item variants — the Manage Stock choice
+    uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
+    with:
+      app: erpnext
+      erpnext_bootstrap: false
+      skip_build: true
+      build_frappe_assets: true
+      test_args: "--module erpnext.controllers.test_neoffice_item_variant"
+    secrets: inherit
+
+  # //// Neoffice — the rule « one delivery note, one round » (upstream v15.125) lets go only of a stop our logistics closed
+  # //// (neoffice-maintenance#2832): upstream's tests of the round and ours, in their one module.
+  delivery_trip:
+    name: delivery trip — a closed stop lets its note go, an open one does not
+    uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
+    with:
+      app: erpnext
+      erpnext_bootstrap: false
+      skip_build: true
+      build_frappe_assets: true # the dispatch mail of the round inlines CSS through assets.json
+      # `--module`, with the file's `test_dependencies` (`_Test Customer`, `_Test Item`…). Not `--doctype "Delivery Trip"`:
+      # its links lead to Payment Gateway, a doctype of the payments app this CI does not install (DoesNotExistError).
+      test_args: "--module erpnext.stock.doctype.delivery_trip.test_delivery_trip"
+    secrets: inherit
+
+  # //// Neoffice — the sales invoice carries our shipping rule, loyalty and returns (neoffice-maintenance#1832): upstream's whole suite of the doctype, payments installed as
+  # //// upstream's CI does (its test records reach Payment Gateway).
+  sales_invoice:
+    name: sales invoice — our shipping rule, loyalty and returns in upstream's suite
+    uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
+    with:
+      app: erpnext
+      install_apps: payments
+      erpnext_bootstrap: false
+      skip_build: true
+      build_frappe_assets: true
+      test_args: '--doctype "Sales Invoice"'
+      tests_timeout_minutes: 60
+    secrets: inherit
+
+  # //// Neoffice — the purchase invoice carries our shipping rule and returns (neoffice-maintenance#1832): upstream's whole suite of the doctype, payments installed as
+  # //// upstream's CI does (its test records reach Payment Gateway).
+  purchase_invoice:
+    name: purchase invoice — our shipping rule and returns in upstream's suite
+    uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
+    with:
+      app: erpnext
+      install_apps: payments
+      erpnext_bootstrap: false
+      skip_build: true
+      build_frappe_assets: true
+      test_args: '--doctype "Purchase Invoice"'
+      tests_timeout_minutes: 60
+    secrets: inherit
+
+  # //// Neoffice — the loyalty program carries our tiers (neoffice-maintenance#1832): upstream's whole suite of the doctype, payments installed as
+  # //// upstream's CI does (its test records reach Payment Gateway).
+  loyalty_program:
+    name: loyalty program — our tiers in upstream's suite
+    uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
+    with:
+      app: erpnext
+      install_apps: payments
+      erpnext_bootstrap: false
+      skip_build: true
+      build_frappe_assets: true
+      test_args: '--doctype "Loyalty Program"'
+      tests_timeout_minutes: 60
+    secrets: inherit
+
+  # //// Neoffice — the payment reconciliation carries our changes (neoffice-maintenance#1832): upstream's whole suite of the doctype, payments installed as
+  # //// upstream's CI does (its test records reach Payment Gateway).
+  payment_reconciliation:
+    name: payment reconciliation — ours in upstream's suite
+    uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
+    with:
+      app: erpnext
+      install_apps: payments
+      erpnext_bootstrap: false
+      skip_build: true
+      build_frappe_assets: true
+      test_args: '--doctype "Payment Reconciliation"'
+      tests_timeout_minutes: 60
+    secrets: inherit
+
+  # //// Neoffice — the timesheet and stock reports keep a company-bound account to its companies (neoffice-maintenance#2838).
+  company_bound_reports:
+    name: reports — a company-bound account reads its companies only
+    uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
+    with:
+      app: erpnext
+      erpnext_bootstrap: false
+      skip_build: true
+      test_args: "--module erpnext.tests.test_a_bound_account_reads_no_timesheet_or_stock_of_another_company"
+    secrets: inherit
+
+  # //// Neoffice — the monthly deferred run goes on past a company in error, which it rolls back, logs and mails
+  # //// (neoffice-maintenance#3438): real companies, invoices and ledger entries, made and removed, so a job of its own.
+  deferred_run:
+    name: deferred accounting — a company in error does not stop the others
+    uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
+    with:
+      app: erpnext
+      erpnext_bootstrap: false
+      skip_build: true
+      build_frappe_assets: true
+      test_args: "--module erpnext.accounts.test_neoffice_deferred_run_continues"
+    secrets: inherit

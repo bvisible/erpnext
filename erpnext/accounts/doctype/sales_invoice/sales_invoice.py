@@ -2057,12 +2057,27 @@ class SalesInvoice(SellingController):
 		enable_discount_accounting = cint(
 			frappe.get_single_value("Selling Settings", "enable_discount_accounting")
 		)
+		company = frappe.defaults.get_global_default("company") # //// added
+		flat_rate = frappe.db.get_value("Neoffice Company Settings", self.company, "vat_accounting_method") == "Flat-rate taxation" # //// added
 
 		for tax in self.get("taxes"):
 			amount, base_amount = self.get_tax_amounts(tax, enable_discount_accounting)
 
 			if flt(tax.base_tax_amount_after_discount_amount):
 				account_currency = get_account_currency(tax.account_head)
+				# //// added block
+				if flat_rate and frappe.db.has_column("Account", "tax_code") and frappe.db.get_value("Account", tax.account_head, "tax_code"):  # //// Neoffice — same guard as wanted_vat (#606)
+					continue
+
+				remark = ""
+				remark += (str(self.rounded_total) or str(self.grand_total)) + " " + self.currency
+				# //// Neoffice — customer_reference is a site Custom Field (json_updates / hub config), absent on a
+				# //// bare bench: read it with .get() so a Sales Invoice can still be submitted without it (#183).
+				customer_reference = self.get("customer_reference")
+				if customer_reference:
+					remark += " " + customer_reference[:25]
+				# ////
+
 				gl_entries.append(
 					self.get_gl_dict(
 						{
@@ -2078,6 +2093,7 @@ class SalesInvoice(SellingController):
 								amount, tax.precision("tax_amount_after_discount_amount")
 							),
 							"cost_center": tax.cost_center,
+							"remarks": remark, # //// added
 						},
 						account_currency,
 						item=tax,
@@ -2108,22 +2124,71 @@ class SalesInvoice(SellingController):
 			frappe.get_single_value("Selling Settings", "enable_discount_accounting")
 		)
 
+		# //// added block
+		company = frappe.defaults.get_global_default("company")
+		flat_rate = frappe.db.get_value("Neoffice Company Settings", self.company, "vat_accounting_method") == "Flat-rate taxation"
+		wanted_vat = []
+		# //// Neoffice — Account.tax_code is a hub-synced Custom Field (the Swiss VAT code), absent on a bare
+		# //// bench: read there it raised 1054 at submit, so no invoice could be submitted on CI (#606).
+		has_tax_code = frappe.db.has_column("Account", "tax_code")
+		for tax in self.get("taxes"):
+			tax_code = has_tax_code and frappe.db.get_value("Account", tax.account_head, "tax_code")
+			if tax_code:
+				wanted_vat.append(tax.account_head)
+		# ////
+
 		for item in self.get("items"):
 			if (
 				flt(item.base_net_amount, item.precision("base_net_amount"))
 				or item.is_fixed_asset
 				or enable_discount_accounting
 			):
+				tax_excluded = flt(item.base_net_amount, item.precision("base_net_amount")) == flt(item.base_amount, item.precision("base_net_amount")) # //// added
+
+				# //// added block
+				remark = ""
+				remark += (str(self.rounded_total) or str(self.grand_total)) + " " + self.currency
+				# //// Neoffice — customer_reference is a site Custom Field (json_updates / hub config), absent on a
+				# //// bare bench: read it with .get() so a Sales Invoice can still be submitted without it (#183).
+				customer_reference = self.get("customer_reference")
+				if customer_reference:
+					remark += " " + customer_reference[:25]
+				remark += (" " + item.description[:40]) if item.description else ""
+				# ////
+
 				# Do not book income for transfer within same company
 				if self.is_internal_transfer():
 					continue
 
 				if item.is_fixed_asset and item.asset:
-					self.get_gl_entries_for_fixed_asset(item, gl_entries)
+					# //// Neoffice — flat-rate VAT (see the block at the top of this method): an asset sold by a
+					# //// company on the flat-rate method is booked VAT-included (8fc9863753 / d2edcd9978,
+					# //// 2024-04-12). Upstream moved the asset entries into get_gl_entries_for_fixed_asset (696a0892fa);
+					# //// the amount and the remark are handed to it (see there).
+					amount = item.base_net_amount
+					if flat_rate:
+						if tax_excluded:
+							if item.item_tax_template:
+								item_vat = frappe.db.get_value("Item Tax Template Detail", {"parent": item.item_tax_template, "parenttype": "Item Tax Template", "tax_rate": [">", 0]}, ['tax_type'])
+								if item_vat in wanted_vat:
+									amount = amount + (amount * item.tax_rate / 100)
+						else:
+							amount = item.base_amount
+					self.get_gl_entries_for_fixed_asset(item, gl_entries, amount=amount, remark=remark) # //// amount, remark
+
 				else:
 					income_account = self.get_item_income_account(item, deferred_return_items)
 
-					amount, base_amount = self.get_amount_and_base_amount(item, enable_discount_accounting)
+					amount, base_amount = self.get_amount_and_base_amount(item, enable_discount_accounting, flat_rate) # //// added flat_rate and not tax_excluded
+					# //// added
+					if flat_rate and (tax_excluded or self.get("discount_amount")):
+						if item.item_tax_template:
+							vat_details = frappe.db.get_all("Item Tax Template Detail", {"parent": item.item_tax_template, "parenttype": "Item Tax Template", "tax_rate": [">", 0]}, ['tax_type', 'tax_rate'])
+							if vat_details and vat_details[0].tax_type in wanted_vat:
+								applied_tax_rate = vat_details[0].tax_rate
+								amount = amount + (amount * applied_tax_rate / 100)
+								base_amount = base_amount + (base_amount * applied_tax_rate / 100)
+					# ////
 
 					account_currency = get_account_currency(income_account)
 					gl_entries.append(
@@ -2143,6 +2208,7 @@ class SalesInvoice(SellingController):
 								"credit_in_transaction_currency": flt(amount, item.precision("net_amount")),
 								"cost_center": item.cost_center,
 								"project": item.project or self.project,
+								"remarks": remark # //// added
 							},
 							account_currency,
 							item=item,
@@ -2212,14 +2278,18 @@ class SalesInvoice(SellingController):
 
 		return deferred_items
 
-	def get_gl_entries_for_fixed_asset(self, item, gl_entries):
+	# //// Neoffice — `amount` and `remark` added (merge with v15.123.0): the flat-rate VAT amount and the bank
+	# //// statement remark of make_item_gl_entries, which reached these entries before upstream moved them here.
+	# //// Without them (any other caller) the method is upstream's.
+	def get_gl_entries_for_fixed_asset(self, item, gl_entries, amount=None, remark=None):
 		asset = frappe.get_cached_doc("Asset", item.asset)
+		amount = item.base_net_amount if amount is None else amount # ////
 		disposal_values = get_stored_asset_disposal_values(item)
 
 		if self.is_return:
 			fixed_asset_gl_entries = get_gl_entries_on_asset_regain(
 				asset,
-				item.base_net_amount,
+				amount, # //// item.base_net_amount
 				item.finance_book,
 				self.get("doctype"),
 				self.get("name"),
@@ -2229,7 +2299,7 @@ class SalesInvoice(SellingController):
 		else:
 			fixed_asset_gl_entries = get_gl_entries_on_asset_disposal(
 				asset,
-				item.base_net_amount,
+				amount, # //// item.base_net_amount
 				item.finance_book,
 				self.get("doctype"),
 				self.get("name"),
@@ -2238,6 +2308,8 @@ class SalesInvoice(SellingController):
 			)
 
 		for gle in fixed_asset_gl_entries:
+			if remark is not None:
+				gle["remarks"] = remark # ////
 			gle["against"] = self.customer
 			gl_entries.append(self.get_gl_dict(gle, item=item))
 
@@ -2463,14 +2535,17 @@ class SalesInvoice(SellingController):
 
 			if self.is_opening == "Yes" and self.rounding_adjustment:
 				if not round_off_for_opening:
+					# //// Neoffice — upstream injects an English literal into a translated sentence (never translated); we wrap it in _().
 					frappe.throw(
 						_(
 							"Opening Invoice has rounding adjustment of {0}.<br><br> '{1}' account is required to post these values. Please set it in Company: {2}.<br><br> Or, '{3}' can be enabled to not post any rounding adjustment."
 						).format(
 							frappe.bold(self.rounding_adjustment),
-							frappe.bold("Round Off for Opening"),
+							# //// Neoffice — see the marker above: the Round Off for Opening label is translated before it is injected (e31719c0d8 "fix(i18n): translate composed messages, titles and injected types in accounts doctypes and reports")
+							frappe.bold(_("Round Off for Opening")),
 							get_link_to_form("Company", self.company),
-							frappe.bold("Disable Rounded Total"),
+							# //// Neoffice — see the marker above: the Disable Rounded Total label is translated before it is injected (e31719c0d8 "fix(i18n): translate composed messages, titles and injected types in accounts doctypes and reports")
+							frappe.bold(_("Disable Rounded Total")),
 						)
 					)
 				else:
@@ -2638,10 +2713,12 @@ class SalesInvoice(SellingController):
 		)
 		if against_lp_entry:
 			invoice_list = ", ".join([d.invoice for d in against_lp_entry])
+			# //// Neoffice — upstream injects the raw English DocType name into a translated sentence; we translate the name with _().
 			frappe.throw(
 				_(
 					"""{} can't be cancelled since the Loyalty Points earned has been redeemed. First cancel the {} No {}"""
-				).format(self.doctype, self.doctype, invoice_list)
+					# //// Neoffice — see the marker above: both document type names are translated before they are injected (e31719c0d8 "fix(i18n): translate composed messages, titles and injected types in accounts doctypes and reports")
+				).format(_(self.doctype), _(self.doctype), invoice_list)
 			)
 		else:
 			frappe.db.sql("""delete from `tabLoyalty Point Entry` where invoice=%s""", (self.name))
@@ -2686,7 +2763,12 @@ class SalesInvoice(SellingController):
 		for lp_entry in loyalty_point_entries:
 			if lp_entry.invoice == self.name:
 				continue
-			available_points = lp_entry.loyalty_points - flt(redemption_details.get(lp_entry.name))
+			# //// Neoffice — the sign of the redeemed points (c8f5d68e84, 2026-07-01), explained below.
+			# Neoffice fix (loyalty audit 2026-07): redemption_details holds the SUM of redeemed
+			# points per source entry, which is NEGATIVE. Subtracting it double-counted and made
+			# available_points GROW with each redemption -> unbounded over-redemption, negative
+			# balances, and points 'resurrecting' when redemption entries expired. Add instead.
+			available_points = lp_entry.loyalty_points + flt(redemption_details.get(lp_entry.name))
 			if available_points > points_to_redeem:
 				redeemed_points = points_to_redeem
 			else:
@@ -3138,7 +3220,8 @@ def validate_inter_company_transaction(doc, doctype):
 	party = details.get("party")
 	if not party:
 		partytype = "Supplier" if doctype in ["Sales Invoice", "Sales Order"] else "Customer"
-		frappe.throw(_("No {0} found for Inter Company Transactions.").format(partytype))
+		# //// Neoffice — upstream injects the raw English DocType name into a translated sentence; we translate the name with _().
+		frappe.throw(_("No {0} found for Inter Company Transactions.").format(_(partytype)))
 
 
 def validate_no_counterpart_sales_invoice(purchase_invoice):
@@ -3669,14 +3752,37 @@ def update_multi_mode_option(doc, pos_profile):
 	mode_of_payments = [d.mode_of_payment for d in pos_profile.get("payments")]
 	mode_of_payments_info = get_mode_of_payments_info(mode_of_payments, doc.company)
 
+	# //// Neoffice - two different causes used to share one message. The query
+	# //// above filters on `mp.enabled = 1`, so a mode that is merely DISABLED
+	# //// comes back empty and was reported as "missing account" - sending the
+	# //// user to configure an account that is already there, with no way out of
+	# //// the dialog. Seen on osiris: two disabled Payrexx modes still listed on
+	# //// a POS Profile threw this on every single till opening. Name the real
+	# //// cause instead; the account branch below is untouched.
+	disabled_modes = []
+
 	for row in pos_profile.get("payments"):
 		payment_mode = mode_of_payments_info.get(row.mode_of_payment)
 		if not payment_mode:
-			invalid_modes.append(get_link_to_form("Mode of Payment", row.mode_of_payment))
+			# //// Neoffice — a DISABLED mode of payment is told apart from one without an account (084fa3e5d7,
+			# //// 2026-08-25): upstream said "account missing" for both, and a cashier looked for an account that existed.
+			if not frappe.db.get_value("Mode of Payment", row.mode_of_payment, "enabled"):
+				disabled_modes.append(get_link_to_form("Mode of Payment", row.mode_of_payment))
+			else:
+				invalid_modes.append(get_link_to_form("Mode of Payment", row.mode_of_payment))
 			continue
 
 		payment_mode.default = row.default
 		append_payment(payment_mode)
+
+	# //// Neoffice — the disabled modes are named in one message (084fa3e5d7, see above).
+	if disabled_modes:
+		frappe.throw(
+			_("Mode of Payment {0} is disabled. Enable it, or remove it from POS Profile {1}.").format(
+				", ".join(disabled_modes), get_link_to_form("POS Profile", pos_profile.get("name"))
+			),
+			title=_("Disabled Mode of Payment"),
+		)
 
 	if invalid_modes:
 		if invalid_modes == 1:

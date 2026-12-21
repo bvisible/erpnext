@@ -9,7 +9,11 @@ from frappe import _
 from frappe.query_builder.functions import Sum
 from frappe.utils import cint, flt, getdate
 
-from erpnext.stock.doctype.item.item import get_last_purchase_details, validate_end_of_life
+from erpnext.stock.doctype.item.item import (
+	get_last_purchase_details,
+	is_generic_item,  # //// Neoffice — see its comment: added function
+	validate_end_of_life,
+)
 
 
 def update_last_purchase_rate(doc, is_submit) -> None:
@@ -24,6 +28,12 @@ def update_last_purchase_rate(doc, is_submit) -> None:
 
 	for d in doc.get("items"):
 		if d.get("is_free_item"):
+			continue
+
+		# //// Neoffice — a generic item keeps no price of its own: upstream wrote the net rate of every submitted
+		# purchase document on it, so an « Insurance » item showed the last bill's amount as if it were its price (and
+		# the item page margin read it as a cost). Condition to drop: none, unless the tag convention is retired.
+		if is_generic_item(d.item_code):
 			continue
 
 		# get last purchase details
@@ -128,6 +138,9 @@ def check_on_hold_or_closed_status(doctype, docname) -> None:
 	status = frappe.db.get_value(doctype, docname, "status")
 
 	if status in ("Closed", "On Hold"):
+		# //// Neoffice — upstream injected the raw English document type name into the translated
+		# //// Neoffice — message. We translate the document type name before injecting it.
+		# //// Frappe 16: upstream now translates it (and the status) itself, so its line is taken as it is.
 		frappe.throw(
 			_("{0} {1} status is {2}.").format(
 				frappe.bold(_(doctype)),

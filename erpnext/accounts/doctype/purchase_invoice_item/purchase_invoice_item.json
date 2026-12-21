@@ -13,6 +13,7 @@
   "col_break1",
   "item_name",
   "description_section",
+  "column_break_ulom",
   "description",
   "brand",
   "col_break7",
@@ -128,7 +129,7 @@
  "fields": [
   {
    "bold": 1,
-   "columns": 3,
+   "columns": 1,
    "fieldname": "item_code",
    "fieldtype": "Link",
    "in_import_template": 1,
@@ -161,8 +162,10 @@
    "label": "Description"
   },
   {
+   "columns": 2,
    "fieldname": "description",
    "fieldtype": "Text Editor",
+   "in_list_view": 1,
    "label": "Description",
    "oldfieldname": "description",
    "oldfieldtype": "Text",
@@ -198,7 +201,7 @@
   },
   {
    "bold": 1,
-   "columns": 2,
+   "columns": 1,
    "fieldname": "qty",
    "fieldtype": "Float",
    "in_list_view": 1,
@@ -227,8 +230,10 @@
    "fieldtype": "Column Break"
   },
   {
+   "columns": 1,
    "fieldname": "uom",
    "fieldtype": "Link",
+   "in_list_view": 1,
    "label": "UOM",
    "options": "UOM",
    "print_hide": 1,
@@ -297,7 +302,7 @@
   },
   {
    "bold": 1,
-   "columns": 3,
+   "columns": 1,
    "fieldname": "rate",
    "fieldtype": "Currency",
    "in_list_view": 1,
@@ -308,7 +313,7 @@
    "reqd": 1
   },
   {
-   "columns": 2,
+   "columns": 1,
    "fieldname": "amount",
    "fieldtype": "Currency",
    "in_list_view": 1,
@@ -491,8 +496,10 @@
   },
   {
    "allow_on_submit": 1,
+   "columns": 2,
    "fieldname": "expense_account",
    "fieldtype": "Link",
+   "in_list_view": 1,
    "label": "Expense Head",
    "oldfieldname": "expense_head",
    "oldfieldtype": "Link",
@@ -502,8 +509,10 @@
    "width": "120px"
   },
   {
+   "columns": 1,
    "fieldname": "item_tax_template",
    "fieldtype": "Link",
+   "in_list_view": 1,
    "label": "Item Tax Template",
    "options": "Item Tax Template",
    "print_hide": 1

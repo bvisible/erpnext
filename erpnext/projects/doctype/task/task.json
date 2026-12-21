@@ -100,6 +100,12 @@
    "options": "Task Type"
   },
   {
+   "fieldname": "color",
+   "fieldtype": "Color",
+   "label": "Color"
+  },
+  {
+   "allow_in_quick_entry": 1,
    "bold": 1,
    "default": "0",
    "fieldname": "is_group",
@@ -141,9 +147,10 @@
    "search_index": 1
   },
   {
-   "fieldname": "color",
-   "fieldtype": "Color",
-   "label": "Color"
+   "fieldname": "task_weight",
+   "fieldtype": "Float",
+   "label": "Weight",
+   "non_negative": 1
   },
   {
    "bold": 1,
@@ -153,6 +160,48 @@
    "label": "Parent Task",
    "options": "Task",
    "search_index": 1
+  },
+  {
+   "depends_on": "eval: doc.status == \"Completed\"",
+   "fieldname": "completed_by",
+   "fieldtype": "Link",
+   "label": "Completed By",
+   "no_copy": 1,
+   "options": "User"
+  },
+  {
+   "depends_on": "eval: doc.status == \"Completed\"",
+   "fieldname": "completed_on",
+   "fieldtype": "Date",
+   "label": "Completed On",
+   "mandatory_depends_on": "eval: doc.status == \"Completed\""
+  },
+  {
+   "fieldname": "section_break_dafi",
+   "fieldtype": "Section Break"
+  },
+  {
+   "allow_in_quick_entry": 1,
+   "default": "0",
+   "fieldname": "is_template",
+   "fieldtype": "Check",
+   "label": "Is Template"
+  },
+  {
+   "fieldname": "column_break_vvfp",
+   "fieldtype": "Column Break"
+  },
+  {
+   "depends_on": "is_template",
+   "fieldname": "start",
+   "fieldtype": "Int",
+   "label": "Begin On (Days)"
+  },
+  {
+   "depends_on": "is_template",
+   "fieldname": "duration",
+   "fieldtype": "Int",
+   "label": "Duration (Days)"
   },
   {
    "collapsible": 1,
@@ -179,12 +228,6 @@
    "label": "Expected Time (in hours)",
    "oldfieldname": "exp_total_hrs",
    "oldfieldtype": "Data"
-  },
-  {
-   "fieldname": "task_weight",
-   "fieldtype": "Float",
-   "label": "Weight",
-   "non_negative": 1
   },
   {
    "fieldname": "column_break_11",
@@ -230,6 +273,11 @@
    "oldfieldtype": "Text Editor",
    "print_width": "300px",
    "width": "300px"
+  },
+  {
+   "fieldname": "dependencies_tab",
+   "fieldtype": "Tab Break",
+   "label": "Dependencies"
   },
   {
    "fieldname": "sb_depends_on",
@@ -313,9 +361,21 @@
    "read_only": 1
   },
   {
+   "fieldname": "more_info_tab",
+   "fieldtype": "Tab Break",
+   "label": "More Info"
+  },
+  {
    "fieldname": "sb_more_info",
    "fieldtype": "Section Break",
    "label": "Additional Info"
+  },
+  {
+   "fetch_from": "project.company",
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "options": "Company"
   },
   {
    "depends_on": "eval:doc.status == \"Completed\" || doc.status == \"Pending Review\"",
@@ -344,13 +404,6 @@
    "options": "Department"
   },
   {
-   "fetch_from": "project.company",
-   "fieldname": "company",
-   "fieldtype": "Link",
-   "label": "Company",
-   "options": "Company"
-  },
-  {
    "fieldname": "lft",
    "fieldtype": "Int",
    "hidden": 1,
@@ -373,61 +426,10 @@
    "read_only": 1
   },
   {
-   "depends_on": "eval: doc.status == \"Completed\"",
-   "fieldname": "completed_by",
-   "fieldtype": "Link",
-   "label": "Completed By",
-   "no_copy": 1,
-   "options": "User"
-  },
-  {
-   "default": "0",
-   "fieldname": "is_template",
-   "fieldtype": "Check",
-   "label": "Is Template"
-  },
-  {
-   "depends_on": "is_template",
-   "fieldname": "start",
-   "fieldtype": "Int",
-   "label": "Begin On (Days)"
-  },
-  {
-   "depends_on": "is_template",
-   "fieldname": "duration",
-   "fieldtype": "Int",
-   "label": "Duration (Days)"
-  },
-  {
-   "depends_on": "eval: doc.status == \"Completed\"",
-   "fieldname": "completed_on",
-   "fieldtype": "Date",
-   "label": "Completed On",
-   "mandatory_depends_on": "eval: doc.status == \"Completed\""
-  },
-  {
    "fieldname": "template_task",
    "fieldtype": "Data",
    "hidden": 1,
    "label": "Template Task"
-  },
-  {
-   "fieldname": "dependencies_tab",
-   "fieldtype": "Tab Break",
-   "label": "Dependencies"
-  },
-  {
-   "fieldname": "more_info_tab",
-   "fieldtype": "Tab Break",
-   "label": "More Info"
-  },
-  {
-   "fieldname": "section_break_dafi",
-   "fieldtype": "Section Break"
-  },
-  {
-   "fieldname": "column_break_vvfp",
-   "fieldtype": "Column Break"
   }
  ],
  "icon": "list-checks",
@@ -436,7 +438,7 @@
  "link_display_mode": "Search",
  "links": [],
  "max_attachments": 5,
- "modified": "2026-11-02 16:48:25.316976",
+ "modified": "2026-12-21 09:00:00.000000",
  "modified_by": "Administrator",
  "module": "Projects",
  "name": "Task",
@@ -492,5 +494,6 @@
  "states": [],
  "timeline_field": "project",
  "title_field": "subject",
- "track_seen": 1
+ "track_seen": 1,
+ "restrict_to_domain": "Gestion"
 }

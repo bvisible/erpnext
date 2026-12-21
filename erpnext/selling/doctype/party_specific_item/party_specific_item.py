@@ -40,7 +40,11 @@ class PartySpecificItem(Document):
 			},
 		)
 		if exists:
-			frappe.throw(_("This item filter has already been applied for the {0}").format(self.party_type))
+			# //// Neoffice — upstream injects the raw English party type (Customer, Supplier...) into the
+			# //// translated message. We translate it before injecting it.
+			frappe.throw(
+				_("This item filter has already been applied for the {0}").format(_(self.party_type))
+			)
 
 
 def get_allowed_items_condition(party_type, party):

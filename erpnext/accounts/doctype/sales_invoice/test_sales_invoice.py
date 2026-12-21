@@ -159,6 +159,11 @@ class TestSalesInvoice(ERPNextTestSuite):
 		w.submit()
 		return w
 
+	# //// Neoffice — remember the value found, put back in tearDownClass.
+	# //// Neoffice — put back the value this class found (the setting's default is 1), not 0: upstream's 0
+	# //// stayed for every later class. Not carried on version-16 (the two lines above): upstream sets the
+	# //// value in setUp now and ERPNextTestSuite.tearDown rolls every test back, so nothing stays.
+
 	def test_sales_invoice_qty(self):
 		si = create_sales_invoice(qty=0, do_not_save=True)
 		with self.assertRaises(InvalidQtyError):
@@ -2932,6 +2937,13 @@ class TestSalesInvoice(ERPNextTestSuite):
 
 	@ERPNextTestSuite.change_settings("Selling Settings", {"allow_multiple_items": True})
 	def test_rounding_adjustment_3(self):
+		# //// Neoffice — the dimensions are switched off after tearDown's rollback, and committed: the first
+		# create_dimension of a run adds columns, which commits Location as mandatory for the balance sheet, and
+		# the disable_dimension() at the end of this test was rolled back by tearDown. Every later test of the
+		# class then asked for a Location (28 errors when the Sales Invoice tests ran alone, 13.11,
+		# maintenance#2648).
+		# //// Version-16: not carried. Upstream's BootStrapTestData creates the dimensions once (none
+		# //// mandatory) and create_dimension / disable_dimension no longer exist.
 		si = create_sales_invoice(do_not_save=True)
 		si.items = []
 		for d in [(1122, 2), (1122.01, 1), (1122.01, 1)]:
@@ -5254,6 +5266,13 @@ class TestSalesInvoice(ERPNextTestSuite):
 		si.submit()
 
 		frappe.db.set_value("Company", "_Test Company", "accounts_frozen_till_date", getdate("2019-01-31"))
+		# //// Neoffice — the deferred booking below commits (deferred_revenue.py), so tearDown's rollback no longer takes the
+		# //// freezing date back: every later test that books before 31.01.2019 was refused (« You are not authorized to
+		# //// add or update entries before 01-31-2019 », 10 errors on the full suite of 13.11). Cleared and committed after
+		# //// tearDown's rollback.
+		# //// Version-16: the booking no longer commits under tests (deferred_revenue.py, frappe.in_test); the cleanup
+		# //// stays as a safety net.
+		self.addCleanup(clear_freezing_date)
 
 		pda1 = frappe.get_doc(
 			doctype="Process Deferred Accounting",
@@ -5821,6 +5840,12 @@ class TestSalesInvoice(ERPNextTestSuite):
 
 	def test_taxes_merging_from_delivery_note(self):
 		from erpnext.stock.doctype.delivery_note.test_delivery_note import create_delivery_note
+
+		# //// Neoffice — the 15 units the two notes deliver (neoffice-maintenance#1832): the fork's CI runs this suite alone,
+		# //// where the stock a full run leaves of `_Test Item` is not there (NegativeStockError, upstream's own code too).
+		make_stock_entry(  # role-check: ok scenery, the stock the notes need before the act under test
+			item_code="_Test Item", target="_Test Warehouse - _TC", qty=15, basic_rate=100
+		)
 
 		dn1 = create_delivery_note(do_not_submit=1)
 		dn1.items[0].qty = 10
@@ -7154,6 +7179,11 @@ def create_sales_invoice_against_cost_center(**args):
 	return si
 
 
+# //// Neoffice — upstream's list as it is: Stock Entry, added here once, gave too little stock (neoffice-maintenance#1832)
+# //// Version-16: upstream removed test_dependencies and test_records (setUp loads the records it needs);
+# //// the stock the test needs is made in the test itself (same issue, see test_taxes_merging_from_delivery_note).
+
+
 def get_outstanding_amount(against_voucher_type, against_voucher, account, party, party_type):
 	bal = flt(
 		frappe.db.sql(
@@ -7361,6 +7391,14 @@ def make_recurring_invoice(reference, from_date, to_date):
 	return new_invoice.insert()
 
 
+# //// Neoffice — added function (no upstream equivalent): see test_multi_currency_deferred_revenue_via_journal_entry
+# //// Version-16: the freezing date is per company now (Company.accounts_frozen_till_date).
+def clear_freezing_date():
+	frappe.db.set_value("Company", "_Test Company", "accounts_frozen_till_date", None)
+	frappe.db.commit()
+
+
+# //// Neoffice — the two helpers below are upstream's (15.129); ours above is kept as it was.
 def create_customer_advance():
 	from erpnext.accounts.doctype.payment_entry.test_payment_entry import create_payment_entry
 

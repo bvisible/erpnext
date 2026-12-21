@@ -344,10 +344,13 @@ class Item(Document):
 			"Price List", "Standard Selling"
 		)
 
-	# //// Neoffice — `buying` added: after_insert also records the purchase price the quick entry asks for
-	# //// (buying_standard_rate, a Neoffice custom field: .get()) on the buying price list it is given. Upstream
-	# //// makes add_price take a SELLING price list (get_selling_price_list replaces any other): a buying price
-	# //// keeps its own list, and is converted the same way, at the buying rate.
+	# //// Neoffice — `buying` added (a keyword after upstream's `company`): after_insert also records the purchase
+	# //// price the quick entry asks for (buying_standard_rate, a Neoffice custom field: .get()) on the buying price
+	# //// list it is given. Upstream 15.125.0 makes add_price take a SELLING price list (get_selling_price_list
+	# //// replaces any other) and convert the standard rate into its currency: a buying price keeps its own list,
+	# //// and is converted the same way, at the buying rate.
+	# //// Frappe 16: upstream has no `company` argument here (15.125.0 added it on version-15 only): prices are
+	# //// converted from the default currency.
 	def add_price(self, price_list=None, buying=False):
 		"""Add a new price"""
 		# //// Neoffice — see above: a buying price stays on its buying price list (upstream's choice is a selling one)
@@ -408,8 +411,10 @@ class Item(Document):
 			return
 
 		# //// Neoffice — the opening stock is valued at what the goods cost: the purchase price the quick entry asks
-		# //// for (buying_standard_rate, a Neoffice custom field: .get(), absent on a site without it),
-		# //// neoffice-maintenance#1473.
+		# //// for (buying_standard_rate, a Neoffice custom field: .get(), absent on a site without it), not the selling
+		# //// price, which overstated the stock (neoffice-maintenance#1473). Upstream: valuation_rate, else standard_rate.
+		# //// Frappe 16: upstream now refuses only a valuation rate left empty (`is None`) and no longer falls back on
+		# //// the selling price.
 		if (
 			self.valuation_rate is None
 			and not self.get("buying_standard_rate")
@@ -418,7 +423,9 @@ class Item(Document):
 			frappe.throw(_("Valuation Rate is mandatory if Opening Stock entered"))
 
 		# //// Neoffice — a warehouse chosen on the item itself (quick entry form) comes first
+		# //// Start of custom code
 		custom_warehouse = getattr(self, "warehouse", None) or getattr(self, "default_warehouse", None)
+		# //// End of custom code
 
 		for default in self.item_defaults or [
 			frappe._dict({"company": frappe.defaults.get_defaults().company})
@@ -452,6 +459,8 @@ class Item(Document):
 					item_code=self.name,
 					company=default.company,
 					qty=self.opening_stock,
+					# //// Neoffice — the purchase price comes before the selling price (see the check above)
+					# //// Frappe 16: a Stock Reconciliation replaced the Stock Entry, and the selling price is no longer used.
 					# //// Neoffice — the purchase price values the goods when no valuation rate is given
 					valuation_rate=self.valuation_rate or self.get("buying_standard_rate"),
 					warehouse=default_warehouse,

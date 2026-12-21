@@ -1063,6 +1063,9 @@ def make_paid_pos_invoice(payments, **args):
 	return pos_invoice
 
 
+# //// Neoffice — our Customer fills an empty billing currency with the default company's
+# //// currency, which is why version-15 named INR in a make_customers helper here. Version-16: upstream
+# //// removed the helper (its ten-invoice tests sell to the test customer, given INR in tests/utils.py).
 def get_expected_amounts(opening_entry):
 	closing_entry = make_closing_entry_from_opening(opening_entry)
 	return {row.mode_of_payment: row.expected_amount for row in closing_entry.payment_reconciliation}

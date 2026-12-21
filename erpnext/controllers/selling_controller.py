@@ -440,6 +440,7 @@ class SellingController(StockController):
 
 	def validate_selling_price(self):
 		def throw_message(idx, item_name, rate, ref_rate_field):
+			# //// Neoffice — upstream injects an English literal into a translated sentence (never translated); we wrap it in _().
 			throw(
 				_(
 					"""Row #{0}: Selling rate for item {1} is lower than its {2}.
@@ -450,7 +451,8 @@ class SellingController(StockController):
 					idx,
 					bold(item_name),
 					bold(ref_rate_field),
-					bold("net rate"),
+					# //// Neoffice — see the marker above: the English literal net rate is translated before it is injected (2adf53e6fd "fix(i18n): translate the DocType names, labels and composed messages of the shared controllers")
+					bold(_("net rate")),
 					bold(rate),
 					bold(frappe.get_meta("Selling Settings").get_label("validate_selling_price")),
 					get_link_to_form("Selling Settings"),
@@ -487,7 +489,10 @@ class SellingController(StockController):
 			)
 
 			if flt(item.base_net_rate) < flt(last_purchase_rate_in_sales_uom):
-				throw_message(item.idx, item.item_name, last_purchase_rate_in_sales_uom, "last purchase rate")
+				# //// Neoffice — upstream injects an English literal into a translated sentence (never translated); we wrap it in _().
+				throw_message(
+					item.idx, item.item_name, last_purchase_rate_in_sales_uom, _("last purchase rate")
+				)
 
 			is_bundle = check_bundles and not is_stock_item and is_product_bundle(item.item_code)
 			if is_internal_customer or not (is_stock_item or is_bundle):
@@ -503,7 +508,8 @@ class SellingController(StockController):
 					item.idx,
 					item.item_name,
 					valuation_rate,
-					"valuation rate",
+					# //// Neoffice — upstream injects an English literal into a translated sentence (never translated); we wrap it in _() (2adf53e6fd).
+					_("valuation rate"),
 				)
 
 	def make_packed_item_bundles(self):

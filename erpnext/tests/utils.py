@@ -18,6 +18,18 @@ ReportFilters = dict[str, Any]
 ReportName = NewType("ReportName", str)
 
 
+# //// Neoffice — the five mass DELETEs upstream opens this helper with (tabContact, Contact
+# //// Email, Contact Phone, tabAddress, Dynamic Link) are commented out (6eea69ece2, 2026-03-24
+# //// "disable all destructive DELETE statements in test utilities"). Same reason as
+# //// setup/utils.py before_tests(): our instances run tests against the working site, so calling
+# //// this fixture destroyed every contact and address of a live customer.
+# //// TO REVIEW: without the cleanup the helper can now hit a duplicate on re-run — the honest
+# //// fix is a throw-away test site, not a neutered fixture.
+# //// Version-16: upstream removed this helper (create_test_contact_and_address) and
+# //// create_customer_contact; test records come from BootStrapTestData, which deletes nothing. The
+# //// note stays so a mass-deleting fixture is not brought back.
+
+
 def execute_script_report(
 	report_name: ReportName,
 	module: str,
@@ -707,6 +719,12 @@ class BootStrapTestData:
 	def make_company(self):
 		records = load_test_records_for("Company")["Company"]
 		self.make_records(["company_name"], records)
+		# //// Neoffice — added: our Customer also fills an empty Billing Currency from the default company
+		# //// (customer.py, validate), and the many tests that create a customer without one need that
+		# //// company. Upstream 15's before_tests() ran the setup wizard, which set it; version-16 removed
+		# //// that hook. Only set when the site has none.
+		if not frappe.db.get_single_value("Global Defaults", "default_company"):
+			frappe.db.set_single_value("Global Defaults", "default_company", "_Test Company")
 
 	def make_fiscal_year(self):
 		records = [
@@ -2022,6 +2040,9 @@ class BootStrapTestData:
 					)
 
 	def make_customer(self):
+		# //// Neoffice — Billing Currency (default_currency) is mandatory on our Customer, so every record
+		# //// names it. We had added it to selling/doctype/customer/test_records.json, which version-16
+		# //// removed in favour of these records. INR is _Test Company's currency, what upstream assumes.
 		records = [
 			{
 				"customer_group": "_Test Customer Group",
@@ -2029,6 +2050,7 @@ class BootStrapTestData:
 				"customer_type": "Individual",
 				"doctype": "Customer",
 				"territory": "_Test Territory",
+				"default_currency": "INR",
 			},
 			{
 				"customer_group": "_Test Customer Group",
@@ -2036,6 +2058,7 @@ class BootStrapTestData:
 				"customer_type": "Individual",
 				"doctype": "Customer",
 				"territory": "_Test Territory",
+				"default_currency": "INR",
 			},
 			{
 				"customer_group": "_Test Customer Group",
@@ -2043,6 +2066,7 @@ class BootStrapTestData:
 				"customer_type": "Individual",
 				"doctype": "Customer",
 				"territory": "_Test Territory",
+				"default_currency": "INR",
 			},
 			{
 				"customer_group": "_Test Customer Group",
@@ -2050,6 +2074,7 @@ class BootStrapTestData:
 				"customer_type": "Individual",
 				"doctype": "Customer",
 				"territory": "_Test Territory",
+				"default_currency": "INR",
 			},
 			{
 				"customer_group": "_Test Customer Group",
@@ -2057,6 +2082,7 @@ class BootStrapTestData:
 				"customer_type": "Individual",
 				"doctype": "Customer",
 				"territory": "_Test Territory",
+				"default_currency": "INR",
 			},
 			{
 				"customer_group": "_Test Customer Group",
@@ -2064,6 +2090,7 @@ class BootStrapTestData:
 				"customer_type": "Individual",
 				"doctype": "Customer",
 				"territory": "_Test Territory",
+				"default_currency": "INR",
 			},
 			{
 				"customer_group": "_Test Customer Group",
@@ -2080,6 +2107,7 @@ class BootStrapTestData:
 				"customer_type": "Individual",
 				"doctype": "Customer",
 				"territory": "_Test Territory",
+				"default_currency": "INR",
 				"tax_category": "_Test Tax Category 1",
 			},
 			{
@@ -2088,6 +2116,7 @@ class BootStrapTestData:
 				"customer_type": "Individual",
 				"doctype": "Customer",
 				"territory": "_Test Territory",
+				"default_currency": "INR",
 			},
 			{
 				"customer_group": "_Test Customer Group",
@@ -2096,6 +2125,7 @@ class BootStrapTestData:
 				"doctype": "Customer",
 				"is_internal_customer": 1,
 				"territory": "_Test Territory",
+				"default_currency": "INR",
 				"represents_company": "_Test Company with perpetual inventory",
 				"companies": [{"company": "_Test Company with perpetual inventory"}],
 			},
@@ -2105,6 +2135,7 @@ class BootStrapTestData:
 				"customer_type": "Company",
 				"doctype": "Customer",
 				"territory": "_Test Territory",
+				"default_currency": "INR",
 			},
 			{
 				"customer_group": "_Test Customer Group",
@@ -2112,6 +2143,7 @@ class BootStrapTestData:
 				"customer_type": "Individual",
 				"doctype": "Customer",
 				"territory": "_Test Territory",
+				"default_currency": "INR",
 			},
 		]
 		self.make_records(["customer_name"], records)

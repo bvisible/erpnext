@@ -250,7 +250,10 @@ class AccountsController(TransactionBase):
 			against_voucher_outstanding = frappe.get_value(
 				self.doctype, self.return_against, "outstanding_amount"
 			)
-			document_type = "Credit Note" if self.doctype == "Sales Invoice" else "Debit Note"
+			# //// Neoffice — upstream injects the English literals "Credit Note" / "Debit Note" into the
+			# //// translated sentence (develop, v16 and v15.123.0 alike): we translate them before injecting.
+			# //// (The one-_()-per-template fix 8f6095d05f we had cherry-picked came with the merge of v15.123.0.)
+			document_type = _("Credit Note") if self.doctype == "Sales Invoice" else _("Debit Note")
 
 			msg = ""
 			if self.get("update_outstanding_for_self"):
@@ -276,10 +279,19 @@ class AccountsController(TransactionBase):
 
 			if msg:
 				msg += "<br><br>" + _("You can use {0} to reconcile against {1} later.").format(
+					# //// Neoffice — the link label was the English doctype name, shown inside the translated sentence.
+					# //// Frappe 16: get_link_to_form() without a name now translates the doctype itself; upstream's call stays.
 					get_link_to_form("Payment Reconciliation"),
 					get_link_to_form(self.doctype, self.get("return_against")),
 				)
-				frappe.msgprint(msg)
+				# //// Neoffice — the check runs on save and again on submit, and the dialog then said the same
+				# //// paragraph twice, one under the other. A message already waiting to be shown is not queued again.
+				already = [
+					(frappe.parse_json(m) if isinstance(m, str) else m).get("message")
+					for m in frappe.local.message_log or []
+				]
+				if msg not in already:
+					frappe.msgprint(msg)
 
 	def is_negative_grand_total_allowed(self) -> bool:
 		"""Return True if this document may save with a negative grand total.
@@ -1066,8 +1078,12 @@ class AccountsController(TransactionBase):
 
 			for row in self.get("items"):
 				if not row.get(field) and not row.get("delivery_note_packed_item"):
-					msg = f"At Row {row.idx}: The field {bold(label)} is mandatory for internal transfer"
-					frappe.throw(_(msg), title=_("Internal Transfer Reference Missing"))
+					# //// Neoffice — upstream composes the text before translating it (f-string), so the catalogue key changes with every value and
+					# //// never matches (or no _() at all); we use one translatable template per sentence and inject the values afterwards.
+					msg = _("At Row {0}: The field {1} is mandatory for internal transfer").format(
+						row.idx, bold(_(label))
+					)
+					frappe.throw(msg, title=_("Internal Transfer Reference Missing"))
 
 	def validate_inter_company_currency(self):
 		if self.doctype not in COUNTERPART_REFERENCE:
@@ -1174,8 +1190,9 @@ class AccountsController(TransactionBase):
 	def disable_pricing_rule_on_internal_transfer(self):
 		if not self.get("ignore_pricing_rule") and self.is_internal_transfer():
 			self.ignore_pricing_rule = 1
+			# //// Neoffice — upstream injects the raw English DocType name into a translated sentence; we translate the name with _().
 			frappe.msgprint(
-				_("Disabled pricing rules since this {} is an internal transfer").format(self.doctype),
+				_("Disabled pricing rules since this {} is an internal transfer").format(_(self.doctype)),
 				alert=1,
 			)
 
@@ -1188,9 +1205,10 @@ class AccountsController(TransactionBase):
 					tax_updated = True
 
 			if tax_updated:
+				# //// Neoffice — upstream injects the raw English DocType name into a translated sentence; we translate the name with _().
 				frappe.msgprint(
 					_("Disabled tax included prices since this {} is an internal transfer").format(
-						self.doctype
+						_(self.doctype)
 					),
 					alert=1,
 				)
@@ -1343,6 +1361,27 @@ class AccountsController(TransactionBase):
 						ctx.is_subcontracted = self.is_subcontracted
 
 					ret = _get_item_details(ctx, self, for_validate=for_validate, overwrite_warehouse=False)
+
+					# //// Neoffice — a "Discount on Other Item" pricing rule is fetched for
+					# //// the TRIGGER row too (the SQL widens the match and the qty test
+					# //// runs on the trigger), so `ret` carries a discount meant for
+					# //// another row. The desk client skips those values on the trigger
+					# //// (transaction.js, _set_values_for_item_list); this server path
+					# //// copied them onto any new row — a webshop cart discounted the
+					# //// trigger item as well as the offered one. Mirror the client:
+					# //// keep the rule on the row, drop the money.
+					if ret.get("apply_rule_on_other_items"):
+						beneficiaries = json.loads(ret.get("apply_rule_on_other_items")) or []
+						apply_rule_on = ret.get("apply_rule_on") or "item_code"
+						if beneficiaries and item.get(apply_rule_on) not in beneficiaries:
+							for money_field in (
+								"discount_percentage",
+								"discount_amount",
+								"margin_type",
+								"margin_rate_or_amount",
+							):
+								ret.pop(money_field, None)
+
 					if ret.get("pricing_rule_removed"):
 						removed_pricing_rules.update(
 							set(get_applied_pricing_rules(ctx.get("pricing_rules")))
@@ -1647,7 +1686,7 @@ class AccountsController(TransactionBase):
 				"fiscal_year": fiscal_year,
 				"voucher_type": self.doctype,
 				"voucher_no": self.name,
-				"remarks": self.get("remarks") or self.get("remark"),
+				"remarks": args.get("remarks") or self.get("remarks") or self.get("remark"), # //// added args.get("remarks") or
 				"debit": 0,
 				"credit": 0,
 				"debit_in_account_currency": 0,
@@ -2030,17 +2069,28 @@ class AccountsController(TransactionBase):
 		precision_loss = self.get("base_net_total") - flt(
 			self.get("net_total") * self.conversion_rate, self.precision("net_total")
 		)
+		# //// Neoffice — a NEGATIVE precision loss is posted on the other side (69e15141a4, 2025-11-25): upstream
+		# //// always used one side and posted the signed value, so a negative rounding difference unbalanced the GL.
 
-		credit_or_debit = "credit" if self.doctype == "Purchase Invoice" else "debit"
 		against = self.supplier if self.doctype == "Purchase Invoice" else self.customer
 
+		# Fix: handle negative precision_loss correctly by using abs() and choosing the right side
+		# For Purchase Invoice: positive loss = credit, negative loss = debit
+		# For Sales Invoice: positive loss = debit, negative loss = credit
 		if precision_loss:
+			# //// Neoffice — the side follows the sign of the loss (69e15141a4, see above).
+			if self.doctype == "Purchase Invoice":
+				credit_or_debit = "credit" if precision_loss > 0 else "debit"
+			else:
+				credit_or_debit = "debit" if precision_loss > 0 else "credit"
+
 			gl_entries.append(
 				self.get_gl_dict(
 					{
 						"account": round_off_account,
 						"against": against,
-						credit_or_debit: precision_loss,
+						# //// Neoffice — the amount is posted as a positive value on the side chosen above (69e15141a4).
+						credit_or_debit: abs(precision_loss),
 						"cost_center": round_off_cost_center
 						if self.use_company_roundoff_cost_center
 						else self.cost_center or round_off_cost_center,
@@ -2419,14 +2469,16 @@ class AccountsController(TransactionBase):
 
 		return tax_map
 
-	def get_amount_and_base_amount(self, item, enable_discount_accounting):
+	def get_amount_and_base_amount(self, item, enable_discount_accounting, flat_rate=False): # //// added  flat_rate=False
 		amount = item.net_amount
 		base_amount = item.base_net_amount
 
 		if (
-			enable_discount_accounting
+			(enable_discount_accounting # //// added (
 			and self.get("discount_amount")
 			and self.get("additional_discount_account")
+			and not flat_rate) # //// added line
+			or (flat_rate and not self.get("discount_amount"))  # //// added line
 		):
 			# cases where distributed_discount_amount is not patched
 			if not hasattr(self, "__has_distributed_discount_set"):
@@ -2923,9 +2975,10 @@ class AccountsController(TransactionBase):
 					and party_account_currency != self.company_currency
 					and self.currency != party_account_currency
 				):
+					# //// Neoffice — upstream injects the raw English DocType name into a translated sentence; we translate the name with _().
 					frappe.throw(
 						_("Accounting Entry for {0}: {1} can only be made in currency: {2}").format(
-							party_type, party, party_account_currency
+							_(party_type), party, party_account_currency
 						),
 						InvalidCurrency,
 					)

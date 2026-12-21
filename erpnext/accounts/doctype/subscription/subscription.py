@@ -38,6 +38,10 @@ class InvoiceNotCancelled(frappe.ValidationError):
 
 DateTimeLikeObject = str | date
 
+# //// Neoffice — the most periods a subscription that fell behind is billed for in ONE pass (neoffice-maintenance#1556, see
+# //// Subscription.process). A month of a daily plan: a delay shrinks by 31 a night, and no run is asked for hundreds of invoices.
+MAX_CATCH_UP_PERIODS = 31
+
 
 class Subscription(Document):
 	# begin: auto-generated types
@@ -103,7 +107,11 @@ class Subscription(Document):
 		if the end date has been crossed). Stops early when no further invoice is due
 		or an outstanding invoice blocks billing (per `generate_new_invoices_past_due_date`).
 		"""
-		while getdate(self._next_invoice_trigger_date()) <= getdate(nowdate()):
+		# //// Neoffice — the bound of MAX_CATCH_UP_PERIODS applies to the billing at creation too (new in Frappe
+		# //// 16): no request is asked for hundreds of invoices, the nightly pass bills the rest (maintenance#1556).
+		periods = 0
+		while periods < MAX_CATCH_UP_PERIODS and getdate(self._next_invoice_trigger_date()) <= getdate(nowdate()):
+			periods += 1  # //// Neoffice — see above
 			period_start = self.current_invoice_start
 			self.process(posting_date=self._next_invoice_trigger_date())
 
@@ -355,7 +363,11 @@ class Subscription(Document):
 			)
 			unsupported_plans = []
 			for x in subscription_plan_currencies:
-				if x.currency != party_billing_currency:
+				# //// Neoffice — null guard added. Upstream compares the plan currency to the party billing
+				# //// currency straight away, so a Subscription Plan with an empty currency (or a customer with
+				# //// no billing currency) was reported as an "unsupported plan" and blocked the subscription.
+				# //// Origin: none of the commits in v15.89.0..HEAD carries a rationale — TO REVIEW.
+				if x.currency and party_billing_currency and x.currency != party_billing_currency: # //// added x.currency and party_billing_currency and
 					unsupported_plans.append("{}".format(get_link_to_form("Subscription Plan", x.name)))
 
 			if unsupported_plans:
@@ -394,7 +406,12 @@ class Subscription(Document):
 
 		end_date = add_to_date(self.start_date, **billing_cycle_info)
 
-		if self.end_date and getdate(self.end_date) <= getdate(end_date):
+		# //// Neoffice — upstream refuses an end date that is not AFTER the last day of the first billing period (`<=`). A membership
+		# //// paid for one period ends exactly there: a club that does not renew in its members' name seals each one at
+		# //// start + one cycle - 1 day, and that day was refused at creation (or, written around the validation, by a "Subscription
+		# //// failed" every night, neoffice-maintenance#1500). That day is accepted; an earlier one, which would cut the period, is not.
+		# //// To propose upstream.
+		if self.end_date and getdate(self.end_date) < getdate(end_date):
 			frappe.throw(
 				_("Subscription End Date must be after {0} as per the subscription plan").format(end_date)
 			)
@@ -445,12 +462,26 @@ class Subscription(Document):
 
 		invoice = frappe.new_doc(self.invoice_document_type)
 		invoice.company = company
+		# //// Neoffice — carries our `customer_reference` Custom Field from the Subscription onto the
+		# //// generated invoice (f032a768e2, 2024-09-23 "last updates" — the commit gives no rationale,
+		# //// TO REVIEW). It is the reference the customer must quote on the payment; without it the QR
+		# //// invoice and the bank reconciliation lose the link. Both fields are Custom Fields, so this
+		# //// line raises AttributeError on a site that does not have them.
+		# //// Neoffice — customer_reference is a site Custom Field (json_updates / hub config), absent on a
+		# //// bare bench: read it with .get() so invoices can still be generated without it (upstream
+		# //// test_subscription died on AttributeError, 2026-09-04).
+		invoice.customer_reference = self.get("customer_reference")
 		invoice.set_posting_time = 1
 
 		if self.generate_invoice_at == "Beginning of the current subscription period":
 			invoice.posting_date = self.current_invoice_start
 		elif self.generate_invoice_at == "Days before the current subscription period":
-			invoice.posting_date = posting_date or self.current_invoice_start
+			# //// Neoffice — upstream: `invoice.posting_date = posting_date or self.current_invoice_start`.
+			# //// Ours always computes the date the plan asks for ("Days before the current subscription
+			# //// period"), ignoring the posting_date the caller passed — so an invoice generated late (a
+			# //// missed scheduler run, a manual catch-up) is still dated the day it should have been.
+			# //// Origin: c9578a74f6 (2024-02-02 "fix date behaviour"), no further rationale — TO REVIEW.
+			invoice.posting_date = add_days(self.current_invoice_start, -1 * self.number_of_days) # ////posting_date or self.current_invoice_start
 		else:
 			# A period cut short by cancellation is billed on its last day
 			invoice.posting_date = min(
@@ -618,9 +649,22 @@ class Subscription(Document):
 		# that just ended, not the next one.
 		current_period_end = self.current_invoice_end
 
-		if not self.is_current_invoice_generated(
-			self.current_invoice_start, self.current_invoice_end
-		) and self.can_generate_new_invoice(posting_date):
+		# //// Neoffice — a subscription that fell behind is billed up to today, a bounded number of periods per pass
+		# //// (neoffice-maintenance#1556). Upstream bills ONE period per pass, so a daily plan that took five days of delay (an
+		# //// instance switched off, a run that failed, an unpaid invoice that held the gate shut) kept them for ever: each night
+		# //// created the invoice of the period five days back, and the delay never shrank. The loop asks the same gates as the
+		# //// single pass did, before every period (an outstanding invoice still holds it shut), and a period that begins after the
+		# //// end date of the subscription is not billed (upstream let the day after the end through, once).
+		# //// A subscription set to cancel at the end of its period bills that one period only, then upstream's check below
+		# //// (on the snapshot above, merged with v15.123.0) cancels it: the loop would otherwise bill the periods after it.
+		billed = 0
+		while (
+			billed < MAX_CATCH_UP_PERIODS
+			and not (self.cancel_at_period_end and billed)
+			and not self.is_current_invoice_generated(self.current_invoice_start, self.current_invoice_end)
+			and self.can_generate_new_invoice(posting_date)
+			and not (self.end_date and getdate(self.current_invoice_start) > getdate(self.end_date))
+		):
 			self.generate_invoice(posting_date=posting_date)
 			if self.end_date:
 				next_start = add_days(self.current_invoice_end, 1)
@@ -634,9 +678,14 @@ class Subscription(Document):
 					self.save()
 					return
 			self.update_subscription_period(add_days(self.current_invoice_end, 1))
-		elif posting_date and getdate(posting_date) > getdate(self.current_invoice_end):
+			billed += 1  # //// Neoffice — the periods billed in this pass, see above
+
+		# //// Neoffice — upstream's `elif`: the period only rolls forward when nothing was billed in this pass
+		if not billed and posting_date and getdate(posting_date) > getdate(self.current_invoice_end):
+			# //// Neoffice — Frappe 16: upstream's own condition, the period does not move past the end date.
 			if not (self.end_date and getdate(self.current_invoice_end) >= getdate(self.end_date)):
 				self.update_subscription_period()
+		# //// END Neoffice ////
 
 		if self.cancel_at_period_end and (
 			getdate(posting_date) >= getdate(current_period_end)
@@ -655,21 +704,40 @@ class Subscription(Document):
 		if self.has_outstanding_invoice() and not self.generate_new_invoices_past_due_date:
 			return False
 
-		posting = getdate(posting_date)
-		trigger = getdate(self._next_invoice_trigger_date())
-
-		if posting < trigger:
-			return False
-
-		# Cap the late-fire window at one billing cycle past the period end so a
-		# multi-year gap doesn't retroactively bill cycle after cycle in one call.
-		billing_cycle_info = self.get_billing_cycle_data()
-		if billing_cycle_info:
-			upper = getdate(add_to_date(self.current_invoice_end, **billing_cycle_info))
+		# //// Neoffice — Frappe 16: upstream now tests `>=` too (`_next_invoice_trigger_date`), the same three
+		# //// dates as ours below, and also caps the late window at one billing cycle past the period end. That
+		# //// cap is left out: it refuses the old periods of a delayed subscription, and `process()` would then
+		# //// roll past them unbilled; its loop (MAX_CATCH_UP_PERIODS) bounds a pass (neoffice-maintenance#1556).
+		if self.generate_invoice_at == "Beginning of the current subscription period" and (
+				# //// Neoffice — the three date tests in this method were changed from `==` to `>=`. The
+				# //// change predates the root commit e8aaf3e9d7 (2026-02-02), where this repository's
+				# //// history was squashed, so git no longer holds who wrote it or why; the SHAs an earlier
+				# //// marker pass cited here (c9578a74f6, c2a51c7b50) exist in no repository.
+				# //// Upstream only generates an invoice on the EXACT day, and
+				# //// process() only rolls the period forward once its END has passed — so a scheduler that
+				# //// missed the boundary day (instance down, backlog, an outstanding invoice holding the
+				# //// gate shut) skips that period and never lands on a boundary again: the subscription
+				# //// stops billing for good. Ours catches up one period per run, and generate_invoice()
+				# //// dates the invoice on the day it should have had. The re-indentation of the surrounding
+				# //// conditions is ours too and will conflict cosmetically.
+				# //// The `or self.is_new_subscription()` escape that sat on this line (same origin) is
+				# //// dropped: it was only ever reached when posting_date < current_invoice_start — a period
+				# //// that has NOT started — so it billed a future or trialling subscription on the day it
+				# //// was created, with a posting_date in the future (measured 2026-09-04 on a throwaway
+				# //// site: start_date = today + 1 month gave a 900 invoice dated 2026-10-04 issued on
+				# //// 2026-09-04; a trial gave one dated 2026-10-05). A subscription created mid-period is
+				# //// unaffected — posting_date >= current_invoice_start already holds for it.
+				getdate(posting_date) >= getdate(self.current_invoice_start) # //// changed from == to >=
+		):
+			return True
+		elif self.generate_invoice_at == "Days before the current subscription period" and (
+				getdate(posting_date) >= getdate(add_days(self.current_invoice_start, -1 * self.number_of_days)) # //// changed from == to >=
+		):
+			return True
+		elif getdate(posting_date) >= getdate(self.current_invoice_end): # //// changed from == to >=
+			return True
 		else:
-			upper = getdate(self.current_invoice_end)
-
-		return posting <= upper
+			return False
 
 	def is_current_invoice_generated(
 		self,
@@ -727,6 +795,21 @@ class Subscription(Document):
 			order_by="from_date asc",
 		)
 
+	# //// Neoffice — added together with the `>=` gate above, before the 2026-02-02 history squash
+	# //// (root commit e8aaf3e9d7): can_generate_new_invoice() called it, so without it every
+	# //// subscription run died on AttributeError. No upstream equivalent.
+	# //// It is no longer wired into the invoice gate (2026-09-04): there it only fired on a period
+	# //// that had not started, and billed future and trialling subscriptions. Kept as a helper —
+	# //// a Server Script or a report may call it — but nothing in the apps does today.
+	def is_new_subscription(self) -> bool:
+		"""
+		Returns True if this subscription has never generated any invoice yet.
+		"""
+		return not frappe.db.exists(
+			self.invoice_document_type,
+			{"subscription": self.name, "docstatus": ("<", 2)}
+		)
+
 	@staticmethod
 	def is_paid(invoice: Document) -> bool:
 		"""
@@ -756,15 +839,29 @@ class Subscription(Document):
 		if self.status == "Cancelled":
 			frappe.throw(_("subscription is already cancelled."), InvoiceCancelled)
 
-		to_generate_invoice = (
-			True
-			if self.status == "Active"
-			and self.generate_invoice_at != "Beginning of the current subscription period"
-			else False
+		# //// Neoffice — upstream (unchanged at v15.121.0) bills the consumed part of the current period
+		# //// on cancellation unless it was billed up front, but it only exempts "Beginning of the current
+		# //// subscription period" although get_items_from_plans above already treats "Days before the
+		# //// current subscription period" as prepaid too (is_prepaid=1, no proration). Cancelling an
+		# //// Active "Days before" subscription therefore billed the residual window a second time, at
+		# //// full plan price (measured: 108.10 CHF for a single day of a 100 CHF/month plan); 318 of the
+		# //// fleet's 371 subscriptions use that mode, so both prepaid modes are exempted here. From
+		# //// f032a768e2 (2024-09-23, "last updates", no reason recorded) to 2026-09-04 this condition was
+		# //// inverted (`status != "Active"`, second half commented out): it produced parasitic full-price
+		# //// invoices on non-Active subscriptions instead — tracker #207. To be proposed upstream.
+		to_generate_invoice = self.status == "Active" and self.generate_invoice_at not in (
+			"Beginning of the current subscription period",
+			"Days before the current subscription period",
 		)
 		self.status = "Cancelled"
 		self.cancelation_date = nowdate()
 
+		# //// Neoffice — upstream compares the two dates raw: cancelation_date is the nowdate() string
+		# //// just assigned while current_invoice_start is a datetime.date whenever the document was
+		# //// loaded from the database (any server-side caller: scripts, NORA tools, the theme's dunning
+		# //// test), so "str >= date" raised TypeError there. The desk button never saw it because
+		# //// run_doc_method rebuilds the document from the client JSON, where both are strings.
+		# //// Neoffice — Frappe 16: upstream now compares the two with getdate() too.
 		if to_generate_invoice and getdate(self.cancelation_date) >= getdate(self.current_invoice_start):
 			self.generate_invoice(self.current_invoice_start, self.cancelation_date)
 
@@ -872,3 +969,6 @@ def process_all(subscription: list, posting_date: DateTimeLikeObject | None = No
 		except frappe.ValidationError:
 			frappe.db.rollback()
 			sub.log_error("Subscription failed")
+			# //// Neoffice — committed here: the rollback of the next failed subscription took this row with it,
+			# //// so a night of four failures logged only the last one (neoffice-maintenance#2153).
+			frappe.db.commit()

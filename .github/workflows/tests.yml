@@ -1,0 +1,52 @@
+name: Tests
+# Fleet CI for the erpnext fork — on demand only (the suite takes hours; the
+# nightly proof is the product forks' CI, which benches on this fork).
+# Typical use: test an upstream PR branch from here, against upstream frappe:
+#   gh api -X POST repos/bvisible/erpnext/actions/workflows/tests.yml/dispatches -f ref=version-15 \
+#     -f "inputs[app_ref]=fix/my-branch" -f "inputs[upstream_preview]=true" \
+#     -f "inputs[test_args]=--module erpnext.accounts.doctype.subscription.test_subscription"
+on:
+  workflow_dispatch:
+    inputs:
+      app_ref:
+        description: "Branch or sha of this repo to test (default: the dispatched ref)"
+        required: false
+        default: ""
+      upstream_preview:
+        description: "Bench on upstream frappe/frappe instead of our fork (true for an upstream PR branch)"
+        type: boolean
+        required: false
+        default: false
+      test_args:
+        description: "Args for bench run-tests (e.g. --module erpnext.accounts.doctype.subscription.test_subscription)"
+        required: false
+        default: ""
+      # //// Neoffice — the whole suite runs about two hours in one process: the reusable workflow's 45-minute default
+      # //// cancelled it. A full run asks for more (GitHub's ceiling for a job is 360) (maintenance#2648).
+      timeout_minutes:
+        description: "Ceiling of the build + tests job, in minutes (45 by default; the whole suite needs about 180)"
+        type: number
+        required: false
+        default: 45
+concurrency:
+  group: tests-${{ github.ref }}-${{ inputs.app_ref }}
+  cancel-in-progress: false
+jobs:
+  ci:
+    uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
+    with:
+      app: erpnext
+      # //// Neoffice — payments installed first, as upstream's own CI does (.github/helper/install.sh): since
+      # //// v15.125.0 the test-record walk reaches Payment Gateway, a doctype of payments, and the whole run
+      # //// stopped before its first test ("DocType Payment Gateway not found", run 43472565858, maintenance#2648).
+      install_apps: payments
+      app_ref: ${{ inputs.app_ref || '' }}
+      upstream_preview: ${{ inputs.upstream_preview || false }}
+      erpnext_bootstrap: false   # erpnext IS the app under test: its own before_tests runs
+      skip_build: true            # no app build: erpnext ships no SPA
+      build_frappe_assets: true   # tests that queue an e-mail inline the CSS through frappe's assets.json
+      test_args: ${{ inputs.test_args || '' }}
+      # //// Neoffice — see the input above. fromJSON: a dispatched input arrives as text ('340'), and the reusable
+      # //// workflow's number input refused it ("Unexpected value '340'", the run of 13.11 never started).
+      tests_timeout_minutes: ${{ fromJSON(inputs.timeout_minutes || 45) }}
+    secrets: inherit

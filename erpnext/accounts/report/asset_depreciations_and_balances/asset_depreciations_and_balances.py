@@ -183,6 +183,9 @@ def get_asset_categories_for_grouped_by_category(filters):
 	return query.run(as_dict=True)
 
 
+	# //// Neoffice — Frappe 16: upstream builds this report with the query builder, which binds the asset category and
+	# //// asset filters (GHSA-q65v-fm9p-9vh3, neoffice-maintenance#2648). Our version-15 added the two bound values to the
+	# //// parameters of the raw SQL (the lines marked "see above"); they left with the raw SQL.
 def get_assets_for_grouped_by_category(filters):
 	asset = frappe.qb.DocType("Asset")
 	gl_entry = frappe.qb.DocType("GL Entry")

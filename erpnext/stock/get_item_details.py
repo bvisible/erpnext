@@ -1371,6 +1371,14 @@ def insert_item_price(ctx: ItemDetailsCtx):
 	if not ctx.price_list or not ctx.rate or ctx.is_internal_supplier or ctx.is_internal_customer:
 		return
 
+	# //// Neoffice — a generic item never takes a price from a document, whichever side (quotation, invoice, purchase):
+	# the two Stock Settings checkboxes would otherwise record the amount of the last document on it, and the
+	# next document would start from it. Condition to drop: none, unless the tag convention is retired.
+	from erpnext.stock.doctype.item.item import is_generic_item
+
+	if is_generic_item(ctx.item_code):  # //// Frappe 16: `args` is `ctx` here
+		return
+
 	stock_settings = frappe.get_cached_doc("Stock Settings")
 
 	if (
@@ -2068,6 +2076,12 @@ def apply_price_list_on_item(ctx, doc=None):
 		item_details = get_price_list_rate(ctx, item_doc)
 
 	if not source_row:
+		# //// Neoffice — a pricing rule works out its discount on args.price_list_rate (apply_price_discount_rule), which
+		# //// is still the OLD rate the form sent; _get_item_details hands the looked-up rate to the rules, this path did
+		# //// not, so a 10 % rule came back as 10 % of the old price after a price list change (neoffice-maintenance#1073).
+		# //// Frappe 16: the `args` of the lines above is `ctx` here.
+		if item_details.get("price_list_rate") is not None:
+			ctx.price_list_rate = item_details.price_list_rate
 		item_details.update(get_pricing_rule_for_item(ctx, doc=doc))
 
 	return item_details

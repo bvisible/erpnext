@@ -147,6 +147,7 @@ erpnext.PointOfSale.PastOrderSummary = class {
 
 	get_discount_html(doc) {
 		if (doc.discount_amount) {
+			////<div>Discount (${doc.additional_discount_percentage} %)</div> modified to <div>${__('Discount')}</div>
 			return `<div class="summary-row-wrapper">
 						<div>${__("Discount")} (${doc.additional_discount_percentage} %)</div>
 						<div>${format_currency(doc.discount_amount, doc.currency)}</div>
@@ -168,12 +169,19 @@ erpnext.PointOfSale.PastOrderSummary = class {
 
 		let taxes_html = doc.taxes
 			.map((t) => {
-				return `
-				<div class="tax-row">
-					<div class="tax-label">${frappe.utils.escape_html(t.description)}</div>
-					<div class="tax-value">${format_currency(t.tax_amount_after_discount_amount, doc.currency)}</div>
-				</div>
-			`;
+				//// Neoffice — added filter (cb4d19e0e7, 2023-12-22 "fixes for pos receipt"): upstream prints
+				//// every tax row of the invoice, so a zero-rate line (exempt goods, a 0 % template) printed a
+				//// "0.00" tax row on the customer receipt. Note the shape: the arrow function now returns
+				//// `undefined` for the skipped rows, which .join("") swallows.
+				//// Frappe 16: upstream labels every row with its description alone now (no more « @ rate % » of ours15's base).
+				if(t.tax_amount_after_discount_amount > 0) { //// added if condition
+					return `
+					<div class="tax-row">
+						<div class="tax-label">${frappe.utils.escape_html(t.description)}</div>
+						<div class="tax-value">${format_currency(t.tax_amount_after_discount_amount, doc.currency)}</div>
+					</div>
+				`;
+				} ////
 			})
 			.join("");
 
@@ -181,6 +189,7 @@ erpnext.PointOfSale.PastOrderSummary = class {
 	}
 
 	get_grand_total_html(doc) {
+		//// <div>${format_currency(doc.grand_total, doc.currency)}</div> to ${format_currency(doc.rounded_total, doc.currency)}
 		return `<div class="summary-row-wrapper grand-total">
 					<div>${__("Grand Total")}</div>
 					<div>${format_currency(doc.grand_total, doc.currency)}</div>
@@ -239,6 +248,16 @@ erpnext.PointOfSale.PastOrderSummary = class {
 		});
 
 		this.$summary_container.on("click", ".email-btn", () => {
+			////
+			//// Neoffice — added (9978ab08c5, 2025-11-24): upstream opens the e-mail dialog with an empty
+			//// body, so whoever mailed a receipt had to type one. Pre-fills a translatable greeting with
+			//// the customer name; the strings live in the app PO catalogues.
+			let content = __("Hello {0},\n\nThank you for your purchase.\nPlease find attached the receipt.\n\nBest regards,\n{1}", [
+				this.doc.customer || "",
+				this.doc.owner || "",
+			]);
+			this.email_dialog.fields_dict.content.set_value(content);
+			////
 			this.email_dialog.fields_dict.email_id.set_value(this.customer_email);
 			this.email_dialog.show();
 		});
@@ -254,14 +273,56 @@ erpnext.PointOfSale.PastOrderSummary = class {
 
 	print_receipt() {
 		const frm = this.events.get_frm();
-		frappe.utils.print(
-			this.doc.doctype,
-			this.doc.name,
-			frm.pos_print_format,
-			this.doc.letter_head,
-			this.doc.language || frappe.boot.lang
-		);
-	}
+		
+		//// Neoffice — print_receipt() rewritten (3527861548, 2025-04-29 "add support CloudPRNT
+		//// printer"): upstream always calls frappe.utils.print, i.e. the browser print dialog. Ours
+		//// first reads the POS Profile: if a CloudPRNT printer is configured (our Custom Fields
+		//// cloudprnt_printer / cloudprnt_printer_name), the ticket is pushed to it through the
+		//// `cloudprnt` app and nothing opens on screen — a till printer must print without a dialog.
+		//// Falls back to upstream's behaviour when no printer is set.
+		//// Cross-app dependency: erpnext calls cloudprnt.api.print_pos_invoice — guard or move out at
+		//// the merge; on a site without the CloudPRNT app the call fails and no ticket is printed.
+		//// Get pos profil config
+		frappe.call({
+			method: "erpnext.selling.page.point_of_sale.point_of_sale.get_pos_profile_data",
+			args: { pos_profile: cur_pos.pos_profile },
+			callback: ({ message: profile }) => {
+				//// Check if a CloudPRNT printer is configured
+				if(profile.cloudprnt_printer) {
+					//// Use CloudPRNT for printing
+					frappe.call({
+						method: 'cloudprnt.api.print_pos_invoice',
+						args: {
+							invoice_name: this.doc.name,
+							printer: profile.cloudprnt_printer_name
+						},
+						callback: function(r) {
+							if (r.message && r.message.success) {
+								frappe.show_alert({
+									message: __('Ticket sent to CloudPRNT printer'),
+									indicator: 'green'
+								}, 5);
+							} else {
+								frappe.show_alert({
+									message: __('Error during printing: ') + (r.message ? r.message.message : ''),
+									indicator: 'red'
+								}, 5);
+							}
+						}
+					});
+				} else {
+					//// Use standard printing if no CloudPRNT printer is configured
+					frappe.utils.print(
+						this.doc.doctype,
+						this.doc.name,
+						frm.pos_print_format,
+						this.doc.letter_head,
+						this.doc.language || frappe.boot.lang
+					);
+				}
+			},
+		});
+	} 
 
 	attach_shortcuts() {
 		const ctrl_label = frappe.utils.is_mac() ? "⌘" : "Ctrl";
@@ -299,40 +360,52 @@ erpnext.PointOfSale.PastOrderSummary = class {
 		const doc = this.doc || frm.doc;
 		const print_format = frm.pos_print_format;
 
-		frappe.call({
-			method: "frappe.core.doctype.communication.email.make",
-			args: {
-				recipients: recipients,
-				subject: __(frm.meta.name) + ": " + doc.name,
-				content: content ? content : __(frm.meta.name) + ": " + doc.name,
-				doctype: doc.doctype,
-				name: doc.name,
-				send_email: 1,
-				print_format,
-				sender_full_name: frappe.user.full_name(),
-				_lang: doc.language,
-			},
-			callback: (r) => {
-				if (!r.exc) {
-					frappe.utils.play_sound("email");
-					if (r.message["emails_not_sent_to"]) {
-						frappe.msgprint(
-							__("Email not sent to {0} (unsubscribed / disabled)", [
-								frappe.utils.escape_html(r.message["emails_not_sent_to"]),
-							])
-						);
+		//// Neoffice — the whole send_email() body is wrapped in a Company e-mail lookup (f032a768e2,
+		//// 2024-09-23 "last updates" — no rationale in the commit, TO REVIEW). Upstream sends the
+		//// receipt as the logged-in cashier (sender_full_name: frappe.user.full_name(), default
+		//// sender); ours sends it as the COMPANY, from the company e-mail address, so the customer gets
+		//// a receipt from the shop and not from an employee. The dialog fields are also cleared and the
+		//// dialog closed after a successful send. Quote style and formatting differ throughout — a
+		//// prettier-only diff on top of the real change.
+		frappe.db.get_value('Company', doc.company, 'email', (r) => { //// added to get company email
+			frappe.call({
+				method: "frappe.core.doctype.communication.email.make",
+				args: {
+					recipients: recipients,
+					subject: __(frm.meta.name) + ': ' + doc.name,
+					content: content ? content : __(frm.meta.name) + ': ' + doc.name,
+					doctype: doc.doctype,
+					name: doc.name,
+					send_email: 1,
+					print_format,
+					sender_full_name: frm.doc.company, //// sender_full_name: frappe.user.full_name(),
+					sender: r.email, ////
+					_lang: doc.language
+				},
+				callback: r => {
+					if (!r.exc) {
+						frappe.utils.play_sound("email");
+						if (r.message["emails_not_sent_to"]) {
+							frappe.msgprint(__(
+								"Email not sent to {0} (unsubscribed / disabled)",
+								[ frappe.utils.escape_html(r.message["emails_not_sent_to"]) ]
+							));
+						} else {
+							frappe.show_alert({
+								message: __("Email sent successfully."),
+								indicator: 'green'
+							});
+						}
+						//// clear fields after sending email
+						this.email_dialog.set_values({ email_id: "", content: "" });
+						this.email_dialog.hide();
 					} else {
-						frappe.show_alert({
-							message: __("Email sent successfully."),
-							indicator: "green",
-						});
+						//// Neoffice — the dialog is emptied after a mail, and an error is said in a message (see above).
+						frappe.msgprint(__("There were errors while sending email. Please try again."));
 					}
-					this.email_dialog.hide();
-				} else {
-					frappe.msgprint(__("There were errors while sending email. Please try again."));
 				}
-			},
-		});
+			});
+		}); ////
 	}
 
 	add_summary_btns(map) {

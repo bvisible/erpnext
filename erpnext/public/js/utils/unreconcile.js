@@ -100,11 +100,20 @@ erpnext.accounts.unreconcile_payment = {
 					read_only: 1,
 				},
 			];
+			//// Neoffice — the allocations table of the Unreconcile dialog is made writable (read_only: 0,
+			//// upstream 1) by 1c82f0adea (2025-03-18 "read_only 1 => 0"). Users must be able to pick which
+			//// allocations to undo instead of unreconciling the whole payment.
+			//// TO REVIEW: the commit gives no rationale and `cannot_add_rows: true` is kept, so the intent
+			//// was to allow editing existing rows only — confirm the server side honours what is edited.
+			/// read_only 1 => 0
 			let unreconcile_dialog_fields = [
 				{
 					label: __("Allocations"),
 					fieldname: "allocations",
 					fieldtype: "Table",
+					//// Neoffice — the allocations can be edited before unreconciling (1c82f0adea, 2025-03-18): upstream shows
+					//// them read-only, so a partial unreconciliation could not be chosen.
+					//// Frappe 16: upstream removed `read_only` itself (backport #59517), so our line is no longer needed.
 					fields: child_table_fields,
 					cannot_add_rows: true,
 				},

@@ -734,7 +734,9 @@ def validate_accounts_can_be_merged(old_account: Account, new_account: Account):
 			msg=_(
 				"Merging is only possible if following properties are same in both records. Is Group, Root Type, Company, Account Currency and, for ledger accounts, Account Type"
 			),
-			title=("Invalid Accounts"),
+			# //// Neoffice — upstream passes an English literal as the title (never translated); we wrap it in _()
+			# //// (e31719c0d8 "fix(i18n): translate composed messages, titles and injected types in accounts doctypes and reports").
+			title=_("Invalid Accounts"),
 			exc=InvalidAccountMergeError,
 		)
 

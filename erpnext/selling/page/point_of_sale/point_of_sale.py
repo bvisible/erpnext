@@ -6,6 +6,7 @@ import json
 
 import frappe
 from frappe.query_builder import Criterion, DocType, Order
+from frappe.query_builder.functions import Count  # //// Neoffice — has_items
 from frappe.utils import cint, get_datetime
 from frappe.utils.nestedset import get_root_of
 
@@ -13,6 +14,9 @@ from erpnext.accounts.doctype.pos_invoice.pos_invoice import get_item_group, get
 from erpnext.accounts.doctype.pos_profile.pos_profile import get_child_nodes, get_item_groups
 from erpnext.stock.get_item_details import get_conversion_factor
 from erpnext.stock.utils import scan_barcode
+# //// Neoffice — import added for the promotional-price lookup in get_items() below
+# //// (c319057093, 2023-11-08 "Update point_of_sale for promo price").
+from erpnext.utilities.product import get_price # //// added import
 
 
 def search_by_term(search_term, warehouse, price_list):
@@ -162,11 +166,19 @@ def get_common_ancestor_item_group(item_groups: list[str]) -> str:
 
 
 @frappe.whitelist()
-def get_items(start, page_length, price_list, item_group, pos_profile, search_term=""):
+# //// Neoffice — signature and body extended. Upstream:
+# ////   get_items(start, page_length, price_list, item_group, pos_profile, search_term="")
+# //// Ours adds `customer` BEFORE search_term (so any positional caller breaks — pos_item_
+# //// selector.js passes keywords, marked there) and reads the POS Profile `company` as well,
+# //// because get_price() needs it. Reason: the till must show the PROMOTIONAL price a Pricing
+# //// Rule gives this customer group, not the bare price list rate (c319057093 / 1a6ccdb835,
+# //// 2023-11-08; 7ecd583775, 2025-03-25 "Fix bug price"). The item.variant_of column and the
+# //// per-item attributes added below feed the variant lines shown in the selector and the cart.
+def get_items(start, page_length, price_list, item_group, pos_profile, customer=None, search_term=""):
 	check_pos_profile_access(pos_profile)
 
-	warehouse, hide_unavailable_items = frappe.db.get_value(
-		"POS Profile", pos_profile, ["warehouse", "hide_unavailable_items"]
+	warehouse, hide_unavailable_items, company = frappe.db.get_value( # //// added , company
+		"POS Profile", pos_profile, ["warehouse", "hide_unavailable_items", "company"] # //// , "company"
 	)
 
 	result = []
@@ -191,6 +203,7 @@ def get_items(start, page_length, price_list, item_group, pos_profile, search_te
 		.where((item_group_dt.lft >= lft) & (item_group_dt.rgt <= rgt))
 	)
 
+	# //// added select item.variant_of
 	query = (
 		frappe.qb.from_(item)
 		.select(
@@ -200,6 +213,8 @@ def get_items(start, page_length, price_list, item_group, pos_profile, search_te
 			item.stock_uom,
 			item.image.as_("item_image"),
 			item.is_stock_item,
+			# //// Neoffice — variant_of, for the variant attributes of get_items (see its marker)
+			item.variant_of,
 			item.sales_uom,
 		)
 		.where(
@@ -269,6 +284,28 @@ def get_items(start, page_length, price_list, item_group, pos_profile, search_te
 			if sales_uom_price:
 				item_uom_price = sales_uom_price
 
+		# //// Neoffice — added block, no upstream equivalent (c319057093, 2023-11-08; 7ecd583775,
+		# //// 2025-03-25): resolves the Pricing Rule price for this item and this customer group and
+		# //// returns it as `promo_price`, which pos_item_selector.js renders struck-through next to the
+		# //// list price. `-1` is the "no promotion" sentinel.
+		# //// TO REVIEW: a bare `except Exception` turns any pricing failure into `-1` (a silent wrong
+		# //// price rather than an error), get_price() is called once PER ITEM of the page — one Pricing
+		# //// Rule resolution per row — and frappe.log_error() is called with a single argument, so the
+		# //// message lands in the 140-char title field and is truncated.
+		# //// added - Get promotional pricing
+		promo_price = None
+		try:
+			customer_group = None
+			if customer:
+				customer_group = frappe.db.get_value("Customer", customer, "customer_group")
+			promo = get_price(item.item_code, price_list, customer_group, company, from_pos=True)
+			if promo:
+				promo_price = float(promo.get('price_list_rate')) if promo.get('formatted_mrp') else '-1'
+		except Exception as e:
+			frappe.log_error(f"Error getting pricing for {item.item_code}: {str(e)}")
+			promo_price = '-1'
+		# ////
+
 		if item_prices and not item_uom_price:
 			item_uom = item_prices[0].get("uom")
 			item_uom_price = item_prices[0]
@@ -281,16 +318,31 @@ def get_items(start, page_length, price_list, item_group, pos_profile, search_te
 		if item_uom_price and item_uom != item_uom_price.get("uom"):
 			item_uom_price.price_list_rate = item_uom_price.price_list_rate * item_conversion_factor
 
-		result.append(
-			{
-				**item,
-				"price_list_rate": item_uom_price.get("price_list_rate"),
-				"currency": item_uom_price.get("currency"),
-				"uom": item_uom,
-				"batch_no": item_uom_price.get("batch_no"),
-			}
-		)
+		# //// Neoffice — upstream appends the plain dict inline; ours adds `promo_price` (above) and,
+		# //// for a variant item, its Item Variant Attribute rows, so the till can show "Colour: red /
+		# //// Size: M" under the item name (1a6ccdb835, 2023-11-08 "added attributes var").
+		# //// TO REVIEW: one extra query per variant item on every page of the item grid.
+		# //// Create result dict with all data including promo and variants
+		item_data = {
+			**item,
+			"price_list_rate": item_uom_price.get("price_list_rate"),
+			"currency": item_uom_price.get("currency"),
+			"uom": item_uom,
+			"batch_no": item_uom_price.get("batch_no"),
+			"promo_price": promo_price
+		}
 
+		# Add variant-specific data if applicable
+		if item.variant_of:
+			attributes = frappe.get_all(
+				"Item Variant Attribute",
+				fields=["attribute", "attribute_value"],
+				filters={"parent": item.item_code},
+			)
+			item_data.update({"attributes": attributes})
+
+		result.append(item_data)
+		# ////
 	return {"items": result}
 
 
@@ -644,3 +696,64 @@ def get_customer_recent_transactions(customer):
 
 	invoices = order_results_by_posting_date(sales_invoices + pos_invoices)
 	return invoices
+
+
+# ////
+# //// Neoffice — added endpoint, no upstream equivalent: counts the sellable items of an Item
+# //// Group for this POS Profile, so the item-group buttons added to the selector
+# //// (pos_item_selector.js, marked there) only show groups that actually have something to sell.
+# //// TO REVIEW: the selector calls it once per group, sequentially, every time the group list is
+# //// redrawn.
+@frappe.whitelist()
+def has_items(item_group, pos_profile):
+	# //// Neoffice — the same POS Profile gate upstream put on every other endpoint of this page
+	# //// (aea326869b, merged with v15.123.0): only who may use the profile may count its items.
+	check_pos_profile_access(pos_profile)
+
+	warehouse, hide_unavailable_items, company = frappe.db.get_value( # ////
+		"POS Profile", pos_profile, ["warehouse", "hide_unavailable_items", "company"] # ////
+	)
+
+	if not frappe.db.exists("Item Group", item_group):
+		item_group = get_root_of("Item Group")
+
+	lft, rgt = frappe.db.get_value("Item Group", item_group, ["lft", "rgt"])
+
+	# //// Frappe 16: upstream turned get_item_group_condition into a query builder criterion (None when the profile
+	# //// restricts no group), so the count is a query too. It selects what the version-15 SQL selected.
+	item = frappe.qb.DocType("Item")
+	item_group_dt = frappe.qb.DocType("Item Group")
+	item_group_subquery = (
+		frappe.qb.from_(item_group_dt)
+		.select(item_group_dt.name)
+		.where((item_group_dt.lft >= cint(lft)) & (item_group_dt.rgt <= cint(rgt)))
+	)
+
+	query = (
+		frappe.qb.from_(item)
+		.select(Count(item.name))
+		.where(
+			(item.disabled == 0)
+			& (item.has_variants == 0)
+			& (item.is_sales_item == 1)
+			& (item.is_fixed_asset == 0)
+			& (item.item_group.isin(item_group_subquery))
+		)
+	)
+
+	item_group_condition = get_item_group_condition(pos_profile, item)
+	if item_group_condition is not None:
+		query = query.where(item_group_condition)
+
+	if hide_unavailable_items:
+		bin_dt = frappe.qb.DocType("Bin")
+		query = (
+			query.join(bin_dt)
+			.on(bin_dt.item_code == item.name)
+			.where((bin_dt.warehouse == warehouse) & (bin_dt.actual_qty > 0))
+		)
+
+	item_count = query.run()
+
+	return {'count': item_count[0][0]}
+# ////

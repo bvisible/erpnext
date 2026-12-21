@@ -1,3 +1,5 @@
+//// Neoffice — this file also lost its final newline (a5f79d75b3, 2025-02-26 "update neov2"):
+//// expect a last-line merge conflict with no content behind it.
 erpnext.PointOfSale.Controller = class {
 	constructor(wrapper) {
 		this.wrapper = $(wrapper).find(".layout-main-section");
@@ -214,6 +216,36 @@ erpnext.PointOfSale.Controller = class {
 				});
 			}
 		});
+
+		//// Neoffice — added, with show_customer_created_notification() below (5da3935a2d, 2025-11-26
+		//// "notify POS when customer created from POS Viewer"): the shopper can fill in their own
+		//// details on the customer-facing screen (www/pos-viewer), and the till is told in realtime so
+		//// the cashier can attach the new customer to the sale in progress. No upstream equivalent.
+		// Listen for customer created from POS Viewer
+		frappe.realtime.on(`customer_created_${this.pos_opening}`, (data) => {
+			this.show_customer_created_notification(data);
+		});
+	}
+
+	show_customer_created_notification(data) {
+		const me = this;
+		frappe.show_alert({
+			message: __("New customer created: {0}", [data.customer_name]),
+			indicator: "blue",
+		}, 10);
+
+		frappe.confirm(
+			__("A new customer <b>{0}</b> has been created from the customer display.<br><br>Do you want to select this customer for the current sale?", [data.customer_name]),
+			() => {
+				// User clicked "Yes"
+				if (me.cart && me.cart.customer_field) {
+					me.cart.customer_field.set_value(data.customer);
+				}
+			},
+			() => {
+				// User clicked "No" - do nothing
+			}
+		);
 	}
 
 	check_outdated_pos_opening_entry() {
@@ -594,12 +626,33 @@ erpnext.PointOfSale.Controller = class {
 		}
 		return frappe.run_serially([
 			() => frappe.dom.freeze(),
+			//// Neoffice — the customer display (pos-viewer) is cleared with a thank-you on a new sale (064a6df140).
+			() => this.clear_pos_viewer_cart(true), // Signal sale completed
 			() => this.make_invoice_frm(this.settings.frm_doctype),
 			() => this.set_pos_profile_data(),
 			() => this.set_pos_profile_status(),
 			() => this.cart.load_invoice(),
 			() => frappe.dom.unfreeze(),
 		]);
+	}
+
+	//// Neoffice — added, called from the new-order sequence above (064a6df140, 2025-11-26
+	//// "clear cart display on new sale with thank you message"): tells the customer-facing screen
+	//// that the sale is over, so it clears the cart and shows the thank-you message instead of
+	//// keeping the previous shopper's basket on display. No upstream equivalent.
+	clear_pos_viewer_cart(sale_completed = false) {
+		// Clear POS Viewer cart when starting a new sale
+		if (this.pos_opening) {
+			frappe.call({
+				method: 'erpnext.www.pos-viewer.index.clear_cart_data',
+				args: {
+					pos_opening_entry: this.pos_opening,
+					sale_completed: sale_completed
+				},
+				freeze: false,
+				async: true
+			});
+		}
 	}
 
 	make_invoice_frm(doctype) {
@@ -728,6 +781,16 @@ erpnext.PointOfSale.Controller = class {
 			this.frm.set_value("set_warehouse", this.settings.warehouse);
 		}
 		let item_row = undefined;
+
+		//// Neoffice — added fallback: upstream leaves set_warehouse to whatever the POS Invoice was
+		//// created with, and an invoice opened before the profile had loaded went out with no
+		//// warehouse, so stock was never moved. Origin: none of the commits in v15.89.0..HEAD states a
+		//// rationale (TO REVIEW).
+		//// if this.frm.doc.set_warehouse is not set yet, then set it from pos profile settings
+		if (!this.frm.doc.set_warehouse) {
+			this.frm.doc.set_warehouse = this.settings.warehouse;
+		}
+
 		try {
 			let { field, value, item } = args;
 			item_row = this.get_item_from_frm(item);
@@ -765,11 +828,278 @@ erpnext.PointOfSale.Controller = class {
 				if (!item_code) return;
 
 				if (rate == undefined || rate == 0) {
-					frappe.show_alert({
-						message: __("Price is not set for the item."),
-						indicator: "orange",
+					//// Neoffice — the whole "Set Item Price" dialog below replaces upstream's three lines
+					//// (`frappe.show_alert({message: __("Price is not set for the item."), indicator: "orange"});
+					//// frappe.utils.play_sound("error");`). Upstream simply refuses an item with no price; in a
+					//// shop that sells unpriced goods (bulk, repairs, second-hand) that blocks the sale, so ours
+					//// asks for the price at the till instead — numpad, keyboard entry, Enter to confirm — and adds
+					//// the item with the rate typed, forcing it back after the server recalculation.
+					//// Built by 7eea61c52e (2025-12-06 "block zero-price only tickets and prompt for price entry")
+					//// then fifteen same-day fixes (ff5fa58951, a8eb3450d3, 500cc692d1, b3c15ee609, 3a3ffac716,
+					//// e7e92fb21b, 621fa6f581, 78c2b5196f, d9ef54a8f7, 209e5d277c, 761e2b20ea, f8cfe6378a,
+					//// e036cdd662, 901bf0d5cc) about ONE symptom: Enter submitted the item twice, because Frappe's
+					//// own Enter hotkey on the dialog fired alongside ours. Hence the _submitted / _price_dialog_
+					//// open latches, the capture-phase handlers and the removed data-hotkey.
+					//// TO REVIEW at the merge: that accumulation is worth rewriting once rather than re-applying;
+					//// the add-to-cart body is duplicated verbatim between primary_action and the keydown handler.
+					//// Our block runs to the end of the numpad click handler.
+					// Prevent multiple dialogs from opening for the same item
+					if (this._price_dialog_open) {
+						return;
+					}
+					this._price_dialog_open = true;
+
+					//// Show dialog with numpad to enter price for zero-rate items
+					const me = this;
+					const currency = me.frm.doc.currency;
+
+					const d = new frappe.ui.Dialog({
+						title: __('Set Item Price'),
+						fields: [
+							{
+								fieldtype: 'HTML',
+								fieldname: 'price_display',
+								options: `
+									<div class="price-input-container" style="text-align: center; margin-bottom: 15px;">
+										<div style="font-size: 12px; color: var(--gray-600); margin-bottom: 5px;">${__('This item has no price. Please enter the selling price.')}</div>
+										<div class="price-display" style="font-size: 32px; font-weight: bold; padding: 15px; background: var(--gray-100); border-radius: 8px; display: flex; align-items: center; justify-content: center;">
+											<span style="margin-right: 8px;">${currency}</span>
+											<input type="text" class="price-input" value="0.00"
+												style="font-size: 32px; font-weight: bold; border: none; background: transparent; width: 120px; text-align: center; outline: none;"
+												inputmode="decimal" autocomplete="off">
+										</div>
+									</div>
+								`
+							},
+							{
+								fieldtype: 'HTML',
+								fieldname: 'numpad_container'
+							}
+						],
+						primary_action_label: __('Add to Cart'),
+						primary_action: () => {
+							// Prevent double submission
+							if (d._submitted) {
+								return;
+							}
+							d._submitted = true;
+
+							// Get value from input field or from numpad
+							const input_val = d.$wrapper.find('.price-input').val();
+							const entered_rate = flt(input_val || d.price_value || 0);
+							if (entered_rate > 0) {
+								d.hide();
+								// Create new item with the entered rate and add directly
+								const new_item_with_rate = {
+									item_code, batch_no,
+									rate: entered_rate,
+									uom,
+									[field]: value,
+									stock_uom
+								};
+								new_item_with_rate["use_serial_batch_fields"] = 1;
+								new_item_with_rate["warehouse"] = me.settings.warehouse;
+
+								const item_row = me.frm.add_child("items", new_item_with_rate);
+								me.trigger_new_item_events(item_row).then(() => {
+									// Force the entered rate after backend recalculation
+									frappe.model.set_value(item_row.doctype, item_row.name, 'rate', entered_rate);
+									me.update_cart_html(item_row);
+									frappe.dom.unfreeze();
+								});
+							} else {
+								d._submitted = false;
+								frappe.show_alert({
+									message: __("Price must be greater than zero."),
+									indicator: "red"
+								});
+							}
+						}
 					});
-					frappe.utils.play_sound("error");
+					//// Neoffice — price entry for a zero-rate item (ff5fa58951 and the nine fixes of 2025-12-06): an item
+					//// sold at a price typed at the till opens a dialog with a numpad, keyboard input and a clear button,
+					//// one dialog at a time, Enter submitting once. Upstream adds a zero-price line.
+
+					// Initialize price value
+					d.price_value = 0;
+					d.price_string = "";
+
+					// Reset flag when dialog is closed (by any means)
+					d.onhide = () => {
+						me._price_dialog_open = false;
+					};
+
+					// Create numpad after dialog is shown
+					d.show();
+
+					// Build numpad in the container
+					const $numpad_container = d.$wrapper.find('[data-fieldname="numpad_container"]');
+					$numpad_container.html(`
+						<div class="pos-numpad-container" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; max-width: 280px; margin: 0 auto;">
+							<button class="btn btn-default numpad-btn" data-value="7" style="height: 50px; font-size: 18px; font-weight: bold;">7</button>
+							<button class="btn btn-default numpad-btn" data-value="8" style="height: 50px; font-size: 18px; font-weight: bold;">8</button>
+							<button class="btn btn-default numpad-btn" data-value="9" style="height: 50px; font-size: 18px; font-weight: bold;">9</button>
+							<button class="btn btn-default numpad-btn" data-value="4" style="height: 50px; font-size: 18px; font-weight: bold;">4</button>
+							<button class="btn btn-default numpad-btn" data-value="5" style="height: 50px; font-size: 18px; font-weight: bold;">5</button>
+							<button class="btn btn-default numpad-btn" data-value="6" style="height: 50px; font-size: 18px; font-weight: bold;">6</button>
+							<button class="btn btn-default numpad-btn" data-value="1" style="height: 50px; font-size: 18px; font-weight: bold;">1</button>
+							<button class="btn btn-default numpad-btn" data-value="2" style="height: 50px; font-size: 18px; font-weight: bold;">2</button>
+							<button class="btn btn-default numpad-btn" data-value="3" style="height: 50px; font-size: 18px; font-weight: bold;">3</button>
+							<button class="btn btn-default numpad-btn" data-value="." style="height: 50px; font-size: 18px; font-weight: bold;">.</button>
+							<button class="btn btn-default numpad-btn" data-value="0" style="height: 50px; font-size: 18px; font-weight: bold;">0</button>
+							<button class="btn btn-danger numpad-btn" data-value="clear" style="height: 50px; font-size: 22px; font-weight: bold;">×</button>
+						</div>
+					`);
+
+					// Get input element
+					const $price_input = d.$wrapper.find('.price-input');
+
+					// Function to update display from string
+					const updateDisplay = () => {
+						d.price_value = flt(d.price_string) || 0;
+						$price_input.val(d.price_value.toFixed(2));
+					};
+
+					// Set focus using Frappe dialog's onshow event and multiple fallback attempts
+					d.onshow = function() {
+						// Multiple attempts to ensure focus works
+						$price_input[0].focus();
+						$price_input[0].select();
+						setTimeout(() => {
+							$price_input[0].focus();
+							$price_input[0].select();
+						}, 100);
+						setTimeout(() => {
+							$price_input[0].focus();
+							$price_input[0].select();
+						}, 300);
+					};
+					// Trigger onshow now since dialog is already shown
+					d.onshow();
+
+					// Handle Enter key on keydown (fires before keypress)
+					$price_input.on('keydown', function(e) {
+						if (e.which === 13 || e.keyCode === 13) {
+							e.preventDefault();
+							e.stopPropagation();
+							e.stopImmediatePropagation();
+							// Direct call to submit instead of clicking button
+							if (!d._submitted) {
+								d._submitted = true;
+								// Read price directly from input (handles keyboard input that didn't trigger 'input' event)
+								const input_val = $price_input.val().replace(/,/g, '.');
+								const entered_rate = flt(input_val) || 0;
+								if (entered_rate > 0) {
+									d.hide();
+									// Use same logic as primary_action button
+									const new_item_with_rate = {
+										item_code, batch_no,
+										rate: entered_rate,
+										uom,
+										[field]: value,
+										stock_uom
+									};
+									new_item_with_rate["use_serial_batch_fields"] = 1;
+									new_item_with_rate["warehouse"] = me.settings.warehouse;
+
+									const item_row = me.frm.add_child("items", new_item_with_rate);
+									me.trigger_new_item_events(item_row).then(() => {
+										// Force the entered rate after backend recalculation
+										frappe.model.set_value(item_row.doctype, item_row.name, 'rate', entered_rate);
+										me.update_cart_html(item_row);
+										frappe.dom.unfreeze();
+									});
+								} else {
+									frappe.show_alert({
+										message: __("Please enter a price greater than 0"),
+										indicator: "orange"
+									});
+									d._submitted = false;
+								}
+							}
+							return false;
+						}
+					});
+
+					// Block non-numeric keys at keypress level (allows only numbers, period, comma)
+					$price_input.on('keypress', function(e) {
+						// Allow: backspace, delete, tab, escape, enter
+						if ([8, 9, 13, 27, 46].includes(e.which)) {
+							return true;
+						}
+						// Allow: numbers (48-57), period (46), comma (44)
+						const char = String.fromCharCode(e.which);
+						if (!/[0-9.,]/.test(char)) {
+							e.preventDefault();
+							return false;
+						}
+						return true;
+					});
+
+					// Handle direct keyboard input - sanitize on input
+					$price_input.on('input', function() {
+						// Allow numbers, period and comma; convert comma to period
+						let val = $(this).val().replace(/,/g, '.').replace(/[^0-9.]/g, '');
+						// Only allow one decimal point
+						const parts = val.split('.');
+						if (parts.length > 2) {
+							val = parts[0] + '.' + parts.slice(1).join('');
+						}
+						// Limit to 2 decimal places
+						if (parts.length === 2 && parts[1].length > 2) {
+							val = parts[0] + '.' + parts[1].substring(0, 2);
+						}
+						$(this).val(val);
+						d.price_string = val;
+						d.price_value = flt(val) || 0;
+					});
+
+					// Format on blur
+					$price_input.on('blur', function() {
+						$(this).val(d.price_value.toFixed(2));
+					});
+
+					// Disable Frappe's default Enter key handling for this dialog
+					// by removing the primary button's data-hotkey attribute and preventing default
+					d.$wrapper.find('.btn-primary-dark').removeAttr('data-hotkey');
+
+					// Block Enter key at dialog level to prevent any unwanted behavior
+					d.$wrapper.on('keydown', function(e) {
+						if (e.which === 13 || e.keyCode === 13) {
+							// Only allow our input handler to process Enter
+							if (!$(e.target).hasClass('price-input')) {
+								e.preventDefault();
+								e.stopPropagation();
+							}
+						}
+					});
+
+					// Handle numpad clicks
+					$numpad_container.on('click', '.numpad-btn', function() {
+						const btn_value = $(this).data('value');
+
+						if (btn_value === 'clear') {
+							d.price_string = "";
+						} else if (btn_value === '.') {
+							// Only add decimal if not already present
+							if (!d.price_string.includes('.')) {
+								d.price_string += d.price_string ? '.' : '0.';
+							}
+						} else {
+							// Limit decimal places to 2
+							const parts = d.price_string.split('.');
+							if (parts.length === 2 && parts[1].length >= 2) {
+								return; // Don't add more digits after 2 decimal places
+							}
+							d.price_string += btn_value;
+						}
+
+						updateDisplay();
+						$price_input.focus();
+					});
+
+//// Neoffice — upstream's refusal of an item without a price (alert, error sound) gives way to the price dialog above.
+
 					return;
 				}
 				const new_item = { item_code, batch_no, rate, uom, [field]: value, stock_uom };
@@ -853,6 +1183,45 @@ erpnext.PointOfSale.Controller = class {
 	update_cart_html(item_row, remove_item) {
 		this.cart.update_item_html(item_row, remove_item);
 		this.cart.update_totals_section(this.frm);
+
+		//// Neoffice — added, no upstream equivalent (33e5705d01, 2025-11-05 "Add POS Viewer external
+		//// cart display feature"): every cart change is pushed to the customer-facing second screen,
+		//// both through the cache endpoint (erpnext/www/pos-viewer/index.py, added file) for the
+		//// polling fallback and through a realtime event for the live path.
+		// Publish real-time event for external POS viewer
+		if (this.pos_opening) {
+			const cart_data = {
+				pos_opening_entry: this.pos_opening,
+				customer: this.frm.doc.customer,
+				customer_name: this.frm.doc.customer_name,
+				posting_date: this.frm.doc.posting_date,
+				posting_time: this.frm.doc.posting_time,
+				currency: this.frm.doc.currency,
+				items: this.frm.doc.items,
+				total_qty: this.frm.doc.total_qty,
+				total: this.frm.doc.total,
+				net_total: this.frm.doc.net_total,
+				total_taxes_and_charges: this.frm.doc.total_taxes_and_charges,
+				discount_amount: this.frm.doc.discount_amount,
+				grand_total: this.frm.doc.grand_total,
+				rounded_total: this.frm.doc.rounded_total,
+				timestamp: new Date().toISOString()
+			};
+
+			// Send to cache for POS viewer
+			frappe.call({
+				method: 'erpnext.www.pos-viewer.index.update_cart_data',
+				args: {
+					pos_opening_entry: this.pos_opening,
+					cart_data: JSON.stringify(cart_data)
+				},
+				freeze: false,
+				async: true
+			});
+
+			// Also publish via WebSocket (if available)
+			frappe.realtime.publish(`pos_cart_updated_${this.pos_opening}`, cart_data);
+		}
 	}
 
 	check_serial_batch_selection_needed(item_row) {

@@ -10,11 +10,18 @@ source_link = "https://github.com/frappe/erpnext"
 app_logo_url = "/assets/erpnext/images/erpnext-logo.svg"
 app_home = "/desk/home"
 
+# //// Neoffice — the ERPNext tile of the apps screen is re-branded "Neoffice" with our own icon
+# //// (96793653c0 / 3b2f73290e / 81294e7f4f, 2025 "Update hooks.py"): customers buy Neoffice, not
+# //// ERPNext, so the app switcher must not show a foreign product name and logo.
+# //// Note the cross-app asset path: the image lives in /assets/frappe/images/, i.e. it is
+# //// shipped by our frappe fork, not by erpnext — moving or renaming it there breaks this tile.
+# //// Upstream keeps "ERPNext" + erpnext-logo-blue.png; take ours at the merge.
 add_to_apps_screen = [
 	{
 		"name": app_name,
-		"logo": "/assets/erpnext/images/erpnext-logo.svg",
-		"title": app_title,
+		# //// Neoffice — our logo and name on the apps screen (see above).
+		"logo": "/assets/frappe/images/icon-logiciel-erp-gestion-business-app.jpg",
+		"title": "Neoffice",
 		"route": app_home,
 		"setup_wizard_text": "Let's give your business a home.",
 		"has_permission": "erpnext.check_app_permission",
@@ -388,6 +395,11 @@ has_permission = {
 	"Project Update": "erpnext.controllers.linked_company_permission.has_permission",
 	"*": "erpnext.stock.doctype.company_restriction.company_restriction.has_inherited_permission",
 }
+
+# //// Neoffice — neoffice-maintenance#3150: a User Permission on a party bounds its Dynamic Links too
+for _doctype in ("Contact", "Address", "Quotation", "Opportunity", "Subscription", "Payment Entry"):
+	permission_query_conditions[_doctype] = "erpnext.accounts.party_user_permissions.get_permission_query_conditions"
+	has_permission[_doctype] = "erpnext.accounts.party_user_permissions.has_permission"
 
 has_website_permission = {
 	"Sales Order": "erpnext.controllers.website_list_for_contact.has_website_permission",

@@ -313,11 +313,22 @@ def item_query(
 	candidate_cond = ""
 	candidates = get_item_search_candidates(txt, searched_fields)
 	if candidates is not None:
+		# //// Neoffice — Frappe 16: upstream can narrow the search to the candidates of its Item search index, which
+		# //// knows nothing of supplier part numbers: the items found by theirs are added, or the index would drop them.
+		candidates = list(candidates) + frappe.get_all(
+			"Item Supplier", filters={"supplier_part_no": ["like", f"%{txt}%"]}, pluck="parent"
+		)
 		if not candidates:
 			return [] if as_dict else ()
 
 		candidate_cond = "and tabItem.name in %(candidates)s"
 
+	# //// Neoffice — the Item link search also matches the SUPPLIER part number (a47ceb00bb,
+	# //// 2024-03-05 "add supplier part ref in item search"): upstream searches item code, item name,
+	# //// the barcode table and (under 50 000 items) the description. Our buyers type the reference
+	# //// printed on the supplier's invoice, which is `Item Supplier.supplier_part_no`.
+	# //// TO REVIEW: the sub-select runs on every keystroke of every Item link field on the site.
+	# //// added or tabItem.item_code IN (select parent from `tabItem Supplier` where supplier_part_no LIKE %(txt)s)
 	# nosemgrep: frappe-semgrep-rules.rules.security.frappe-sql-format-injection
 	return frappe.db.sql(
 		"""select
@@ -328,6 +339,8 @@ def item_query(
 			and tabItem.has_variants=0
 			and (tabItem.end_of_life > %(today)s or ifnull(tabItem.end_of_life, '0000-00-00')='0000-00-00')
 			and ({scond} or tabItem.item_code IN (select parent from `tabItem Barcode` where barcode LIKE %(txt)s)
+			-- //// Neoffice — the supplier part number search, see the marker above the query
+			or tabItem.item_code IN (select parent from `tabItem Supplier` where supplier_part_no LIKE %(txt)s)
 				{description_cond})
 			{fcond} {mcond} {candidate_cond} {allowed_items_cond} {company_cond}
 		order by
@@ -918,6 +931,18 @@ def get_expense_account(doctype, txt, searchfield, start, page_len, filters):
 		acc.is_group.eq(0),
 		acc.disabled.eq(0),
 	]
+	# //// Neoffice — widened (e44c5deb5f, 2025-07-07 "Allow all accounts for Purchase Invoice Item"): upstream
+	# //// offers Profit and Loss accounts plus a few account types, which rules out the balance-sheet accounts a
+	# //// Swiss purchase invoice legitimately books to (asset purchases, prepayments). For a Purchase Invoice Item,
+	# //// every non-group, enabled account of the company is offered: the same call without upstream's or_filters
+	# //// (it applies the user's permissions as upstream's does). Carried onto upstream's permission-aware get_list
+	# //// at the merge with v15.129.0, as a branch before it so that upstream's call stays as it is.
+	# //// TO REVIEW: the caller is read from `frappe.form_dict` (the HTTP request), so the widening does not
+	# //// apply from Python, and it depends on the client sending `reference_doctype`.
+	# //// Frappe 16: upstream builds a list of conditions; its first one is the Profit and Loss / account type restriction.
+	if frappe.form_dict.get("reference_doctype") == "Purchase Invoice Item":
+		condition.pop(0)
+
 	if txt:
 		condition.append(acc.name.like(f"%{txt}%"))
 

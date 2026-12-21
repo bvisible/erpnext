@@ -395,6 +395,18 @@ class Project(Document):
 			flt(self.total_costing_amount)
 			+ flt(self.total_purchase_cost)
 			+ flt(self.get("total_consumed_material_cost", 0))
+			# //// Neoffice - expense claims added. Upstream totals hours, purchases
+			# //// and consumed material and stops there, so a submitted Expense
+			# //// Claim booked against a project raises no cost at all and the
+			# //// margin comes out higher than the job really made. In the trades
+			# //// this is not a rounding: travel, disposal, parking and tolls are
+			# //// systematic, and our own neoffice_activity/expense_claim.py books
+			# //// them here on purpose.
+			# //// The field is `total_expense_claim`, a Custom Field hrms adds and
+			# //// hrms itself keeps up to date on submit/cancel -- `get()` with a
+			# //// default keeps this safe on an instance without hrms.
+			# //// Drop this once upstream counts them (nothing suggests it will).
+			+ flt(self.get("total_expense_claim", 0))
 		)
 
 		self.gross_margin = flt(self.total_billed_amount) - expense_amount
@@ -415,6 +427,16 @@ class Project(Document):
 		)
 
 	def update_purchase_costing(self):
+		# //// Neoffice — the expense lines of Journal Entries booked against the project are part of the
+		# //// purchase cost. Upstream rebuilds `total_purchase_cost` from the invoice items alone, on every
+		# //// purchase invoice, stock receipt and project save, so the amount a Journal Entry hook added
+		# //// incrementally was wiped by the next rebuild (a 100 entry showed 100, one project save later 0).
+		# //// Counting them in the rebuild itself is the only place that survives. Small expenses in the
+		# //// trades (taxis, petty cash, recurring subscriptions) are routinely booked by Journal Entry.
+		# //// Drop this once upstream counts them (nothing suggests it will).
+		# //// Neoffice — added method, see update_purchase_costing().
+		# //// Frappe 16: upstream moved the rebuild to `costing/queries.py`, so the added method now lives there
+		# //// (`ProjectCostQueries.journal_entry_expenses`) and `purchase_cost` counts it, for this total and the Costing tab.
 		self.total_purchase_cost = ProjectCostQueries(self.name).purchase_cost()
 
 	def update_sales_amount(self):

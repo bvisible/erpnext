@@ -501,13 +501,21 @@ class POSInvoice(SalesInvoice):
 				(not d.use_serial_batch_fields and not d.serial_and_batch_bundle)
 				or (d.use_serial_batch_fields and serial_no_missing)
 			):
-				error_msg = f"Row #{d.idx}: Please select Serial No. for item {bold(d.item_code)}"
+				# //// Neoffice — upstream composes the text before translating it (f-string), so the catalogue key changes with every value and
+				# //// never matches (or no _() at all); we use one translatable template per sentence and inject the values afterwards.
+				error_msg = _("Row #{0}: Please select Serial No. for item {1}").format(
+					d.idx, bold(d.item_code)
+				)
 
 			elif d.get("has_batch_no") and (
 				(not d.use_serial_batch_fields and not d.serial_and_batch_bundle)
 				or (d.use_serial_batch_fields and not d.batch_no)
 			):
-				error_msg = f"Row #{d.idx}: Please select Batch No. for item {bold(d.item_code)}"
+				# //// Neoffice — upstream composes the text before translating it (f-string), so the catalogue key changes with every value and
+				# //// never matches (or no _() at all); we use one translatable template per sentence and inject the values afterwards.
+				error_msg = _("Row #{0}: Please select Batch No. for item {1}").format(
+					d.idx, bold(d.item_code)
+				)
 
 		if error_msg:
 			frappe.throw(error_msg, title=_("Serial / Batch Bundle Missing"), as_list=True)
@@ -990,12 +998,25 @@ def get_stock_availability(item_code, warehouse):
 			frappe.throw(_("Not permitted for {0}").format(warehouse), frappe.PermissionError)
 	if frappe.db.get_value("Item", item_code, "is_stock_item"):
 		is_stock_item = True
+		# //// Neoffice — upstream returns `bin_qty - pos_sales_qty` (Bin.actual_qty minus the quantity
+		# //// held by other open POS invoices). Ours also subtracts Bin.reserved_qty (cc230d59a1,
+		# //// 2023-11-08 "add total_reserved_qty in calc stock POS"; reworked by 1173e7b64c, 2025-12-15
+		# //// "include reserved_qty in POS stock availability calculation"): stock already promised to a
+		# //// submitted Sales Order was still offered at the till, so the shop sold the same unit twice.
+		# //// Upstream 15.125.0 subtracts Bin.reserved_stock (Stock Reservation Entries) instead. A v15 reservation is
+		# //// always made for a Sales Order, so it is already counted in reserved_qty: get_bin_and_reserved_qty() holds
+		# //// the larger of the two, never their sum. bin_data stays upstream's, for its negative-stock rule below.
 		bin_data = get_bin_data(item_code, warehouse)
-		bin_qty = flt(bin_data.actual_qty) - flt(bin_data.reserved_stock)
+		bin_qty, reserved_qty = get_bin_and_reserved_qty(item_code, warehouse)
 		pos_sales_qty = get_pos_reserved_qty(item_code, warehouse)
+		# //// Neoffice — available = actual - held for Sales Orders (see above) - POS reserved
+		available_qty = bin_qty - reserved_qty - pos_sales_qty
 
+		# //// Neoffice — the till may sell the actual qty less what Sales Orders reserve (1173e7b64c, 2025-12-15,
+		# //// "include reserved_qty in POS stock availability"): upstream ignored the reservations, so a till sold
+		# //// goods already promised to an order. Upstream's negative-stock rule of 15.125.0 is kept as it is.
 		return (
-			bin_qty - pos_sales_qty,
+			available_qty,
 			is_stock_item,
 			is_negative_stock_allowed_in_pos(item_code, bin_data.reserved_stock),
 		)
@@ -1014,9 +1035,14 @@ def get_bundle_availability(bundle_item_code, warehouse):
 
 	bundle_bin_qty = 1000000
 	for item in product_bundle.items:
-		item_bin_qty = get_bin_qty(item.item_code, warehouse)
+		# //// Neoffice — same reserved_qty deduction for Product Bundles (1173e7b64c, 2025-12-15):
+		# //// upstream divides the raw Bin.actual_qty by the bundle line qty.
+		item_bin_qty, item_reserved_qty = get_bin_and_reserved_qty(item.item_code, warehouse)
+		# Available = actual - reserved (Sales Order)
+		item_available = item_bin_qty - item_reserved_qty
 
-		max_available_bundles = item_bin_qty / item.qty
+		# //// Neoffice — a bundle is limited by its items' stock less what Sales Orders reserve (1173e7b64c).
+		max_available_bundles = item_available / item.qty
 		if bundle_bin_qty > max_available_bundles and frappe.get_value(
 			"Item", item.item_code, "is_stock_item"
 		):
@@ -1048,6 +1074,30 @@ def is_negative_stock_allowed_in_pos(item_code, reserved_stock):
 		return True
 
 	return flt(reserved_stock) <= 0 and is_negative_stock_allowed(item_code=item_code)
+
+
+# //// Neoffice — added function (1173e7b64c, 2025-12-15): the actual AND the reserved quantity of a Bin. Until the
+# //// merge of v15.124.1 get_bin_qty itself returned this pair, which broke any caller expecting upstream's number
+# //// (get_product_bundle_stock_availability, new in 15.123, raised a TypeError on every bundle line of a POS
+# //// Invoice). get_bin_qty is upstream's again; only the callers of ours ask for the pair.
+# //// Neoffice — merge with 15.125.0: the quantity held is the larger of reserved_qty (what submitted Sales Orders still
+# //// have to deliver) and reserved_stock (what Stock Reservation Entries hold, upstream's new deduction). A v15 Stock
+# //// Reservation Entry is always made against a Sales Order, so its quantity is part of reserved_qty: summing both would
+# //// take the same units off the till twice.
+def get_bin_and_reserved_qty(item_code, warehouse):
+	"""Get actual_qty and the quantity held for Sales Orders from Bin."""
+	bin_data = frappe.db.sql(
+		"""select actual_qty, reserved_qty, reserved_stock from `tabBin`
+		where item_code = %s and warehouse = %s
+		limit 1""",
+		(item_code, warehouse),
+		as_dict=1,
+	)
+
+	if bin_data:
+		row = bin_data[0]
+		return flt(row.actual_qty), max(flt(row.reserved_qty), flt(row.reserved_stock))
+	return 0, 0
 
 
 def get_pos_reserved_qty(item_code, warehouse):

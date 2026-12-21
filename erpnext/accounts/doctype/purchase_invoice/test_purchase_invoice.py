@@ -44,6 +44,10 @@ from erpnext.stock.tests.test_utils import StockTestMixin
 from erpnext.tests.utils import ERPNextTestSuite
 
 
+# //// Neoffice — remember the value found, put back in tearDownClass.
+# //// Neoffice — put back the value this class found (the setting's default is 1), not 0: upstream's 0
+# //// stayed for every later class. Not carried on version-16 (the two lines above): upstream sets the
+# //// value in setUp now and ERPNextTestSuite.tearDown rolls every test back, so nothing stays.
 class TestPurchaseInvoice(ERPNextTestSuite, StockTestMixin):
 	def setUp(self):
 		unlink_payment_on_cancel_of_invoice()

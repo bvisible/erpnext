@@ -1,108 +1,71 @@
 {
- "app": "erpnext",
- "charts": [
-  {
-   "chart_name": "Project Summary",
-   "label": "Project Summary"
-  }
- ],
- "content": "[{\"id\": \"a26c8edf16\", \"type\": \"onboarding\", \"data\": {\"onboarding_name\": \"Projects Onboarding\", \"col\": 12}}, {\"id\": \"7da431fdc9\", \"type\": \"chart\", \"data\": {\"chart_name\": \"Project Summary\", \"col\": 12}}, {\"id\": \"e8d82ebeb8\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Open Projects\", \"col\": 4}}, {\"id\": \"69ce81d0bd\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Non Completed Tasks\", \"col\": 4}}, {\"id\": \"c7432e7d92\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Timesheet Working Hours\", \"col\": 4}}, {\"id\": \"prjcard000\", \"type\": \"card\", \"data\": {\"card_name\": \"Project Reports\", \"col\": 4}}]",
+ "charts": [],
+ "content": "[{\"id\":\"-KvJ53OdoI\",\"type\":\"header\",\"data\":{\"text\":\"<span class=\\\"h4\\\"><b>Accès rapide</b></span>\",\"col\":12}},{\"id\":\"RuFsq8p2nT\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Task\",\"col\":3}},{\"id\":\"DiSvRAYpsx\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Project\",\"col\":3}},{\"id\":\"MsP1RLa-5V\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Timesheet\",\"col\":3}},{\"id\":\"-190EN-lbA\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Project Billing Summary\",\"col\":3}},{\"id\":\"uIfo3DR2xN\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Report\",\"col\":3}},{\"id\":\"Z2xvCz15gs\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Dashboard\",\"col\":3}},{\"id\":\"IKbsAu8PaC\",\"type\":\"spacer\",\"data\":{\"col\":12}},{\"id\":\"DvWOEHbQm2\",\"type\":\"header\",\"data\":{\"text\":\"<span class=\\\"h4\\\"><b>Menu</b></span>\",\"col\":12}},{\"id\":\"AMyopgsd6P\",\"type\":\"card\",\"data\":{\"card_name\":\"Projects\",\"col\":4}},{\"id\":\"6pTTZS_2Xx\",\"type\":\"chart\",\"data\":{\"chart_name\":\"Open Projects\",\"col\":8}},{\"id\":\"kV5qL66-0f\",\"type\":\"card\",\"data\":{\"card_name\":\"Time Tracking\",\"col\":4}},{\"id\":\"RdjHgfU-zb\",\"type\":\"card\",\"data\":{\"card_name\":\"Reports\",\"col\":4}},{\"id\":\"tsW2jj_sjy\",\"type\":\"card\",\"data\":{\"card_name\":\"Settings\",\"col\":4}}]",
  "creation": "2020-03-02 15:46:04.874669",
  "custom_blocks": [],
  "docstatus": 0,
  "doctype": "Workspace",
  "for_user": "",
  "hide_custom": 0,
- "icon": "folder-kanban",
- "idx": 1,
+ "icon": "project",
+ "idx": 0,
  "is_hidden": 0,
  "label": "Projects",
- "links": [
-  {
-   "hidden": 0,
-   "is_query_report": 0,
-   "label": "Project Reports",
-   "link_count": 5,
-   "onboard": 0,
-   "type": "Card Break"
-  },
-  {
-   "hidden": 0,
-   "is_query_report": 1,
-   "label": "Project Summary",
-   "link_count": 0,
-   "link_to": "Project Summary",
-   "link_type": "Report",
-   "onboard": 0,
-   "type": "Link"
-  },
-  {
-   "hidden": 0,
-   "is_query_report": 1,
-   "label": "Timesheet Billing Summary",
-   "link_count": 0,
-   "link_to": "Timesheet Billing Summary",
-   "link_type": "Report",
-   "onboard": 0,
-   "type": "Link"
-  },
-  {
-   "hidden": 0,
-   "is_query_report": 1,
-   "label": "Daily Timesheet Summary",
-   "link_count": 0,
-   "link_to": "Daily Timesheet Summary",
-   "link_type": "Report",
-   "onboard": 0,
-   "type": "Link"
-  },
-  {
-   "hidden": 0,
-   "is_query_report": 1,
-   "label": "Delayed Tasks Summary",
-   "link_count": 0,
-   "link_to": "Delayed Tasks Summary",
-   "link_type": "Report",
-   "onboard": 0,
-   "type": "Link"
-  },
-  {
-   "hidden": 0,
-   "is_query_report": 1,
-   "label": "Project wise Stock Tracking",
-   "link_count": 0,
-   "link_to": "Project wise Stock Tracking",
-   "link_type": "Report",
-   "onboard": 0,
-   "type": "Link"
-  }
- ],
- "modified": "2026-10-04 23:30:00.000000",
+ "links": [],
+ "modified": "2024-05-14 22:31:13.248128",
  "modified_by": "Administrator",
  "module": "Projects",
  "name": "Projects",
- "number_cards": [
-  {
-   "label": "Open Projects",
-   "number_card_name": "Open Projects"
-  },
-  {
-   "label": "Non Completed Tasks",
-   "number_card_name": "Non Completed Tasks"
-  },
-  {
-   "label": "Timesheet Working Hours",
-   "number_card_name": "Timesheet Working Hours"
-  }
- ],
+ "number_cards": [],
  "owner": "Administrator",
  "parent_page": "",
  "public": 1,
  "quick_lists": [],
- "restrict_to_domain": "",
+ "restrict_to_domain": "Gestion",
  "roles": [],
  "sequence_id": 11.0,
- "shortcuts": [],
+ "shortcuts": [
+  {
+   "color": "Grey",
+   "doc_view": "List",
+   "label": "Learn Project Management",
+   "type": "URL",
+   "url": "https://school.frappe.io/lms/courses/project-management?utm_source=in_app"
+  },
+  {
+   "color": "Blue",
+   "format": "{} Assigned",
+   "label": "Task",
+   "link_to": "Task",
+   "stats_filter": "{\n    \"_assign\": [\"like\", '%' + frappe.session.user + '%'],\n    \"status\": \"Open\"\n}",
+   "type": "DocType"
+  },
+  {
+   "color": "Blue",
+   "format": "{} Open",
+   "label": "Project",
+   "link_to": "Project",
+   "stats_filter": "{\n    \"status\": \"Open\"\n}",
+   "type": "DocType"
+  },
+  {
+   "label": "Timesheet",
+   "link_to": "Timesheet",
+   "type": "DocType"
+  },
+  {
+   "label": "Project Billing Summary",
+   "link_to": "Project Billing Summary",
+   "type": "Report"
+  },
+  {
+   "label": "Dashboard",
+   "link_to": "Project",
+   "type": "Dashboard"
+  }
+ ],
+ "title": "Projects",
+ "app": "erpnext",
  "sidebar_items": [
   {
    "child": 0,
@@ -347,6 +310,5 @@
   }
  ],
  "standard": 1,
- "title": "Projects",
  "type": "Workspace"
 }

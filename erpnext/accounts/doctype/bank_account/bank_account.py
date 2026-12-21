@@ -74,6 +74,13 @@ class BankAccount(Document):
 			self.validate_account()
 
 	def validate_account(self):
+		# //// Neoffice — NEUTRALISED since a528cdd49b (2025-03-17, "remove frappe throw in bank account"):
+		# //// upstream throws when a second company Bank Account points at the same GL Account; ours accepts
+		# //// it, as before the merge. The commit gives no reason beyond its subject: to review (several Bank
+		# //// Accounts on one GL account, e.g. an IBAN and a QR-IBAN?). An early return keeps upstream's code
+		# //// below untouched, so a later upstream change to it conflicts instead of passing silently.
+		# //// Frappe 16: upstream now checks the account's company and type in this same method; those two
+		# //// checks are new in 16 and stay active, the return only skips the "already used" throw below.
 		account = frappe.get_cached_value(
 			"Account", self.account, ["company", "account_type", "is_group"], as_dict=True
 		)
@@ -82,6 +89,7 @@ class BankAccount(Document):
 		if account.is_group or account.account_type != "Bank":
 			frappe.throw(_("Account {0} must be a non-group account of type Bank").format(self.account))
 
+		return
 		if accounts := frappe.db.get_all(
 			"Bank Account", filters={"account": self.account, "name": ["!=", self.name]}, as_list=1
 		):

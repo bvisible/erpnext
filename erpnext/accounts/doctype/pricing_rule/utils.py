@@ -340,6 +340,15 @@ def filter_pricing_rules(args, pricing_rules, doc=None):
 
 		if pricing_rules[0].apply_rule_on_other and not pricing_rules[0].mixed_conditions and doc:
 			pricing_rules = get_qty_and_rate_for_other_item(doc, pr_doc, pricing_rules, args) or []
+		elif pricing_rules[0].apply_rule_on_other and not pricing_rules[0].mixed_conditions:
+			# //// Neoffice — a "Discount on Other Item" rule only means something
+			# //// inside a transaction: the discount on B exists because A is on
+			# //// the same document. Asked for a bare item price (the shop's
+			# //// catalogue, erpnext.utilities.product.get_price), upstream fell
+			# //// through to the plain qty/amount test and priced both A and B
+			# //// as discounted everywhere. Without a document, the rule does
+			# //// not apply.
+			pricing_rules = []
 		else:
 			pricing_rules = filter_pricing_rules_for_qty_amount(stock_qty, amount, pricing_rules, args)
 
@@ -383,7 +392,11 @@ def filter_pricing_rules(args, pricing_rules, doc=None):
 				list(filter(lambda x: x.for_price_list == args.price_list, pricing_rules)) or pricing_rules
 			)
 
-	if len(pricing_rules) > 1 and not args.for_shopping_cart:
+	# //// Neoffice — the webshop cart saves its Quotation server side, with no
+	# //// `for_shopping_cart` in the args: two rules that tie made the cart
+	# //// refuse to save, and the customer could neither add nor pay. A cart
+	# //// document takes the first rule, as the client cart already does.
+	if len(pricing_rules) > 1 and not (args.for_shopping_cart or args.get("order_type") == "Shopping Cart"):
 		frappe.throw(
 			_(
 				"Multiple Price Rules exists with same criteria, please resolve conflict by assigning priority. Price Rules: {0}"
@@ -664,8 +677,40 @@ def apply_pricing_rule_on_transaction(doc):
 
 	remove_free_item(doc, {d.name for d in pricing_rules})
 
+	# //// Neoffice — the discount the document was last recomputed with in this loop (maintenance#2429): see below
+	recomputed_with = None
 	for d in pricing_rules:
 		if d.price_or_product_discount == "Price":
+			# //// Neoffice — added branch (6ef39645d9, 2025-03-25 "change discount in POS Invoice if coupon_code
+			# //// is not empty"): on a POS Invoice, a Gift Card coupon meets the rule without setting any
+			# //// discount (the card pays, it does not discount), and a coupon linked to this rule sets it as
+			# //// upstream's coupon branch below does. Since the merge with v15.123.0 the discount it sets is
+			# //// recorded like upstream's (fields_set, applied_rules), so upstream's new bookkeeping of
+			# //// transaction rules (remove_transaction_discount) sees it.
+			# //// Frappe 16: upstream now skips a coupon-based rule whose coupon is not on the document, and
+			# //// sets the discount of a linked coupon below. Ours is carried ahead of that skip: the gift
+			# //// card stops the loop here, and a rule of another coupon still resets its discount.
+			if d.coupon_code_based and doc.doctype == "POS Invoice" and doc.get("coupon_code"):
+				# For POS Invoice, check if it's a Gift Card coupon
+				coupon_type = frappe.db.get_value("Coupon Code", doc.get("coupon_code"), "coupon_type")
+				if coupon_type == "Gift Card" and (d.discount_percentage or d.discount_amount):
+					if _transaction_discount_of(doc) != recomputed_with:
+						doc.calculate_taxes_and_totals()
+					break
+
+				if coupon_type != "Gift Card" and not is_coupon_of_pricing_rule(doc, d.name):
+					# reset discount if not linked
+					for field, pr_field in (
+						("additional_discount_percentage", "discount_percentage"),
+						("discount_amount", "discount_amount"),
+					):
+						if d.get(pr_field):
+							doc.set(field, 0)
+
+					if _transaction_discount_of(doc) != recomputed_with:
+						doc.calculate_taxes_and_totals()
+						recomputed_with = _transaction_discount_of(doc)
+
 			if d.coupon_code_based and not is_coupon_of_pricing_rule(doc, d.name):
 				continue
 
@@ -700,7 +745,18 @@ def apply_pricing_rule_on_transaction(doc):
 				for field in {"additional_discount_percentage", "discount_amount"} - fields_set:
 					doc.set(field, 0)
 
-			doc.calculate_taxes_and_totals()
+			# //// Neoffice — upstream recomputes the whole document after every transaction rule of price that passes its
+			# //// filters, even one that sets nothing: a coupon-based rule without its coupon, the most common kind on a shop
+			# //// (every coupon and gift card has its rule). Measured on a shop's order paid on invoice (maintenance#2429): 43
+			# //// recomputations per save, 258 for one order, 0.7 s of its 4 s. The first rule still recomputes, as upstream
+			# //// does (what validate changed since its own computation, the advances for one, is taken in); a later rule
+			# //// recomputes only when the discount differs from the one the document was last recomputed with, otherwise
+			# //// the result would be the same. Remove when upstream skips the rules that set nothing.
+			# //// Frappe 16: upstream now skips a coupon-based rule without its coupon; this still spares the rules
+			# //// that pass and leave the discount as it was.
+			if _transaction_discount_of(doc) != recomputed_with:
+				doc.calculate_taxes_and_totals()
+				recomputed_with = _transaction_discount_of(doc)
 
 			if coupon_rule_applied:
 				break
@@ -719,6 +775,16 @@ def apply_pricing_rule_on_transaction(doc):
 	if flt(doc.get("grand_total")) != flt(grand_total):
 		# payment schedule is validated before pricing rules are applied, so it has to be reset as per the new total
 		doc.validate_all_documents_schedule()
+
+
+# //// Neoffice — added (maintenance#2429), see apply_pricing_rule_on_transaction: what a transaction rule of price sets on a
+# //// document, and the discount its computation reads.
+def _transaction_discount_of(doc):
+	return (
+		doc.get("apply_discount_on"),
+		flt(doc.get("additional_discount_percentage")),
+		flt(doc.get("discount_amount")),
+	)
 
 
 def is_coupon_of_pricing_rule(doc, pricing_rule):
@@ -953,34 +1019,68 @@ def get_pricing_rule_items(pr_doc, other_items=False) -> list:
 
 
 def validate_coupon_code(coupon_name, customer=None):
+	# //// Neoffice — upstream (v15.124.4, 39834d11a7) added `customer` and refuses a Gift Card whose
+	# //// customer is not the buyer. Ours are bearer cards with a balance: the webshop sells one to a
+	# //// customer for someone else (the coupon keeps the buyer as its customer) and the till accepts
+	# //// whoever brings the code, which is the secret; POSNext dropped upstream's "a Gift Card needs a
+	# //// customer" for the same reason (pos_next/api/promotions.py). The parameter is kept so upstream's
+	# //// callers (Sales Order, POS Invoice, Quotation) work; it never refuses a gift card (maintenance#2218).
+	# //// Change fore return POS
 	coupon = frappe.get_doc("Coupon Code", coupon_name)
-	if coupon.coupon_type == "Gift Card" and coupon.customer != customer:
-		frappe.throw(_("This Gift Card cannot be used by this customer"))
+	# Check if it's a gift card
+	is_gift_card = coupon.coupon_type == "Gift Card"
 
+	# Check validity
 	if coupon.valid_from and coupon.valid_from > getdate(today()):
 		frappe.throw(_("Sorry, this coupon code's validity has not started"))
 	elif coupon.valid_upto and coupon.valid_upto < getdate(today()):
 		frappe.throw(_("Sorry, this coupon code's validity has expired"))
-	elif coupon.maximum_use and coupon.used >= coupon.maximum_use:
-		frappe.throw(_("Sorry, this coupon code is no longer valid"))
+	# //// Neoffice — gift cards (255a047ed1, 2025-03-24 "Update coupon code and POS"): a Gift Card coupon is
+	# //// valid while it has a balance left (gift_card_amount), not while it has uses left; a normal coupon
+	# //// keeps upstream's maximum-use check.
+
+	# Check remaining balance for gift cards
+	if is_gift_card:
+		# //// Neoffice — read with .get(): gift_card_amount is a Custom Field of POSNext, absent from a site
+		# //// without it, where the attribute raised AttributeError instead of refusing the card.
+		if flt(coupon.get("gift_card_amount")) <= 0:
+			frappe.throw(_("Sorry, this gift card has no remaining balance"))
+	else:
+		# For normal coupons, use standard validation
+		if coupon.maximum_use and coupon.used >= coupon.maximum_use:
+			frappe.throw(_("Sorry, this coupon code is no longer valid"))
 
 
 def update_coupon_code_count(coupon_name, transaction_type):
+	# //// Change fore return POS
 	coupon = frappe.get_doc("Coupon Code", coupon_name)
+	# Check if it's a gift card
+	is_gift_card = coupon.coupon_type == "Gift Card"
+
 	if coupon:
 		if transaction_type == "used":
-			if not coupon.maximum_use:
-				coupon.used = coupon.used + 1
-				coupon.save(ignore_permissions=True)
-			elif coupon.used < coupon.maximum_use:
+			# //// Neoffice — a gift card counts its uses but has no maximum (255a047ed1, 2025-03-24).
+			if is_gift_card:
+				# For gift cards, we don't check the number of uses
 				coupon.used = coupon.used + 1
 				coupon.save(ignore_permissions=True)
 			else:
-				frappe.throw(
-					_("{0} Coupon used are {1}. Allowed quantity is exhausted").format(
-						coupon.coupon_code, coupon.used
+				# //// Neoffice — a normal coupon keeps upstream's rule: used fewer times than its maximum.
+				# //// Frappe 16: that rule now lets a coupon with no maximum be used without limit.
+				# For normal coupons, use standard validation
+				if not coupon.maximum_use:
+					coupon.used = coupon.used + 1
+					coupon.save(ignore_permissions=True)
+				elif coupon.used < coupon.maximum_use:
+					coupon.used = coupon.used + 1
+					coupon.save(ignore_permissions=True)
+				else:
+					frappe.throw(
+						_("{0} Coupon used are {1}. Allowed quantity is exhausted").format(
+							coupon.coupon_code, coupon.used
+						)
+					# //// Neoffice — see the gift-card branch above: the same message, wrapped differently.
 					)
-				)
 		elif transaction_type == "cancelled":
 			if coupon.used > 0:
 				coupon.used = coupon.used - 1

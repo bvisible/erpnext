@@ -49,7 +49,10 @@ frappe.ui.form.on("Item", {
 	},
 
 	setup: function (frm) {
-		frm.set_query("item_group", () => ({ filters: { is_group: 0 } }));
+		//// Neoffice — upstream (807b367ab91, "allow parent item groups in filters") limits the Item Group field of the
+		// Item form to leaf groups (is_group = 0). Our installs file items directly under parent groups ("Products",
+		// "Services", ...), so the filter left them impossible to pick. Removed: the server never enforced it. Drop this
+		// marker if Neoffice ever requires items to sit in leaf groups only.
 		frm.set_query("allowed_companies", () => ({
 			query: "erpnext.stock.doctype.company_restriction.company_restriction.company_query",
 		}));
@@ -1001,6 +1004,53 @@ $.extend(erpnext.item, {
 		let promises = [];
 		let attr_val_fields = {};
 
+		//// Neoffice — added, no upstream equivalent (1a94553c0e, 2026-07-08 "flag already-created
+		//// variants + per-attribute select-all", ported onto the pills dialog of v15.124.3): loads the
+		//// template's existing variants and the attribute values they already use. Upstream's "Select
+		//// Attribute Values" dialog shows no trace of what exists, so users re-picked everything and
+		//// regenerated blindly (the backend dedupes in silence, which hid the mistake). Consumed by the
+		//// "already created" hint of the suggestions and the summary line below, and chained onto the
+		//// promises at the end of this method.
+		//// added — existing variants, so already-used attribute values are flagged
+		let existing_variant_map = {}; // {attribute: {attribute_value: count}}
+		let existing_variants_count = 0;
+		function load_existing_variants() {
+			return frappe
+				.call({
+					method: "frappe.client.get_list",
+					args: {
+						doctype: "Item",
+						filters: { variant_of: frm.doc.name },
+						fields: ["name"],
+						limit_page_length: 0,
+					},
+				})
+				.then((r) => {
+					let variants = (r.message || []).map((v) => v.name);
+					existing_variants_count = variants.length;
+					if (!variants.length) return;
+					return frappe
+						.call({
+							method: "frappe.client.get_list",
+							args: {
+								doctype: "Item Variant Attribute",
+								filters: [["parent", "in", variants]],
+								fields: ["attribute", "attribute_value"],
+								limit_page_length: 0,
+								parent: "Item",
+							},
+						})
+						.then((r2) => {
+							(r2.message || []).forEach((row) => {
+								existing_variant_map[row.attribute] = existing_variant_map[row.attribute] || {};
+								let m = existing_variant_map[row.attribute];
+								m[row.attribute_value] = (m[row.attribute_value] || 0) + 1;
+							});
+						});
+				});
+		}
+		////
+
 		function make_fields_from_attribute_values(attr_dict) {
 			let fields = [];
 			let attributes = frm.doc.attributes.filter((row) => !row.disabled);
@@ -1015,12 +1065,27 @@ $.extend(erpnext.item, {
 					label: name,
 					fieldname: frappe.scrub(name),
 					placeholder: __("Search values..."),
-					get_data: (txt) => get_attribute_suggestions(attr_dict[name], txt),
+					//// Neoffice — upstream passes get_attribute_suggestions(...) as is; ours flags the values that
+					//// already have a variant (see flag_created_values below)
+					get_data: (txt) => flag_created_values(name, get_attribute_suggestions(attr_dict[name], txt)),
 					onchange: update_primary_action,
 				});
 			});
 			return fields;
 		}
+
+		//// Neoffice — added (see load_existing_variants above): a suggestion whose value already has a
+		//// variant carries the hint "already created" as its description; the others stay plain strings, as
+		//// upstream returns them. The pill keeps the raw value, so get_selected_attributes() is unaffected.
+		//// added — mark values that already have a variant
+		function flag_created_values(attribute, suggestions) {
+			let used = existing_variant_map[attribute];
+			if (!used) return suggestions;
+			return suggestions.map((value) =>
+				used[value] ? { value: value, label: value, description: `✓ ${__("already created")}` } : value
+			);
+		}
+		////
 
 		function get_attribute_suggestions(spec, txt) {
 			if (!spec) return [];
@@ -1157,6 +1222,34 @@ $.extend(erpnext.item, {
 							${__("Select at least one attribute value.")}
 						</label>`,
 					},
+					//// Neoffice — two added dialog fields (1a94553c0e, 2026-07-08 for the summary; 3594a46c69,
+					//// 2023-12-01 "added checkbox in multiple variant creation for manage stock" for the checkbox):
+					//// a count of the variants that already exist, and a "Manage Stock" checkbox so a batch of
+					//// variants can be created as non-stock items in one go — upstream always inherits the
+					//// template's is_stock_item. The checkbox is read back in the primary action (marked below) and
+					//// honoured by controllers/item_variant.py and stock/doctype/item_variant_settings.
+					//// added — summary of already-created variants (values flagged "already created" in the suggestions)
+					{
+						fieldtype: "HTML",
+						fieldname: "existing_variants_summary",
+						options: existing_variants_count
+							? `<div class="text-muted" style="margin:2px 0 6px;font-size:12px;">
+									${__("{0} variant(s) already created", [existing_variants_count])} —
+									${__("values marked ✓ already have a variant")}
+							   </div>`
+							: "",
+					},
+					//// added
+					{
+						fieldtype: "Section Break",
+					},
+					{
+						fieldtype: "Check",
+						fieldname: "is_stock_item",
+						label: __("Manage Stock"),
+						default: 1,
+					},
+					////
 				]
 					.concat(fields)
 					.filter(Boolean),
@@ -1168,6 +1261,10 @@ $.extend(erpnext.item, {
 				let selected_attributes = get_selected_attributes();
 				let use_template_image = me.multiple_variant_dialog.get_value("use_template_image");
 
+				//// Neoffice — passes the "Manage Stock" choice to enqueue_multiple_variant_creation inside the
+				//// attribute map (3594a46c69, 2023-12-01). It rides in `selected_attributes`, so the server
+				//// side must pop it before treating the dict as attributes — see controllers/item_variant.py.
+				selected_attributes["is_stock_item"] = me.multiple_variant_dialog.get_value("is_stock_item"); //// added line
 				me.multiple_variant_dialog.hide();
 				frappe.call({
 					method: "erpnext.controllers.item_variant.enqueue_multiple_variant_creation",
@@ -1191,6 +1288,34 @@ $.extend(erpnext.item, {
 					},
 				});
 			});
+
+			//// Neoffice — added, no upstream equivalent (1a94553c0e, 2026-07-08; rewritten for the pills dialog
+			//// of v15.124.3): a "Select all / Deselect all" link per attribute with an enumerable value list,
+			//// because generating every variant of a template otherwise means picking each value by hand.
+			//// Numeric ranges are not enumerated by upstream (a range can hold 100 000 values) and lists past
+			//// 300 values would freeze the pills, so neither gets the link.
+			//// TO REVIEW: the link is inserted after the field label, a Frappe markup detail (.control-label).
+			//// added — per-attribute "select all / none" so generating everywhere is one click
+			frm.doc.attributes.forEach((row) => {
+				if (row.disabled) return;
+				let values = attr_val_fields[row.attribute];
+				if (!Array.isArray(values) || !values.length || values.length > 300) return;
+				let field = me.multiple_variant_dialog.get_field(frappe.scrub(row.attribute));
+				if (!field) return;
+				// //// Neoffice — see the block marker above: left margin added (c50547732a)
+				let $link = $(
+					`<a href="#" class="neo-attr-select-all text-muted" style="font-size:11px;display:inline-block;margin:2px 0 6px 8px;">${__("Select all")}</a>`
+				);
+				$link.on("click", (e) => {
+					e.preventDefault();
+					let all_selected = (field.get_value() || []).length === values.length;
+					field.set_value(all_selected ? [] : values.slice());
+					$link.text(all_selected ? __("Select all") : __("Deselect all"));
+					update_primary_action();
+				});
+				field.$wrapper.find(".control-label").first().after($link);
+			});
+			////
 
 			me.multiple_variant_dialog.disable_primary_action();
 			me.multiple_variant_dialog.clear();
@@ -1262,10 +1387,14 @@ $.extend(erpnext.item, {
 			}
 		}, this);
 
-		Promise.all(promises).then(() => {
-			let fields = make_fields_from_attribute_values(attr_val_fields);
-			make_and_show_dialog(fields);
-		});
+		Promise.all(promises)
+			//// Neoffice — the existing-variant lookup is chained before the dialog is built (1a94553c0e,
+			//// 2026-07-08); upstream goes straight from Promise.all to make_and_show_dialog.
+			.then(load_existing_variants) //// added — flag already-created variants
+			.then(() => {
+				let fields = make_fields_from_attribute_values(attr_val_fields);
+				make_and_show_dialog(fields);
+			});
 	},
 
 	show_single_variant_dialog: function (frm) {

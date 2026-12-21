@@ -159,7 +159,13 @@ class TestOpeningInvoiceCreationTool(ERPNextTestSuite):
 		).insert()
 
 		# makes the template the default for the party, as it would be on a live site
-		make_tax_rule(tax_type="Sales", company=company, sales_tax_template=template.name, save=1)
+		# //// Neoffice — the rule is for every customer group: a Tax Rule takes the site's default Customer Group, and a test
+		# //// site's default is a leaf now (setup/utils.py, set_defaults_for_tests: 15.124 refuses a customer in a group-type
+		# //// Customer Group). An invoice inserted from a bare dict has no customer group yet, so get_tax_template looks for
+		# //// the root's rules and a rule bound to a leaf never matched (si.taxes stayed empty).
+		make_tax_rule(
+			tax_type="Sales", company=company, sales_tax_template=template.name, customer_group="", save=1
+		)
 
 		tool = self.make_invoices(company=company, return_doc=True)
 		invoices = tool.make_invoices()
@@ -361,6 +367,15 @@ class TestOpeningInvoiceCreationTool(ERPNextTestSuite):
 		):
 			summary, _max_count = tool.get_opening_invoice_summary()
 		self.assertNotIn(company, summary)
+
+	# //// Neoffice — setUpClass creates the dimensions BEFORE FrappeTestCase.setUpClass, whose commit makes them last,
+	# //// while the class's rollback runs after this method and undid the disabling: « Location » stayed mandatory for
+	# //// the Balance Sheet of _Test Company in every later test (123 errors in Payment Entry, Payment Request and
+	# //// Payment Order on the full suite of 13.11). The class's own records are rolled back first, as FrappeTestCase
+	# //// would do, then the disabling is committed like the creation was.
+	# //// Neoffice — version-16: the tearDownClass these lines explained is gone. Upstream's class creates no
+	# //// dimension any more (BootStrapTestData makes them once, none mandatory) and disable_dimension no
+	# //// longer exists in test_accounting_dimension.py.
 
 	def test_quantity_rounding_preserves_opening_amount(self):
 		for invoice_type in ("Sales", "Purchase"):

@@ -18,11 +18,20 @@ erpnext.PointOfSale.ItemSelector = class {
 		this.prepare_dom();
 		this.make_search_bar();
 		this.load_items_data();
+		//// Neoffice — item-group buttons above the item grid: load_item_groups_data() /
+		//// bind_item_group_events() and the two containers added to the markup below, with the methods
+		//// at the end of the class. Upstream only offers the Item Group Link filter in the search bar;
+		//// at a touch till the cashier needs one tap per family, coloured (Item Group.pos_color, our
+		//// Custom Field). See the marker on load_item_groups_data() for the merge caveats.
+		this.load_item_groups_data();  //// added for pos item groups
 		this.bind_events();
+		this.bind_item_group_events();  //// added for pos item groups
 		this.attach_shortcuts();
 	}
 
 	prepare_dom() {
+		//// added <div class="parent-item-group-container"></div>
+		//// added <div class="item-group-container"></div>
 		this.wrapper.append(
 			`<section class="items-selector">
 				<div class="filter-section">
@@ -30,12 +39,17 @@ erpnext.PointOfSale.ItemSelector = class {
 					<div class="search-field"></div>
 					<div class="item-group-field"></div>
 				</div>
+				<!-- //// Neoffice — the item-group buttons (parent groups, then groups), see has_items in point_of_sale.py -->
+				<div class="parent-item-group-container"></div>
+				<div class="item-group-container"></div>
 				<div class="items-container"></div>
 			</section>`
 		);
 
 		this.$component = this.wrapper.find(".items-selector");
 		this.$items_container = this.$component.find(".items-container");
+		this.$item_group_container = this.$component.find(".item-group-container"); //// added for pos item groups
+		this.$parent_item_group_container = this.$component.find(".parent-item-group-container"); //// added for pos item groups
 
 		this.$items_container.addClass(this.item_display_class);
 	}
@@ -77,13 +91,18 @@ erpnext.PointOfSale.ItemSelector = class {
 	get_items({ start = 0, page_length = 40, search_term = "" }) {
 		const doc = this.events.get_frm().doc;
 		const price_list = (doc && doc.selling_price_list) || this.price_list;
+		//// Neoffice — the current customer is passed to get_items (whose signature we widened, marked
+		//// in point_of_sale.py) so the grid can show the promotional price that applies to THIS
+		//// customer's group rather than the bare price list rate.
+		const customer = (doc && doc.customer) || this.customer;
 		let { item_group, pos_profile } = this;
 
 		return frappe.call({
 			method: "erpnext.selling.page.point_of_sale.point_of_sale.get_items",
 			type: "GET",
 			freeze: true,
-			args: { start, page_length, price_list, item_group, search_term, pos_profile },
+			//// Neoffice — the customer is sent too, for its promotional prices (7ecd583775), see get_items.
+			args: { start, page_length, price_list, item_group, pos_profile, customer, search_term },
 		});
 	}
 
@@ -186,29 +205,61 @@ erpnext.PointOfSale.ItemSelector = class {
 			}
 		}
 
+		////
+		//// Neoffice — added, with the div_attr block below (c319057093 / 371ca292fc, 2023-11-08;
+		//// 1a6ccdb835 for the attributes): upstream renders one plain `item-rate`. Ours shows the list
+		//// price struck through next to the promotional price when the item carries one (promo_price
+		//// from get_items), and lists a variant's attributes under the tile.
+		//// The unit and the attribute names and values are escaped, as upstream now escapes its own tile
+		//// (merged with v15.123.0).
+		//// Frappe 16: the unit arrives already escaped (sanitize_item_data above), so it is not escaped twice.
+		function get_promo_price_html() {
+			if(item.promo_price && item.promo_price > -1 && price_list_rate > 0) {
+				const promo_precision = flt(item.promo_price, 2) % 1 != 0 ? 2 : 0;
+				return `<div class="item-prices"><div class="item-rate has-promo">${frappe.utils.escape_html(format_currency(price_list_rate, item.currency, precision)) || 2}</div><div class="item-promo-rate">${frappe.utils.escape_html(format_currency(item.promo_price, item.currency, promo_precision))} / ${uom}</div>`;
+			} else {
+				return `<div class="item-prices"><div class="item-rate">${frappe.utils.escape_html(format_currency(price_list_rate, item.currency, precision)) || 0} / ${uom}</div>`;
+			}
+		}
+
+		let div_attr = "";
+		if(item.attributes) {
+			div_attr = "";
+			div_attr += "<div class='item-attribute'><div class='content-attribute'>";
+			item.attributes.forEach(function(attribute) {
+				div_attr += "<span><i>" + frappe.utils.escape_html(attribute.attribute) + "</i> : <strong>" + frappe.utils.escape_html(attribute.attribute_value) + "</strong></span><br>";
+			});
+			div_attr += "</div></div>";
+		}
+		////
+
+		////replace data-batch-no="${escape(batch_no)}" data-uom="${escape(stock_uom)}" instead of data-batch-no="${escape(batch_no)}" data-uom="${escape(uom)}" ?
+		////added <div class="wrap-item-attribute">${div_attr}</div>
+		////replace ${get_promo_price_html()} instead of <div class="item-rate">${format_currency(price_list_rate, item.currency, precision) || 0} / ${uom}</div>
 		return `<div class="item-wrapper"
 				data-item-code="${item_code}" data-serial-no="${serial_no}"
 				data-batch-no="${batch_no}" data-uom="${uom}"
 				data-rate="${price_list_rate || 0}"
 				data-stock-uom="${stock_uom}"
 				title="${item_name}">
-
+				<!-- //// Neoffice — the variant attributes (see div_attr) -->
+				<div class="wrap-item-attribute">${div_attr}</div>
 				${get_item_image_html()}
 
 				<div class="item-detail">
 					<div class="item-name">
 						${!me.hide_images ? frappe.ellipsis(item_name, 18) : item_name}
 					</div>
+					<!-- //// Neoffice — the price with its promotion (see get_promo_price_html) -->
 					${
 						!me.hide_images
-							? `<div class="item-rate">
-								${frappe.utils.escape_html(format_currency(price_list_rate, item.currency, precision)) || 0} / ${uom}
-							</div>`
+							? get_promo_price_html()
 							: `
+							<!-- //// Neoffice — Frappe 16: in upstream's list layout (images hidden) the price column shows the promotion too -->
 							<div class="item-price">${
-								frappe.utils.escape_html(
-									format_currency(price_list_rate, item.currency, precision)
-								) || 0
+								item.promo_price && item.promo_price > -1 && price_list_rate > 0
+									? `<s>${frappe.utils.escape_html(format_currency(price_list_rate, item.currency, precision))}</s> ${frappe.utils.escape_html(format_currency(item.promo_price, item.currency, flt(item.promo_price, 2) % 1 != 0 ? 2 : 0))}`
+									: frappe.utils.escape_html(format_currency(price_list_rate, item.currency, precision)) || 0
 							}</div>
 							<div class="item-uom">${uom}</div>
 							<div class="item-qty-available">${item.is_stock_item ? qty_to_display : __("Non stock item")}</div>
@@ -269,6 +320,87 @@ erpnext.PointOfSale.ItemSelector = class {
 
 		this.hide_open_link_btn();
 		this.attach_clear_btn();
+		//// Neoffice — added, no upstream equivalent (7cf81b4371, 2024-03-14 "update for future
+		//// advanced search"): a magnifier button next to the search field opens a MultiSelectDialog on
+		//// Item, with the supplier child columns (supplier / supplier_part_no), so the cashier can find
+		//// an item by supplier reference and add several at once — the till search matches item code,
+		//// name and barcode only.
+		//// TO REVIEW: the dialog is wired up inside a 500 ms setTimeout and refreshed through jQuery
+		//// events on Frappe's internal markup; it will break on any dialog rework upstream.
+		//// Frappe 16: the desk no longer loads Font Awesome, the magnifier is Frappe's own search icon.
+		let search_element = this.$component.find('.search-field').find('div')[0];
+		$(search_element).append(`<span class="search-icon">${frappe.utils.icon("search", "sm")}</span>`);
+
+		$(search_element).on('click', '.search-icon', function() {
+			const self = me || this;
+			const modalDialog = new frappe.ui.form.MultiSelectDialog({
+				doctype: "Item",
+				target: cur_frm,
+				setters: {
+					item_name: null,
+					item_group: null,
+					brand: null,
+				},
+				add_filters_group: 1,
+				allow_child_item_selection: 1,
+				child_fieldname: "supplier_items",
+				child_columns: ["supplier", "supplier_part_no"],
+				get_query: function() {
+					return {
+						filters: { }
+					};
+				},
+				action(selections) {
+					cur_dialog.hide();
+					
+					if (selections && selections.length) {
+						for (const item_code of selections) {
+							if (typeof me !== 'undefined' && me && me.events && typeof me.events.item_selected === 'function') {
+								me.events.item_selected({
+									field: 'qty',
+									value: "+1",
+									item: {
+										item_code: item_code,
+										batch_no: "",
+										serial_no: "",
+										uom: "",
+										rate: ""
+									}
+								});
+							}
+						}
+					}
+				}
+			});
+			
+			// Wait for the dialog to be fully initialized
+			setTimeout(() => {
+				// Main method to refresh results
+				const refreshResults = function() {
+					if (modalDialog.is_child_selection_enabled()) {
+						modalDialog.show_child_results();
+					} else {
+						modalDialog.get_results();
+					}
+				};
+				
+				// Configure event listeners
+				modalDialog.dialog.$wrapper.on('awesomplete-selectcomplete', function() {
+					refreshResults();
+				});
+				
+				// Handle value removal (when a field loses focus)
+				modalDialog.dialog.$wrapper.on('blur', '[data-fieldtype="Link"]', function() {
+					setTimeout(refreshResults, 100);
+				});
+				
+				// Listen to Data field changes
+				modalDialog.dialog.$wrapper.on('input', '[data-fieldtype="Data"]', function() {
+					clearTimeout(this.inputTimeout);
+					this.inputTimeout = setTimeout(refreshResults, 300);
+				});
+			}, 500);
+		});
 	}
 
 	set_item_selector_filter_label(value) {
@@ -281,14 +413,26 @@ erpnext.PointOfSale.ItemSelector = class {
 		$(this.item_group_field.$wrapper.find(".btn-open")).css("display", "none");
 	}
 
+	//// Neoffice — added scan button (and the frappe.ui.Scanner handler below): opens the camera
+	//// scanner on a tablet till that has no barcode gun. Upstream only listens to keyboard-wedge
+	//// scanners through onscan.js. The .link-btn:last-child selector of the clear button had to
+	//// change with it, since there are now two buttons in the field.
 	attach_clear_btn() {
 		this.search_field.$wrapper.find(".control-input").append(
-			`<span class="link-btn">
+			`<span class="link-btn" style="top: 0px; right: 25px; ">
 				<a class="btn-open no-decoration" title="${__("Clear")}">
 					${frappe.utils.icon("x", "sm")}
 				</a>
+			<!-- //// Neoffice — a camera scan button next to the clear button (c9f1137f61, 2025-03-21) -->
+			</span>
+			<span style="display: inline;position: absolute;right: 8px;top: 2px;" id="scanBarcode">
+				<a class="btn-open no-decoration" title="${__("Scan")}">
+					${frappe.utils.icon("scan", "sm")}
+				</a>
 			</span>`
 		);
+		//// Neoffice — the clear and scan buttons of the search field (c9f1137f61).
+		//// Frappe 16: the clear button keeps upstream's selector (`:last-child` matched nothing, the scan span comes after it).
 
 		this.item_group_field.$wrapper.find(".link-btn").append(
 			`<a class="btn-clear" tabindex="-1" style="display: inline-block;" title="${__("Clear Link")}">
@@ -297,6 +441,7 @@ erpnext.PointOfSale.ItemSelector = class {
 		);
 
 		this.$clear_search_btn = this.search_field.$wrapper.find(".link-btn");
+		this.$scan_barcode_btn = this.search_field.$wrapper.find("#scanBarcode");
 		this.$clear_item_group_btn = this.item_group_field.$wrapper.find(".btn-clear");
 
 		this.$clear_search_btn.on("click", "a", () => {
@@ -307,6 +452,26 @@ erpnext.PointOfSale.ItemSelector = class {
 		this.$clear_item_group_btn.on("click", () => {
 			$(this.item_group_field.$input[0]).val("").trigger("input");
 			this.item_group_field.set_focus();
+		});
+		//// Neoffice — scanning with the camera adds the item (c9f1137f61, 2025-03-21), see the button above.
+	
+		this.$scan_barcode_btn.on("click", () => {
+			new frappe.ui.Scanner({
+				dialog: true,
+				multiple: false,
+				on_scan: (data) => {
+					if (data && data.result && data.result.text) {
+						frappe.show_alert({
+							message: __('Product scanned') + " <b>" + data.result.text + "</b> " + 
+									__('in format') + " " + data.result.format.formatName,
+							indicator: 'green'
+						}, 5);
+						
+						this.set_search_value(data.result.text);
+						this.filter_items({ search_term: data.result.text });
+					}
+				}
+			});
 		});
 	}
 
@@ -419,7 +584,17 @@ erpnext.PointOfSale.ItemSelector = class {
 		// for selecting the last filtered item on search
 		frappe.ui.keys.on("enter", () => {
 			const selector_is_visible = this.$component.is(":visible");
-			if (!selector_is_visible || this.search_field.get_value() === "") return;
+			if (!selector_is_visible || this.search_field.get_value() === "") {
+				return;
+			}
+
+			//// Neoffice — added guard (c5d374aaed, 2025-12-06 "prevent Enter key from triggering item click
+			//// when dialog is open"): with the "Set Item Price" dialog open (pos_controller.js), Enter was
+			//// both confirming the price AND re-triggering this handler, adding the item twice.
+			// Don't trigger item click if a dialog is open (e.g., price entry dialog)
+			if (cur_dialog) {
+				return;
+			}
 
 			if (this.items.length == 1) {
 				this.$items_container.find(".item-wrapper").click();
@@ -442,6 +617,11 @@ erpnext.PointOfSale.ItemSelector = class {
 		this.start_item_loading_animation();
 
 		const selling_price_list = this.events.get_frm().doc.selling_price_list;
+		//// Neoffice — added: upstream re-arms auto-add on every filter_items call, so clearing the
+		//// search box could add the first item of the reloaded grid on its own. Origin commit gives no
+		//// rationale (TO REVIEW).
+		//// if search term is empty, disable auto add item
+		if (search_term !== "") this.auto_add_item = true;
 
 		if (search_term) {
 			search_term = search_term.toLowerCase();
@@ -499,5 +679,143 @@ erpnext.PointOfSale.ItemSelector = class {
 	toggle_component(show) {
 		this.set_search_value("");
 		this.$component.css("display", show ? "flex" : "none");
+	}
+
+	//// Neoffice — added block, no upstream equivalent: builds the item-group buttons (parents from
+	//// the group tree, then the children of the current group), keeps only the groups that have
+	//// sellable items (point_of_sale.has_items, our endpoint) and picks a readable text colour from
+	//// the group's pos_color luminance. Runs to the end of the class.
+	//// TO REVIEW before the upstream merge, two real defects:
+	////   - (fixed 2026-09-03) the root group used to be matched by a hard-coded French literal;
+	////     it is now resolved through the tree (parent_item_group is not set).
+	////   - render_item_group_list / render_parent_item_group_list await one has_items() round-trip
+	////     PER GROUP, in sequence, every time the bar is redrawn.
+	//// added functions for pos item groups
+	async load_item_groups_data() {
+		let res = [];
+		let res_all = [];
+		let res_childs = [];
+		let res_parent = [];
+		let res_all_parents = [];
+		if(!this.item_group) {
+			//// Neoffice — the root Item Group's NAME is translated at setup (`_("All Item Groups")`), so
+			//// the French literal used until 2026-09-03 only matched French-set-up sites and the group
+			//// bar came up empty everywhere else. Resolve the root through the tree.
+			const root_groups = await frappe.db.get_list("Item Group", {filters: {'parent_item_group': ['is', 'not set']}, fields: ["name"], limit: 1});
+			const root_group = root_groups.length ? root_groups[0].name : "All Item Groups";
+			res_childs = await frappe.db.get_list("Item Group", {filters: {'parent_item_group': root_group},  fields: ["name", "parent_item_group", "pos_color"]});
+			let pos_profile_doc = await frappe.db.get_doc("POS Profile", this.pos_profile);
+			if (pos_profile_doc && pos_profile_doc.item_groups) {
+				let itemGroupNames = pos_profile_doc.item_groups.map(entry => entry.item_group);
+
+				res_childs = res_childs.filter(itemGroupName => !itemGroupNames.includes(itemGroupName));
+			}
+		} else {
+			let group_data = await frappe.db.get_value("Item Group", this.item_group, "group_tree")
+			if(group_data.message.group_tree) {
+				let split_group = group_data.message.group_tree.split(">");
+				for (let group of split_group) {
+					let parent = await frappe.db.get_list("Item Group", {
+						filters: {'item_group_name': group},
+						fields: ["name", "parent_item_group", "pos_color"]
+					});
+					res_all_parents = res_all_parents.concat(parent);
+				}
+			}
+			res_childs = await frappe.db.get_list("Item Group", {filters: {'parent_item_group': this.item_group},  fields: ["name", "parent_item_group", "pos_color"]});
+		}
+		this.item_groups = res_all_parents;
+		await this.render_parent_item_group_list(this.item_groups);
+		this.item_groups = res_childs;
+		await this.render_item_group_list(this.item_groups);
+		document.querySelectorAll('.item-group-wrapper').forEach(element => {
+			this.setTextColor(element);
+		});
+	}
+
+	async render_item_group_list(item_groups) {
+		const item_group_container = this.$component.find('.item-group-container');
+		item_group_container.html('');
+
+		for (let item_group of item_groups) {
+			let r = await frappe.call({
+				method: "erpnext.selling.page.point_of_sale.point_of_sale.has_items",
+				args: { item_group: item_group.name, pos_profile: this.pos_profile },
+			})
+
+			if(r.message && r.message.count > 0) {
+				const item_group_html = this.get_item_group_html(item_group);
+				item_group_container.append(item_group_html);
+			}
+		}
+	}
+
+	async render_parent_item_group_list(item_groups) {
+		const item_group_container = this.$component.find('.parent-item-group-container');
+		item_group_container.html('');
+
+		for (let item_group of item_groups) {
+			let r = await frappe.call({
+				method: "erpnext.selling.page.point_of_sale.point_of_sale.has_items",
+				args: { item_group: item_group.name, pos_profile: this.pos_profile },
+			})
+
+			if(r.message && r.message.count > 0) {
+				const item_group_html = this.get_item_group_html(item_group);
+				item_group_container.append(item_group_html);
+			}
+		}
+	}
+
+	get_item_group_html(item_group) {
+		let bgColor = item_group.pos_color ? `background-color: ${item_group.pos_color};` : '';
+		return (
+			`<div class="item-group-wrapper" data-item-group-name="${escape(item_group.name)}" style="${bgColor}">
+            ${item_group.name}
+        </div>`
+		);
+	}
+
+	bind_item_group_events() {
+		const me = this;
+		this.$item_group_container.on("click", ".item-group-wrapper", function(){
+			const $item_group = $(this);
+			const item_group_name = unescape($item_group.attr('data-item-group-name'));
+			me.filter_items_by_item_group(item_group_name, me);
+		});
+		this.$parent_item_group_container.on("click", ".item-group-wrapper", function(){
+			const $item_group = $(this);
+			const item_group_name = unescape($item_group.attr('data-item-group-name'));
+			me.filter_items_by_item_group(item_group_name);
+		});
+	}
+
+	filter_items_by_item_group(item_group_name) {
+		this.item_group = item_group_name;
+		!this.item_group && (this.item_group = this.parent_item_group);
+		this.filter_items();
+		this.load_item_groups_data();
+	}
+
+	getLuminance(r, g, b) {
+		let a = [r, g, b].map(function (v) {
+			v /= 255;
+			return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+		});
+		return 0.2126 * a[0] + 0.7152 * a[1] + 0.0722 * a[2];
+	}
+
+	setTextColor(element) {
+		let bgColor = window.getComputedStyle(element).backgroundColor;
+		let matches = bgColor.match(/^rgb\((\d+),\s*(\d+),\s*(\d+)\)$/);
+
+		if (matches && matches.length >= 4) {
+			let luminance = this.getLuminance(parseInt(matches[1]), parseInt(matches[2]), parseInt(matches[3]));
+			if (luminance > 0.5) {
+				element.style.color = 'black';
+			} else {
+				element.style.color = 'white';
+			}
+		}
 	}
 };

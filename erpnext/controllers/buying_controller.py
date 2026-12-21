@@ -1306,6 +1306,8 @@ class BuyingController(SubcontractingController):
 	def validate_for_subcontracting(self):
 		if self.is_subcontracted and self.get("is_old_subcontracting_flow"):
 			if self.doctype in ["Purchase Receipt", "Purchase Invoice"] and not self.supplier_warehouse:
+				# //// Neoffice — upstream injects the raw English DocType name into a translated sentence; we translate the name with _().
+				# //// Frappe 16: upstream's new sentence translates it itself, so it is taken as it is.
 				frappe.throw(
 					_("{field_label} is mandatory for sub-contracted {doctype}.").format(
 						field_label=_(self.meta.get_label("supplier_warehouse")), doctype=_(self.doctype)
@@ -1323,6 +1325,9 @@ class BuyingController(SubcontractingController):
 				return
 			for row in self.get("supplied_items"):
 				if not row.reserve_warehouse:
+					# //// Neoffice — upstream composes the text before translating it (f-string), so the catalogue key changes with every value and
+					# //// never matches (or no _() at all); we use one translatable template per sentence and inject the values afterwards.
+					# //// Frappe 16: upstream now does exactly that, so its sentence is taken as it is.
 					frappe.throw(
 						_(
 							"Reserved Warehouse is mandatory for the Item {item_code} in Raw Materials supplied."
@@ -1403,6 +1408,10 @@ class BuyingController(SubcontractingController):
 						item_code=frappe.bold(item_row["item_code"]),
 					)
 				)
+
+	# //// Neoffice — upstream injects the raw English DocType name and status into a translated sentence; we translate both with _().
+	# //// Frappe 16: check_for_on_hold_or_closed_status moved to StockController, which translates both itself; our
+	# //// copy left with it (kept here, it would override the new one and call a method that no longer exists).
 
 	def get_internal_transfer_qty(self, row) -> float:
 		if flt(row.qty) or not self.is_internal_receipt():

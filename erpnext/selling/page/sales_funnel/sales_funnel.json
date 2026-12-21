@@ -1,20 +1,25 @@
 {
- "creation": "2013-10-04 13:17:18.000000", 
- "docstatus": 0, 
- "doctype": "Page", 
- "icon": "funnel", 
- "idx": 1, 
- "modified": "2026-07-03 13:17:18.000000", 
- "modified_by": "Administrator", 
- "module": "Selling", 
- "name": "sales-funnel", 
- "owner": "Administrator", 
- "page_name": "sales-funnel", 
+ "creation": "2022-03-07 17:18:21.979110",
+ "docstatus": 0,
+ "doctype": "Page",
+ "icon": "funnel",
+ "idx": 1,
+ "modified": "2026-07-03 13:17:18.000000",
+ "modified_by": "Administrator",
+ "module": "Selling",
+ "name": "sales-funnel",
+ "owner": "Administrator",
+ "page_name": "sales-funnel",
  "roles": [
   {
    "role": "Sales Manager"
   }
- ], 
- "standard": "Yes", 
- "title": "Sales Funnel"
+ ],
+ "standard": "Yes",
+ "title": "Sales Funnel",
+ "content": null,
+ "restrict_to_domain": "Gestion",
+ "script": null,
+ "style": null,
+ "system_page": 0
 }

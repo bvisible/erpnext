@@ -1374,6 +1374,38 @@ def get_held_invoices(party_type, party):
 	return held_invoices
 
 
+# //// Neoffice — added function (no upstream equivalent). Upstream only knows held
+# //// invoices; it has no notion of an invoice already sent to the bank in a pain.001.
+def get_proposed_invoices(party_type, party):
+	"""
+	Returns a set of names of Purchase Invoices for the given party that are part of a
+	payment run (custom field `is_proposed`, set by erpnextswiss Payment Proposal).
+
+	Such invoices are already queued for payment at the bank, so they must not be offered
+	for allocation again - reconciling one against a credit note would leave the payment
+	to go through anyway, paying the supplier twice.
+
+	`is_proposed` is provided by erpnextswiss; return an empty set when it is absent.
+	"""
+	proposed_invoices = set()
+
+	if party_type != "Supplier":
+		return proposed_invoices
+
+	if not frappe.db.has_column("Purchase Invoice", "is_proposed"):
+		return proposed_invoices
+
+	pi = qb.DocType("Purchase Invoice")
+	rows = (
+		qb.from_(pi)
+		.select(pi.name)
+		.where((pi.docstatus == 1) & (pi.is_proposed == 1) & (pi.supplier == party))
+		.run(as_dict=True)
+	)
+
+	return set(d["name"] for d in rows)
+
+
 def get_outstanding_invoices(
 	party_type,
 	party,
@@ -1386,6 +1418,10 @@ def get_outstanding_invoices(
 	vouchers=None,  # list of dicts [{'voucher_type': '', 'voucher_no': ''}] for filtering
 	limit=None,  # passed by reconciliation tool
 	voucher_no=None,  # filter passed by reconciliation tool
+	# //// Neoffice — added param. See the proposed_invoices block below: callers that only
+	# //// re-read the outstanding of a reference they already hold must pass False, or the
+	# //// invoice reads as fully paid.
+	exclude_proposed=True,
 ):
 	ple = qb.DocType("Payment Ledger Entry")
 	outstanding_invoices = []
@@ -1401,6 +1437,13 @@ def get_outstanding_invoices(
 		party_account_type = erpnext.get_party_account_type(party_type)
 
 	held_invoices = get_held_invoices(party_type, party)
+	# //// Neoffice — hide invoices already queued at the bank by an erpnextswiss Payment
+	# //// Proposal, so they cannot be allocated twice (see get_proposed_invoices).
+	# //// Only when the caller is OFFERING invoices to pick: skipping it is what lets the
+	# //// Payment Proposal create the very Payment Entries it queued (Payment Entry
+	# //// validation re-reads the outstanding through here and would otherwise throw
+	# //// "has already been fully paid" on an untouched invoice).
+	proposed_invoices = get_proposed_invoices(party_type, party) if exclude_proposed else set()
 
 	common_filter = common_filter or []
 	common_filter.append(ple.account_type == party_account_type)
@@ -1430,6 +1473,11 @@ def get_outstanding_invoices(
 				and max_outstanding
 				and (outstanding_amount < min_outstanding or outstanding_amount > max_outstanding)
 			):
+				continue
+
+			# //// Neoffice — already queued for payment at the bank, see get_proposed_invoices().
+			# //// Empty set when the caller passed exclude_proposed=False.
+			if d.voucher_type == "Purchase Invoice" and d.voucher_no in proposed_invoices:
 				continue
 
 			if d.voucher_type != "Purchase Invoice" or d.voucher_no not in held_invoices:
@@ -2750,7 +2798,16 @@ def create_gain_loss_journal(
 	party_account_currency = frappe.get_cached_value("Account", party_account, "account_currency")
 
 	if not gain_loss_account:
-		frappe.throw(_("Please set default Exchange Gain/Loss Account in Company {}").format(company))
+		# //// Neoffice — maintenance#2325: upstream names the company as plain text, and a first payment in a foreign
+		# //// currency was refused with no way to the setting (the chart import leaves the field empty). The company
+		# //// is a link to its form, where the account is set (Accounts tab, Exchange Gain / Loss section); same msgid,
+		# //// so its translation stands.
+		frappe.throw(
+			_("Please set default Exchange Gain/Loss Account in Company {}").format(
+				frappe.utils.get_link_to_form("Company", company)
+			),
+			title=_("Exchange Gain / Loss"),
+		)
 	gain_loss_account_currency = get_account_currency(gain_loss_account)
 	company_currency = frappe.get_cached_value("Company", company, "default_currency")
 

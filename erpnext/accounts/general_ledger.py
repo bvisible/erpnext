@@ -574,9 +574,10 @@ def get_debit_credit_allowance(voucher_type, precision):
 
 
 def raise_debit_credit_not_equal_error(debit_credit_diff, voucher_type, voucher_no):
+	# //// Neoffice — upstream injects the raw English DocType name into a translated sentence; we translate the name with _().
 	frappe.throw(
 		_("Debit and Credit not equal for {0} #{1}. Difference is {2}.").format(
-			voucher_type, voucher_no, debit_credit_diff
+			_(voucher_type), voucher_no, debit_credit_diff
 		)
 	)
 
@@ -598,9 +599,10 @@ def make_round_off_gle(gl_map, debit_credit_diff, trx_cur_debit_credit_diff, pre
 
 	if has_opening_entry:
 		if not round_off_for_opening:
+			# //// Neoffice — upstream injects an English literal into a translated sentence (never translated); we wrap it in _().
 			frappe.throw(
 				_("Please set '{0}' in Company: {1}").format(
-					frappe.bold("Round Off for Opening"), get_link_to_form("Company", gl_map[0].company)
+					frappe.bold(_("Round Off for Opening")), get_link_to_form("Company", gl_map[0].company)
 				)
 			)
 
@@ -709,16 +711,18 @@ def get_round_off_account_and_cost_center(company, voucher_type, voucher_no, use
 			round_off_cost_center = parent_cost_center
 
 	if not round_off_account:
+		# //// Neoffice — upstream injects an English literal into a translated sentence (never translated); we wrap it in _().
 		frappe.throw(
 			_("Please mention '{0}' in Company: {1}").format(
-				frappe.bold("Round Off Account"), get_link_to_form("Company", company)
+				frappe.bold(_("Round Off Account")), get_link_to_form("Company", company)
 			)
 		)
 
 	if not round_off_cost_center:
+		# //// Neoffice — upstream injects an English literal into a translated sentence (never translated); we wrap it in _().
 		frappe.throw(
 			_("Please mention '{0}' in Company: {1}").format(
-				frappe.bold("Round Off Cost Center"), get_link_to_form("Company", company)
+				frappe.bold(_("Round Off Cost Center")), get_link_to_form("Company", company)
 			)
 		)
 
@@ -856,6 +860,12 @@ def check_freezing_date(posting_date, company, adv_adj=False):
 	"""
 	if not adv_adj:
 		acc_frozen_till_date = frappe.db.get_value("Company", company, "accounts_frozen_till_date")
+		# //// Neoffice — an empty date stored as text (« 0001-01-01 », « 0000-00-00 ») freezes nothing (maintenance#1550).
+		# //// The raw value is truthy and getdate() reads it as None: the comparison below raised a TypeError at every
+		# //// ledger posting, and the site booked nothing until the setting was cleared by hand.
+		# //// Frappe 16: the freeze date moved from Accounts Settings to the Company, and upstream's migration patch copies
+		# //// the old stored text there, so the same guard stands on the new field.
+		acc_frozen_till_date = getdate(acc_frozen_till_date) if acc_frozen_till_date else None
 		if acc_frozen_till_date:
 			frozen_accounts_modifier = frappe.db.get_value(
 				"Company", company, "role_allowed_for_frozen_entries"

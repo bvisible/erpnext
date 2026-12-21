@@ -501,6 +501,12 @@ def get_projectwise_timesheet_data(
 			tsd.description.as_("description"),
 			ts.currency.as_("currency"),
 			tsd.project_name.as_("project_name"),
+			# //// Neoffice — one column added: the Timesheet Detail billing_rate. Upstream returns the billing amount
+			# //// only, so the Sales Invoice "Get Timesheets" dialog could not group the pulled lines by rate, which is
+			# //// what our invoices bill ("12 h @ 120.00" instead of forty lines). Read by append_time_log and the
+			# //// aggregation in sales_invoice.js (marked there). Re-added on upstream's query builder at the merge
+			# //// with v15.123.0 (the query was raw SQL before).
+			tsd.billing_rate.as_("billing_rate"),
 		)
 		.where(
 			(tsd.parenttype == "Timesheet")

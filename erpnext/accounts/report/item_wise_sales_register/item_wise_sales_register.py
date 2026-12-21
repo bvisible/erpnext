@@ -620,18 +620,20 @@ def get_tax_accounts(
 	tax_columns_list.sort()
 	for column_key in tax_columns_list:
 		account = tax_columns[column_key]
+		# //// Neoffice — upstream composes the text before translating it, so the catalogue key never matches; we use one template.
 		columns.append(
 			{
-				"label": _(account + " Rate"),
+				"label": _("{0} Rate").format(account),
 				"fieldname": f"{column_key}_rate",
 				"fieldtype": "Float",
 				"width": 100,
 			}
 		)
 
+		# //// Neoffice — upstream composes the text before translating it, so the catalogue key never matches; we use one template.
 		columns.append(
 			{
-				"label": _(account + " Amount"),
+				"label": _("{0} Amount").format(account),
 				"fieldname": f"{column_key}_amount",
 				"fieldtype": "Currency",
 				"options": "currency",

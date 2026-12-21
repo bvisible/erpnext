@@ -278,6 +278,15 @@ erpnext.accounts.SalesInvoiceController = class SalesInvoiceController extends (
 		this.frm.cscript.delivery_note_btn();
 	}
 
+	//// Neoffice — upstream's Timesheet button, rewritten for us (0f8787d3d6, v14→v15 port; ported here when
+	//// upstream moved the button into this method, merge with v15.123.0): the dialog also asks for the
+	//// "Timesheet billing Item" (default "MO") and, once the timesheets are pulled, appends ONE invoice line
+	//// per billing rate ("12 h @ 120.00") on that item instead of forty timesheet lines, then saves. The
+	//// button stays outside upstream's "Get Items From" group, as before. Fixed at the port, as the old
+	//// marker asked: the duplicated col_break_1 / to_time / project fields are gone; the lines are added
+	//// once add_timesheet_data (async) has resolved, not after a 200 ms setTimeout that raced it; each line
+	//// is a plain {item_code, qty, rate} (it was an *Item* document from get_new_doc("Item")); the invoice is
+	//// saved once, not once per rate; rows already on the invoice (no rate carried) are not billed again.
 	timesheet_btn() {
 		var me = this;
 
@@ -319,6 +328,11 @@ erpnext.accounts.SalesInvoiceController = class SalesInvoiceController extends (
 							fieldtype: "Date",
 							reqd: 1,
 						},
+						//// Neoffice — layout of our dialog (see the marker of timesheet_btn).
+						{
+							fieldtype: "Section Break",
+							fieldname: "section_break_1",
+						},
 						{
 							label: __("Project"),
 							fieldname: "project",
@@ -326,21 +340,62 @@ erpnext.accounts.SalesInvoiceController = class SalesInvoiceController extends (
 							options: "Project",
 							default: me.frm.doc.project,
 						},
+						//// Neoffice — the billing item of the aggregated lines (see the marker of timesheet_btn).
+						{
+							fieldtype: "Column Break",
+							fieldname: "col_break_2",
+						},
+						{
+							fieldtype: "Section Break",
+							fieldname: "section_break_2",
+						},
+						{
+							label: __("Timesheet billing Item"),
+							fieldname: "item",
+							fieldtype: "Link",
+							options: "Item",
+							reqd: 1,
+							default: "MO",
+						},
 					],
 					primary_action: function (data) {
-						me.frm.events.add_timesheet_data(me.frm, {
-							from_time: data.from_time,
-							to_time: data.to_time,
-							project: data.project,
-							item_code: data.item_code,
-						});
+						//// Neoffice — upstream's call moved into the promise below (see the marker of timesheet_btn).
 						d.hide();
+						//// Neoffice — the lines per rate, once the timesheets are pulled (see the marker of timesheet_btn).
+						Promise.resolve(
+							me.frm.events.add_timesheet_data(me.frm, {
+								from_time: data.from_time,
+								to_time: data.to_time,
+								project: data.project,
+								item_code: data.item_code,
+							})
+						).then(() => {
+							const hours_by_rate = {};
+							(me.frm.doc.timesheets || []).forEach((timesheet) => {
+								// only the rows just pulled carry their rate (append_time_log)
+								if (timesheet.rate === undefined || timesheet.rate === null) return;
+								hours_by_rate[timesheet.rate] =
+									(hours_by_rate[timesheet.rate] || 0) + flt(timesheet.billing_hours);
+							});
+							const rates = Object.keys(hours_by_rate);
+							if (!rates.length) return;
+
+							rates.forEach((rate) => {
+								me.frm.add_child("items", {
+									item_code: data.item,
+									qty: hours_by_rate[rate],
+									rate: flt(rate),
+								});
+							});
+							me.frm.refresh_field("items");
+							me.frm.save();
+						});
 					},
 					primary_action_label: __("Get Timesheets"),
 				});
 				d.show();
-			},
-			__("Get Items From")
+			//// Neoffice — no "Get Items From" group (see the marker of timesheet_btn).
+			}
 		);
 	}
 
@@ -855,6 +910,31 @@ frappe.ui.form.on("Sales Invoice", {
 			};
 		});
 
+		//// Neoffice — TO REVIEW: DEAD DUPLICATE, present since 0f8787d3d6 (2023-10-30 "First change
+		//// v15", the v14→v15 port). The ~47 lines that follow (custom_make_buttons, the timesheets
+		//// time_sheet query, the discount_account and deferred_revenue_account grid queries) are a
+		//// v14-era copy of the block upstream re-declares IDENTICALLY right below, prettier-formatted;
+		//// upstream's assignments run second and win, so ours has no effect. The ONE line with no
+		//// upstream counterpart is the `frm.set_query('company_address', …)` at the end of the block
+		//// (upstream v15 does not restrict company_address on Sales Invoice). At the merge: drop this
+		//// copy and keep that single set_query. The `income_account` query just above only differs by
+		//// quote style and trailing commas — same v14 leftover.
+		//// Frappe 16: done as written above, the dead copy is gone and only the company_address query
+		//// stays (utils/sales_common.js also sets one; ours is kept as it behaved on version-15).
+		frm.set_query("company_address", function (doc) {
+			if (!doc.company) {
+				frappe.throw(__("Please set Company"));
+			}
+
+			return {
+				query: "frappe.contacts.doctype.address.address.address_query",
+				filters: {
+					link_doctype: "Company",
+					link_name: doc.company,
+				},
+			};
+		});
+
 		frm.custom_make_buttons = {
 			"Delivery Note": "Delivery",
 			"Sales Invoice": "Return / Credit Note",
@@ -1054,7 +1134,6 @@ frappe.ui.form.on("Sales Invoice", {
 			});
 		}
 	},
-
 	async add_timesheet_data(frm, kwargs) {
 		if (kwargs === "Sales Invoice") {
 			// called via frm.trigger()
@@ -1148,6 +1227,11 @@ frappe.ui.form.on("Sales Invoice", {
 
 	append_time_log: function (frm, time_log, exchange_rate) {
 		const row = frm.add_child("timesheets");
+		//// Neoffice — added (0f8787d3d6, kept by 0269b590df 2026-08-21): the pulled timesheet row
+		//// carries the Timesheet Detail billing_rate, which upstream drops. It feeds the per-rate
+		//// aggregation in the Get Timesheets dialog below; the SQL that exposes it is our
+		//// `tsd.billing_rate as billing_rate` in projects/doctype/timesheet/timesheet.py (marked there).
+		row.rate = time_log.billing_rate; //// added
 		row.activity_type = time_log.activity_type;
 		row.description = time_log.description;
 		row.time_sheet = time_log.time_sheet;
