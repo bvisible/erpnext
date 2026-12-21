@@ -413,11 +413,12 @@ class Item(Document):
 		# //// Neoffice — the opening stock is valued at what the goods cost: the purchase price the quick entry asks
 		# //// for (buying_standard_rate, a Neoffice custom field: .get(), absent on a site without it), not the selling
 		# //// price, which overstated the stock (neoffice-maintenance#1473). Upstream: valuation_rate, else standard_rate.
-		# //// Frappe 16: upstream now refuses only a valuation rate left empty (`is None`) and no longer falls back on
-		# //// the selling price.
+		# //// Frappe 16: upstream now refuses only a valuation rate left empty (`is None`), so that a stock worth nothing
+		# //// can be entered; it no longer reads the selling price, which stays our last resort as on ERPNext 15.
 		if (
 			self.valuation_rate is None
 			and not self.get("buying_standard_rate")
+			and not self.standard_rate  # //// Neoffice
 			and not self.is_customer_provided_item
 		):
 			frappe.throw(_("Valuation Rate is mandatory if Opening Stock entered"))
@@ -449,20 +450,24 @@ class Item(Document):
 					"name",
 				)
 
+				# //// Neoffice — the Swiss charts of accounts have no « Temporary » account, and upstream refused the
+				# //// article itself there. Its stock is received as on ERPNext 15 instead (receive_opening_stock).
 				if not opening_account:
-					frappe.throw(
-						_(
-							"Please set a Temporary Opening account for company {0} to create an Opening Stock reconciliation."
-						).format(frappe.bold(default.company))
+					receive_opening_stock(
+						self.name,
+						default.company,
+						default_warehouse,
+						self.opening_stock,
+						self.valuation_rate or self.get("buying_standard_rate") or self.standard_rate,
 					)
+					continue  # //// Neoffice
 				stock_reco = create_opening_stock_reconciliation(
 					item_code=self.name,
 					company=default.company,
 					qty=self.opening_stock,
-					# //// Neoffice — the purchase price comes before the selling price (see the check above)
-					# //// Frappe 16: a Stock Reconciliation replaced the Stock Entry, and the selling price is no longer used.
-					# //// Neoffice — the purchase price values the goods when no valuation rate is given
-					valuation_rate=self.valuation_rate or self.get("buying_standard_rate"),
+					# //// Neoffice — the purchase price comes before the selling price, and the selling price is the last
+					# //// resort, as on ERPNext 15: an article entered with its selling price alone keeps a stock of worth
+					valuation_rate=self.valuation_rate or self.get("buying_standard_rate") or self.standard_rate,
 					warehouse=default_warehouse,
 					expense_account=opening_account,
 				)
@@ -2125,12 +2130,9 @@ def make_opening_stock_entry(
 		"name",
 	)
 
+	# //// Neoffice — see receive_opening_stock: a company without a « Temporary » account was refused here too
 	if not opening_account:
-		frappe.throw(
-			_(
-				"Please set a Temporary Opening account for company {0} to create an Opening Stock reconciliation."
-			).format(frappe.bold(company))
-		)
+		return receive_opening_stock(item_code, company, target_warehouse, qty, valuation_rate).name
 
 	stock_reco = create_opening_stock_reconciliation(
 		item_code=item_code,
@@ -2151,6 +2153,25 @@ def make_opening_stock_entry(
 	)
 
 	return stock_reco.name
+
+
+# //// Neoffice — added function: the opening stock of an article in a company whose chart has no « Temporary » account, which
+# //// is every Swiss chart. ERPNext 16 enters it by a Stock Reconciliation booked against that account and refuses without it;
+# //// ERPNext 15 received the goods by a Stock Entry, against the company's stock adjustment account. We keep that way there.
+def receive_opening_stock(item_code, company, warehouse, qty, rate):
+	from erpnext.stock.doctype.stock_entry.stock_entry_utils import make_stock_entry
+
+	stock_entry = make_stock_entry(
+		item_code=item_code,
+		target=warehouse,
+		qty=flt(qty),
+		rate=flt(rate),
+		company=company,
+		posting_date=getdate(),
+		posting_time=nowtime(),
+	)
+	stock_entry.add_comment("Comment", _("Opening Stock"))
+	return stock_entry
 
 
 def create_opening_stock_reconciliation(

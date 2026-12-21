@@ -3130,6 +3130,12 @@ class BesideABusiness(RecordByRecord):
 			self.alone(self.make_one, record["doctype"], key, record)
 
 	def make_one(self, key, record):
+		# a company abroad brings the fields of its country (the Emirates: names in Arabic, on every sale; India: its payroll).
+		# Ours has columns enough: the table refused them, the fields stayed without a column, and no customer nor article could
+		# be saved after that. A test company is in the country of the site.
+		if record["doctype"] == "Company":
+			country = frappe.db.get_single_value("System Settings", "country") or "Switzerland"
+			record = {**record, "country": country}
 		super().make_records(key, [self.fitted(record)])
 
 	def fitted(self, record):

@@ -680,9 +680,16 @@ class calculate_taxes_and_totals:
 			tax._total_tax_breakup = 0
 			tax._last_row_idx = None
 
+		# //// Neoffice — `rated`: a tax of a fixed amount (« Actual ») is shared between all the lines, whatever the rate each
+		# //// line has on its account. Upstream left out of the sum the shares of the lines at 0 %, then found the sum short
+		# //// and refused the document: every sale at two VAT rates with a VAT on its shipping, its payment fee or its
+		# //// surcharge (« Item Wise Tax Details do not match with Taxes and Charges »). A row where no line has a rate is
+		# //// left out as upstream does.
+		rated = {id(d.tax) for d in self.doc._item_wise_tax_details if d.get("tax") and d.rate}
+
 		for idx, d in enumerate(self.doc._item_wise_tax_details):
 			tax = d.get("tax")
-			if not tax or (tax.get("charge_type") == "Actual" and d.rate == 0):
+			if not tax or (tax.get("charge_type") == "Actual" and id(tax) not in rated):  # //// Neoffice
 				continue
 
 			tax._total_tax_breakup += d.amount or 0

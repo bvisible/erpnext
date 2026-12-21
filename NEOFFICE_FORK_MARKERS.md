@@ -22,8 +22,16 @@ What upstream 16 removed or renamed, and what became of our change there:
 - `erpnext/selling/doctype/customer/test_records.json`: removed by upstream. The currency our mandatory
   `Customer.default_currency` needs is on the same records in `erpnext/tests/utils.py`, which also gives a site without
   a default company one (upstream 16 no longer runs the setup wizard before the tests).
-- `erpnext/accounts/workspace/receivables/receivables.json`: upstream removes the workspace; ours stays, and
-  `erpnext/patches/v16_0/remove_payables_receivables_workspace.py` (marked in place) deletes "Payables" only.
+- `erpnext/accounts/workspace/receivables/receivables.json` and `erpnext/accounts/workspace/payables/payables.json`:
+  upstream removes both workspaces; ours stay (they are spaces a person is given), and
+  `erpnext/patches/v16_0/remove_payables_receivables_workspace.py` (marked in place) deletes neither.
+- `erpnext/selling/doctype/customer/customer.json` and `erpnext/buying/doctype/supplier/supplier.json`: the section of the
+  primary address and contact, and in it the address, the mobile number and the e-mail, are shown, as on ERPNext 15
+  (upstream 16 hides them, `"hidden": 1` on the section and on the three fields). A person picks there the address and
+  the contact the documents take, and Neoffice adds to it whether the e-mail is verified.
+- `erpnext/manufacturing/workspace/manufacturing/manufacturing.json`: the one of `version-15`. Upstream 16 moved the bills of
+  materials, the work orders and the workstations to its module sidebar, which Neoffice does not show, and its file, more
+  recent than the site's own workspace, replaced it at the first migrate.
 - `"type": "Workspace"` (mandatory in Frappe 16) added to our workspaces: `accounts/workspace/assets`,
   `bank_and_config`, `fiduciary`, `receivables`, `setup/workspace/setup`, `support/workspace/service`, and
   `selling/workspace/selling`, where ours had dropped it.

@@ -5,6 +5,12 @@ from erpnext.selling.doctype.selling_settings.selling_settings import COMMISSION
 
 
 def execute():
+	# //// Neoffice — added: a site that comes from ERPNext 15 keeps what its people see. There the sales team, the commission and
+	# //// the source of a sale or of a lead were always on the form; ERPNext 16 shows them behind two switches of its settings,
+	# //// both off, and this patch hid them on every upgraded site, with what was written in them. A person switches them
+	# //// off in the settings.
+	for switch in ("enable_tracking_sales_commissions", "enable_utm"):
+		frappe.db.set_single_value("Selling Settings", switch, 1)
 	settings = frappe.get_single("Selling Settings")
 
 	for doctype, sections in COMMISSION_SECTIONS.items():

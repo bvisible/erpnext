@@ -348,10 +348,32 @@ class PaymentRequest(Document):
 			if self.payment_channel == "Phone":
 				self.request_phone_payment()
 			else:
-				self.set_payment_request_url()
-				if not (self.mute_email or self.flags.mute_email):
+				# //// Neoffice — the condition: a shop that makes its own request has opened the gateway's page already, and
+				# //// submits the request once the money is in. Upstream opened a second page to pay the same order there;
+				# //// ERPNext 15 never did. `mute_email` is what ERPNext's own make_payment_request writes for a cart.
+				if self.mute_email or not self.is_of_a_shop_order():
+					self.set_payment_request_url()
+				# //// Neoffice — `goes_out_by_itself`: ERPNext 16 e-mails every request it submits (see the method)
+				if not (self.mute_email or self.flags.mute_email) and self.goes_out_by_itself():
 					self.send_email()
 					self.make_communication_entry()
+
+	# //// Neoffice — added method: the rule of ERPNext 15, kept. There, a request was e-mailed at its submission only when it
+	# //// had a gateway to pay on, and never for an order placed in a shop. ERPNext 16 e-mails them all, unless each was made
+	# //// muted, and that did two things:
+	# ////  - a request without a gateway (a Swiss QR bill, the common one here) left for the customer the moment it was
+	# ////    submitted, where whoever made it sends it with its button when they decide to;
+	# ////  - the request of an order paid online is submitted once the money is taken, and has no text to send: the e-mail
+	# ////    failed, and the shop answered « Error processing payment » to a buyer whose card was charged, with no order made.
+	def goes_out_by_itself(self):
+		return bool(self.payment_gateway and self.payment_url and not self.is_of_a_shop_order())
+
+	# //// Neoffice — added method, see above and set_as_paid
+	def is_of_a_shop_order(self):
+		return (
+			self.reference_doctype == "Sales Order"
+			and frappe.db.get_value("Sales Order", self.reference_name, "order_type") == "Shopping Cart"
+		)
 
 	def on_submit(self):
 		self.update_reference_advance_payment_status()
@@ -461,7 +483,14 @@ class PaymentRequest(Document):
 		else:
 			with run_as_administrator():
 				payment_entry = self.create_payment_entry()
-				if self.make_sales_invoice:
+				# //// Neoffice — `or …`: the paid order of a shop is billed, as on ERPNext 15. ERPNext 16 bills it only when
+				# //// the request was made by its own make_payment_request, which writes `make_sales_invoice`: the shops
+				# //// make theirs without it, and a request waiting since ERPNext 15 has it empty. Their orders were paid and
+				# //// never billed.
+				if self.make_sales_invoice or (
+					self.is_of_a_shop_order()
+					and flt(frappe.db.get_value("Sales Order", self.reference_name, "per_billed")) < 100
+				):
 					self.make_invoice()
 
 			return payment_entry

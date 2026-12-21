@@ -331,7 +331,6 @@
    "description": "Select, to make the customer searchable with these fields",
    "fieldname": "primary_address_and_contact_detail",
    "fieldtype": "Section Break",
-   "hidden": 1,
    "label": "Primary Address and Contact"
   },
   {
@@ -349,7 +348,6 @@
   {
    "fieldname": "primary_address",
    "fieldtype": "Text Editor",
-   "hidden": 1,
    "label": "Primary Address",
    "no_copy": 1,
    "read_only": 1
@@ -370,7 +368,6 @@
    "fetch_from": "customer_primary_contact.mobile_no",
    "fieldname": "mobile_no",
    "fieldtype": "Read Only",
-   "hidden": 1,
    "in_global_search": 1,
    "label": "Mobile No",
    "no_copy": 1,
@@ -380,7 +377,6 @@
    "fetch_from": "customer_primary_contact.email_id",
    "fieldname": "email_id",
    "fieldtype": "Read Only",
-   "hidden": 1,
    "in_global_search": 1,
    "label": "Email Id",
    "no_copy": 1,
