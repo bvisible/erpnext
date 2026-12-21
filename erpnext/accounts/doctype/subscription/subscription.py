@@ -91,7 +91,12 @@ class Subscription(Document):
 		# update start just before the subscription doc is created
 		self.update_subscription_period(self.start_date)
 
-	def after_insert(self) -> None:
+	# //// Neoffice — upstream's `after_insert`, kept under another name so that nothing calls it. Frappe 16 bills a
+	# //// subscription the moment it is created, with the rights of whoever creates it: a coach who signs a member up was
+	# //// refused (« Item », « Sales Invoice »), and preparing a contract issued its invoices. Creating a subscription is
+	# //// not invoicing: the nightly pass bills what is due (process_all), in the system's name, as on Frappe 15.
+	# //// Upstream's own tests call this after they create one (test_subscription.create_subscription).
+	def bill_what_is_due_at_creation(self) -> None:
 		if frappe.flags.in_import or frappe.flags.in_migrate:
 			return
 

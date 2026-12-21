@@ -453,6 +453,7 @@ class TestSubscription(ERPNextTestSuite):
 		subscription.end_date = "2018-07-15"
 		subscription.append("plans", {"plan": "_Test Plan Name 4", "qty": 1})
 		subscription.save()
+		subscription.bill_what_is_due_at_creation()  # //// Neoffice — ours is billed by the nightly pass, see create_subscription
 
 		# The first (prepaid) period is billed on creation. Even though the subscription
 		# starts at "2018-01-15" with a 3-month interval, follow_calendar_months ends the
@@ -1184,5 +1185,8 @@ def create_subscription(**kwargs):
 		return subscription
 
 	subscription.save()
+	# //// Neoffice — upstream bills a subscription in its after_insert, and these tests count on it. Ours is billed by the
+	# //// nightly pass only (see bill_what_is_due_at_creation).
+	subscription.bill_what_is_due_at_creation()
 
 	return subscription

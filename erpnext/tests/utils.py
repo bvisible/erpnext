@@ -640,18 +640,21 @@ class BootStrapTestData:
 			{
 				"doctype": "Sales Partner",
 				"partner_name": "_Test Sales Partner India - 1",
+				"email_id": "_test_partner_1@example.com",  # //// Neoffice — mandatory where our theme is installed
 				"commission_rate": 7,
 				"territory": "_Test Territory India",
 			},
 			{
 				"doctype": "Sales Partner",
 				"partner_name": "_Test Sales Partner India - 2",
+				"email_id": "_test_partner_2@example.com",  # //// Neoffice — as above
 				"commission_rate": 5,
 				"territory": "_Test Territory India",
 			},
 			{
 				"doctype": "Sales Partner",
 				"partner_name": "_Test Sales Partner Global - 1",
+				"email_id": "_test_partner_3@example.com",  # //// Neoffice — as above
 				"commission_rate": 8,
 				"territory": "_Test Territory Rest Of The World",
 			},
@@ -3084,7 +3087,31 @@ class BootStrapTestData:
 # //// name has the same route), and it would have moved the site to Asia/Kolkata, to English and to other selling and stock
 # //// settings. Here the site keeps its presets and its settings; only the "_Test …" masters are added, each on its own: one the
 # //// site refuses is left out and does not stop the others. HRMS uses it too (hrms/tests/utils.py).
-class BesideABusiness:
+class RecordByRecord:
+	"""An empty site that holds other apps than ERPNext: the CI of each of our apps. One of them can refuse a record of upstream's
+	(a field it makes mandatory): that record is named and left out, where one refusal stopped the whole run before its first test."""
+
+	def __init__(self):
+		self.refused = []
+		super().__init__()
+		if self.refused:
+			print("test records left out:", *self.refused, sep="\n  ")
+
+	def make_records(self, key, records):
+		for record in records:
+			self.alone(super().make_records, record["doctype"], key, [record])
+
+	def alone(self, make, name, *args):
+		frappe.db.savepoint("neo_test_master")
+		try:
+			make(*args)
+		except Exception as error:
+			frappe.db.rollback(save_point="neo_test_master")
+			frappe.clear_messages()
+			self.refused.append(f"{name}: {str(error)[:120]}")
+
+
+class BesideABusiness(RecordByRecord):
 	MASTERS = ()
 
 	def make_presets(self):
@@ -3132,22 +3159,15 @@ class BesideABusiness:
 		roots = frappe.get_all(doctype, filters=is_a_root, order_by="lft", limit=1, pluck="name")
 		return roots[0] if roots else None
 
-	def alone(self, make, name, *args):
-		frappe.db.savepoint("neo_test_master")
-		try:
-			make(*args)
-		except Exception as error:
-			frappe.db.rollback(save_point="neo_test_master")
-			frappe.clear_messages()
-			self.refused.append(f"{name}: {str(error)[:120]}")
-
 
 def make_test_data(bootstrap, masters):
 	"""Only on a site made for tests: imported on a live instance, such a module writes nothing (upstream's writes anywhere)."""
 	if not frappe.conf.allow_tests:
 		return None
 	if not frappe.db.exists("GL Entry", {}):
-		return bootstrap()
+		if set(frappe.get_installed_apps()) <= {"frappe", "erpnext", "payments"}:
+			return bootstrap()
+		return type("TestDataBesideOurApps", (RecordByRecord, bootstrap), {})()
 	return type("TestDataBesideABusiness", (BesideABusiness, bootstrap), {"MASTERS": masters.split()})()
 
 

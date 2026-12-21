@@ -110,10 +110,7 @@ class TestSubscriptionCatchUp(FrappeTestCase):
 		for key, value in more.items():
 			setattr(subscription, key, value)
 		subscription.append("plans", {"plan": self._plan(interval, count), "qty": 1})
-		# //// Neoffice — Frappe 16 bills the elapsed periods at creation (Subscription.after_insert). These tests start
-		# //// from a subscription that has billed nothing, as on an instance that was switched off: that billing is off here.
-		with mock.patch.object(subscription_module.Subscription, "generate_invoices_till_date"):
-			subscription.insert()
+		subscription.insert()
 		return subscription
 
 	def _night(self, subscription):
@@ -129,6 +126,14 @@ class TestSubscriptionCatchUp(FrappeTestCase):
 			["posting_date", "from_date", "to_date"],
 			order_by="posting_date asc",
 		)
+
+	def test_creating_a_subscription_bills_nothing(self):
+		"""Frappe 16 bills the elapsed periods in after_insert, with the rights of the person who creates the subscription.
+		Ours leaves them to the nightly pass, as Frappe 15 does: creating a subscription never issues an invoice."""
+		subscription = self._subscription(3)
+		self.assertEqual(self._invoices(subscription), [])
+		self._night(subscription)
+		self.assertTrue(self._invoices(subscription))
 
 	def _days(self, invoices):
 		return [getdate(invoice.posting_date) for invoice in invoices]
