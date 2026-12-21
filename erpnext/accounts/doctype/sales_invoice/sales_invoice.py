@@ -2058,7 +2058,9 @@ class SalesInvoice(SellingController):
 			frappe.get_single_value("Selling Settings", "enable_discount_accounting")
 		)
 		company = frappe.defaults.get_global_default("company") # //// added
-		flat_rate = frappe.db.get_value("Neoffice Company Settings", self.company, "vat_accounting_method") == "Flat-rate taxation" # //// added
+		from erpnext.accounts.flat_rate_vat import settles_vat_at_the_flat_rate  # //// Neoffice — see that file
+
+		flat_rate = settles_vat_at_the_flat_rate(self.company) # //// added
 
 		for tax in self.get("taxes"):
 			amount, base_amount = self.get_tax_amounts(tax, enable_discount_accounting)
@@ -2126,7 +2128,9 @@ class SalesInvoice(SellingController):
 
 		# //// added block
 		company = frappe.defaults.get_global_default("company")
-		flat_rate = frappe.db.get_value("Neoffice Company Settings", self.company, "vat_accounting_method") == "Flat-rate taxation"
+		from erpnext.accounts.flat_rate_vat import settles_vat_at_the_flat_rate  # //// Neoffice — see that file
+
+		flat_rate = settles_vat_at_the_flat_rate(self.company)
 		wanted_vat = []
 		# //// Neoffice — Account.tax_code is a hub-synced Custom Field (the Swiss VAT code), absent on a bare
 		# //// bench: read there it raised 1054 at submit, so no invoice could be submitted on CI (#606).
