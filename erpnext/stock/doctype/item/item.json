@@ -84,6 +84,11 @@
   "weight_per_unit",
   "weight_uom",
   "allow_negative_stock",
+  "column_break_nscp",
+  "length",
+  "width",
+  "height",
+  "dimensions_uom",
   "sb_barcodes",
   "barcodes",
   "reorder_section",
@@ -149,6 +154,13 @@
  ],
  "fields": [
   {
+   "fieldname": "details",
+   "fieldtype": "Tab Break",
+   "label": "Details",
+   "oldfieldtype": "Section Break",
+   "options": "fa fa-flag"
+  },
+  {
    "fieldname": "naming_series",
    "fieldtype": "Select",
    "label": "Series",
@@ -167,26 +179,13 @@
    "unique": 1
   },
   {
-   "depends_on": "variant_of",
-   "description": "If item is a variant of another item then description, image, pricing, taxes etc will be set from the template unless explicitly specified",
-   "fieldname": "variant_of",
-   "fieldtype": "Link",
-   "ignore_user_permissions": 1,
-   "in_standard_filter": 1,
-   "label": "Variant Of",
-   "link_filters": "[[\"Item\",\"has_variants\",\"=\",1]]",
-   "options": "Item",
-   "read_only": 1,
-   "search_index": 1,
-   "set_only_once": 1
-  },
-  {
    "allow_in_quick_entry": 1,
    "bold": 1,
    "fieldname": "item_name",
    "fieldtype": "Data",
    "in_global_search": 1,
    "in_import_template": 1,
+   "in_list_view": 1,
    "label": "Item Name",
    "oldfieldname": "item_name",
    "oldfieldtype": "Data",
@@ -217,6 +216,15 @@
    "reqd": 1
   },
   {
+   "fieldname": "image",
+   "fieldtype": "Attach Image",
+   "hidden": 1,
+   "in_preview": 1,
+   "label": "Image",
+   "options": "image",
+   "print_hide": 1
+  },
+  {
    "fieldname": "column_break0",
    "fieldtype": "Column Break"
   },
@@ -230,14 +238,6 @@
    "show_description_on_click": 1
   },
   {
-   "default": "0",
-   "description": "Allow substituting this item with an alternative from the Item Alternative list when stock is unavailable.",
-   "fieldname": "allow_alternative_item",
-   "fieldtype": "Check",
-   "label": "Allow Alternative Item",
-   "show_description_on_click": 1
-  },
-  {
    "allow_in_quick_entry": 1,
    "bold": 1,
    "default": "1",
@@ -245,44 +245,11 @@
    "fieldname": "is_stock_item",
    "fieldtype": "Check",
    "in_import_template": 1,
-   "in_list_view": 0,
+   "in_list_view": 1,
    "label": "Maintain Stock",
    "oldfieldname": "is_stock_item",
    "oldfieldtype": "Select",
    "read_only_depends_on": "eval:doc.is_fixed_asset"
-  },
-  {
-   "default": "1",
-   "depends_on": "eval:!doc.is_fixed_asset",
-   "description": "Enable for raw material items used in BOM. Uncheck for additional services like 'washing' used in manufacturing.",
-   "fieldname": "include_item_in_manufacturing",
-   "fieldtype": "Check",
-   "in_import_template": 1,
-   "label": "Include Item In Manufacturing"
-  },
-  {
-   "bold": 1,
-   "fieldname": "opening_stock",
-   "fieldtype": "Float",
-   "hidden": 1,
-   "label": "Opening Stock"
-  },
-  {
-   "depends_on": "is_stock_item",
-   "fieldname": "valuation_rate",
-   "fieldtype": "Currency",
-   "in_import_template": 1,
-   "label": "Valuation Rate",
-   "non_negative": 1
-  },
-  {
-   "bold": 1,
-   "depends_on": "eval:doc.__islocal && doc.is_sales_item",
-   "description": "Creates an Item Price automatically when the item is saved",
-   "fieldname": "standard_rate",
-   "fieldtype": "Currency",
-   "in_import_template": 1,
-   "label": "Standard Selling Rate"
   },
   {
    "allow_in_quick_entry": 1,
@@ -291,9 +258,25 @@
    "fieldname": "is_fixed_asset",
    "fieldtype": "Check",
    "in_import_template": 1,
+   "in_list_view": 1,
    "label": "Is Fixed Asset",
-   "read_only_depends_on": "eval:doc.is_stock_item",
-   "in_list_view": 1
+   "read_only_depends_on": "eval:doc.is_stock_item"
+  },
+  {
+   "default": "0",
+   "depends_on": "is_fixed_asset",
+   "fieldname": "auto_create_assets",
+   "fieldtype": "Check",
+   "label": "Auto create assets on purchase"
+  },
+  {
+   "default": "0",
+   "depends_on": "eval: doc.is_fixed_asset && doc.auto_create_assets",
+   "description": "Creates a single grouped asset instead of individual assets when purchased in bulk.",
+   "fieldname": "is_grouped_asset",
+   "fieldtype": "Check",
+   "label": "Create Grouped Asset",
+   "show_description_on_click": 1
   },
   {
    "allow_in_quick_entry": 1,
@@ -312,13 +295,133 @@
    "label": "Asset Naming Series"
   },
   {
-   "fieldname": "image",
-   "fieldtype": "Attach Image",
+   "fieldname": "section_break_zlmj",
+   "fieldtype": "Section Break",
+   "label": "Item Attributes"
+  },
+  {
+   "default": "1",
+   "description": "Allow this item to be used in sales transactions.",
+   "fieldname": "is_sales_item",
+   "fieldtype": "Check",
+   "in_import_template": 1,
+   "in_list_view": 1,
+   "label": "Allow Sales",
+   "show_description_on_click": 1
+  },
+  {
+   "default": "0",
+   "description": "Allow substituting this item with an alternative from the Item Alternative list when stock is unavailable.",
+   "fieldname": "allow_alternative_item",
+   "fieldtype": "Check",
+   "label": "Allow Alternative Item",
+   "show_description_on_click": 1
+  },
+  {
+   "default": "0",
+   "depends_on": "eval:!doc.variant_of",
+   "description": "If this item has variants, then it cannot be selected in sales orders etc.",
+   "fieldname": "has_variants",
+   "fieldtype": "Check",
+   "in_standard_filter": 1,
+   "label": "Has Variants",
+   "show_description_on_click": 1
+  },
+  {
+   "fieldname": "column_break_kpmi",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "1",
+   "description": "Allow this item to be used in purchase transactions.",
+   "fieldname": "is_purchase_item",
+   "fieldtype": "Check",
+   "in_import_template": 1,
+   "label": "Allow Purchase",
+   "read_only_depends_on": "eval: doc.is_customer_provided_item",
+   "show_description_on_click": 1
+  },
+  {
+   "default": "0",
+   "description": "Enable if this item is provided by a customer and received via Stock Entry.",
+   "fieldname": "is_customer_provided_item",
+   "fieldtype": "Check",
+   "label": "Is Customer Provided Item",
+   "read_only_depends_on": "eval: doc.is_purchase_item",
+   "show_description_on_click": 1
+  },
+  {
+   "fieldname": "section_break_gjns",
+   "fieldtype": "Section Break"
+  },
+  {
+   "bold": 1,
+   "depends_on": "eval:doc.__islocal && doc.is_sales_item",
+   "description": "Creates an Item Price automatically when the item is saved",
+   "fieldname": "standard_rate",
+   "fieldtype": "Currency",
+   "in_import_template": 1,
+   "label": "Standard Selling Rate"
+  },
+  {
+   "fieldname": "column_break_ixrh",
+   "fieldtype": "Column Break"
+  },
+  {
+   "bold": 1,
+   "fieldname": "opening_stock",
+   "fieldtype": "Float",
    "hidden": 1,
-   "in_preview": 1,
-   "label": "Image",
-   "options": "image",
-   "print_hide": 1
+   "label": "Opening Stock"
+  },
+  {
+   "fieldname": "section_break_znra",
+   "fieldtype": "Section Break"
+  },
+  {
+   "depends_on": "eval:!doc.__islocal && !doc.is_fixed_asset",
+   "description": "Percentage by which over-delivery or over-receipt is allowed against a Sales/Purchase Order for this item. If not set, value from Stock Settings will be used.",
+   "fieldname": "over_delivery_receipt_allowance",
+   "fieldtype": "Float",
+   "label": "Over Delivery/Receipt Allowance (%)",
+   "non_negative": 1,
+   "oldfieldname": "tolerance",
+   "oldfieldtype": "Currency"
+  },
+  {
+   "fieldname": "column_break_wugd",
+   "fieldtype": "Column Break"
+  },
+  {
+   "depends_on": "eval:!doc.__islocal && !doc.is_fixed_asset",
+   "description": "Percentage by which over-billing is allowed against a Sales/Purchase Order for this item. If not set, value from Accounts Settings will be used.",
+   "fieldname": "over_billing_allowance",
+   "fieldtype": "Float",
+   "label": "Over Billing Allowance (%)",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "company_restrictions_section",
+   "fieldtype": "Section Break",
+   "label": "Company Restrictions",
+   "permlevel": 1
+  },
+  {
+   "default": "0",
+   "description": "If checked, this Item is only available for transactions in the companies listed below.",
+   "fieldname": "restrict_to_companies",
+   "fieldtype": "Check",
+   "label": "Restrict to Companies",
+   "permlevel": 1
+  },
+  {
+   "depends_on": "eval:doc.restrict_to_companies",
+   "fieldname": "allowed_companies",
+   "fieldtype": "Table MultiSelect",
+   "label": "Allowed Companies",
+   "mandatory_depends_on": "eval:doc.restrict_to_companies",
+   "options": "Company Restriction",
+   "permlevel": 1
   },
   {
    "collapsible": 1,
@@ -327,9 +430,12 @@
    "label": "Description"
   },
   {
+   "columns": 2,
    "fieldname": "brand",
    "fieldtype": "Link",
    "in_import_template": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
    "label": "Brand",
    "oldfieldname": "brand",
    "oldfieldtype": "Link",
@@ -346,15 +452,133 @@
    "oldfieldtype": "Text"
   },
   {
-   "fieldname": "sb_barcodes",
-   "fieldtype": "Section Break",
-   "label": "Barcodes"
+   "depends_on": "eval:!doc.is_fixed_asset",
+   "fieldname": "accounting",
+   "fieldtype": "Tab Break",
+   "label": "Accounting"
   },
   {
-   "fieldname": "barcodes",
+   "fieldname": "section_break_wfkx",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "item_defaults",
    "fieldtype": "Table",
-   "label": "Barcodes",
-   "options": "Item Barcode"
+   "label": "Item Defaults",
+   "options": "Item Default"
+  },
+  {
+   "fieldname": "deferred_accounting_section",
+   "fieldtype": "Section Break",
+   "label": "Deferred Accounting"
+  },
+  {
+   "default": "0",
+   "description": "Expense for this item will be recognized over a period of months. Eg: prepaid insurance or annual software license",
+   "fieldname": "enable_deferred_expense",
+   "fieldtype": "Check",
+   "label": "Enable Deferred Expense"
+  },
+  {
+   "depends_on": "enable_deferred_expense",
+   "fieldname": "no_of_months_exp",
+   "fieldtype": "Int",
+   "label": "No of Months (Expense)",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "column_break_9s9o",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "0",
+   "description": "Income from this item will be recognized over a period of months instead of all at once. Eg: annual subscription paid upfront.",
+   "fieldname": "enable_deferred_revenue",
+   "fieldtype": "Check",
+   "label": "Enable Deferred Revenue"
+  },
+  {
+   "depends_on": "enable_deferred_revenue",
+   "fieldname": "no_of_months",
+   "fieldtype": "Int",
+   "label": "No of Months (Revenue)",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "uom_tab",
+   "fieldtype": "Tab Break",
+   "label": "UOM"
+  },
+  {
+   "fieldname": "unit_of_measure_conversion",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "uom_conversion_details_column",
+   "fieldtype": "Column Break",
+   "label": "UOM Conversion Details"
+  },
+  {
+   "fieldname": "uom_help_html",
+   "fieldtype": "HTML",
+   "options": "<div style=\"margin-bottom:10px; color: var(--gray-500) !important;\">Define alternate units for this item. Eg: 1 Box = 12 Nos, set conversion factor as 12. (Will also apply for variants) <a href=\"https://docs.frappe.io/erpnext/uom\" target=\"_blank\">Learn more &#8594;</a></div>"
+  },
+  {
+   "fieldname": "uoms",
+   "fieldtype": "Table",
+   "label": "UOMs",
+   "oldfieldname": "uom_conversion_details",
+   "oldfieldtype": "Table",
+   "options": "UOM Conversion Detail"
+  },
+  {
+   "collapsible": 1,
+   "collapsible_depends_on": "taxes",
+   "fieldname": "item_tax_section_break",
+   "fieldtype": "Tab Break",
+   "label": "Tax",
+   "oldfieldtype": "Section Break",
+   "options": "fa fa-money"
+  },
+  {
+   "fieldname": "section_break_oilf",
+   "fieldtype": "Section Break",
+   "hide_border": 1
+  },
+  {
+   "fieldname": "column_break_aytr",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Will also apply for variants",
+   "fieldname": "taxes",
+   "fieldtype": "Table",
+   "label": "Taxes",
+   "oldfieldname": "item_tax",
+   "oldfieldtype": "Table",
+   "options": "Item Tax"
+  },
+  {
+   "fieldname": "section_break_fxqz",
+   "fieldtype": "Section Break"
+  },
+  {
+   "depends_on": "is_purchase_item",
+   "fieldname": "purchase_tax_withholding_category",
+   "fieldtype": "Link",
+   "label": "Purchase Tax Withholding Category",
+   "options": "Tax Withholding Category"
+  },
+  {
+   "fieldname": "column_break_ltlb",
+   "fieldtype": "Column Break"
+  },
+  {
+   "depends_on": "is_sales_item",
+   "fieldname": "sales_tax_withholding_category",
+   "fieldtype": "Link",
+   "label": "Sales Tax Withholding Category",
+   "options": "Tax Withholding Category"
   },
   {
    "collapsible": 1,
@@ -367,12 +591,47 @@
    "options": "fa fa-truck"
   },
   {
-   "depends_on": "has_expiry_date",
-   "fieldname": "shelf_life_in_days",
-   "fieldtype": "Int",
-   "label": "Shelf Life In Days",
-   "mandatory_depends_on": "eval:doc.has_batch_no && doc.has_expiry_date",
+   "depends_on": "eval: !doc.__islocal && doc.is_stock_item",
+   "fieldname": "stock_levels_section",
+   "fieldtype": "Section Break",
+   "label": "Stock Levels"
+  },
+  {
+   "fieldname": "stock_levels_html",
+   "fieldtype": "HTML",
+   "label": "Stock Levels HTML",
+   "options": "<div id=\"stock-levels-placeholder\"></div>"
+  },
+  {
+   "fieldname": "inventory_valuation_section",
+   "fieldtype": "Section Break",
+   "label": "Inventory Valuation"
+  },
+  {
+   "depends_on": "is_stock_item",
+   "description": "Serialized items are valued at Moving Average once stock transactions exist and Serial No Wise Valuation is disabled.",
+   "documentation_url": "https://docs.frappe.io/erpnext/change-valuation-method",
+   "fieldname": "valuation_method",
+   "fieldtype": "Select",
+   "label": "Valuation Method",
+   "options": "\nFIFO\nMoving Average\nLIFO\nStandard Cost"
+  },
+  {
+   "fieldname": "column_break_cqdk",
+   "fieldtype": "Column Break"
+  },
+  {
+   "depends_on": "is_stock_item",
+   "fieldname": "valuation_rate",
+   "fieldtype": "Currency",
+   "in_import_template": 1,
+   "label": "Valuation Rate",
    "non_negative": 1
+  },
+  {
+   "fieldname": "inventory_settings_section",
+   "fieldtype": "Section Break",
+   "label": "Inventory Settings"
   },
   {
    "default": "2099-12-31",
@@ -391,15 +650,6 @@
    "fieldtype": "Select",
    "label": "Default Material Request Type",
    "options": "Purchase\nMaterial Transfer\nMaterial Issue\nManufacture\nCustomer Provided"
-  },
-  {
-   "depends_on": "is_stock_item",
-   "documentation_url": "https://docs.frappe.io/erpnext/change-valuation-method",
-   "fieldname": "valuation_method",
-   "fieldtype": "Select",
-   "label": "Valuation Method",
-   "options": "\nFIFO\nMoving Average\nLIFO\nStandard Cost",
-   "description": "Serialized items are valued at Moving Average once stock transactions exist and Serial No Wise Valuation is disabled."
   },
   {
    "depends_on": "is_stock_item",
@@ -432,6 +682,53 @@
    "options": "UOM"
   },
   {
+   "default": "0",
+   "description": "Allow stock to go below zero for this item, even if negative stock is disabled in Stock Settings.",
+   "fieldname": "allow_negative_stock",
+   "fieldtype": "Check",
+   "label": "Allow Negative Stock"
+  },
+  {
+   "fieldname": "column_break_nscp",
+   "fieldtype": "Column Break"
+  },
+  {
+   "depends_on": "is_stock_item",
+   "fieldname": "length",
+   "fieldtype": "Float",
+   "label": "Length Per Unit"
+  },
+  {
+   "depends_on": "is_stock_item",
+   "fieldname": "width",
+   "fieldtype": "Float",
+   "label": "Width Per Unit"
+  },
+  {
+   "depends_on": "is_stock_item",
+   "fieldname": "height",
+   "fieldtype": "Float",
+   "label": "Height Per Unit"
+  },
+  {
+   "depends_on": "is_stock_item",
+   "fieldname": "dimensions_uom",
+   "fieldtype": "Link",
+   "label": "Dimensions UOM",
+   "options": "UOM"
+  },
+  {
+   "fieldname": "sb_barcodes",
+   "fieldtype": "Section Break",
+   "label": "Barcodes"
+  },
+  {
+   "fieldname": "barcodes",
+   "fieldtype": "Table",
+   "label": "Barcodes",
+   "options": "Item Barcode"
+  },
+  {
    "collapsible": 1,
    "depends_on": "is_stock_item",
    "fieldname": "reorder_section",
@@ -445,18 +742,6 @@
    "fieldtype": "Table",
    "label": "Reorder level based on Warehouse",
    "options": "Item Reorder"
-  },
-  {
-   "fieldname": "unit_of_measure_conversion",
-   "fieldtype": "Section Break"
-  },
-  {
-   "fieldname": "uoms",
-   "fieldtype": "Table",
-   "label": "UOMs",
-   "oldfieldname": "uom_conversion_details",
-   "oldfieldtype": "Table",
-   "options": "UOM Conversion Detail"
   },
   {
    "collapsible": 1,
@@ -502,6 +787,14 @@
    "fieldname": "has_expiry_date",
    "fieldtype": "Check",
    "label": "Has Expiry Date"
+  },
+  {
+   "depends_on": "has_expiry_date",
+   "fieldname": "shelf_life_in_days",
+   "fieldtype": "Int",
+   "label": "Shelf Life In Days",
+   "mandatory_depends_on": "eval:doc.has_batch_no && doc.has_expiry_date",
+   "non_negative": 1
   },
   {
    "default": "0",
@@ -562,14 +855,18 @@
    "label": "Variants"
   },
   {
-   "default": "0",
-   "depends_on": "eval:!doc.variant_of",
-   "description": "If this item has variants, then it cannot be selected in sales orders etc.",
-   "fieldname": "has_variants",
-   "fieldtype": "Check",
+   "depends_on": "variant_of",
+   "description": "If item is a variant of another item then description, image, pricing, taxes etc will be set from the template unless explicitly specified",
+   "fieldname": "variant_of",
+   "fieldtype": "Link",
+   "ignore_user_permissions": 1,
    "in_standard_filter": 1,
-   "label": "Has Variants",
-   "show_description_on_click": 1
+   "label": "Variant Of",
+   "link_filters": "[[\"Item\",\"has_variants\",\"=\",1]]",
+   "options": "Item",
+   "read_only": 1,
+   "search_index": 1,
+   "set_only_once": 1
   },
   {
    "default": "Item Attribute",
@@ -589,20 +886,10 @@
    "options": "Item Variant Attribute"
   },
   {
-   "fieldname": "item_defaults",
-   "fieldtype": "Table",
-   "label": "Item Defaults",
-   "options": "Item Default"
-  },
-  {
-   "default": "1",
-   "description": "Allow this item to be used in purchase transactions.",
-   "fieldname": "is_purchase_item",
-   "fieldtype": "Check",
-   "in_import_template": 1,
-   "label": "Allow Purchase",
-   "read_only_depends_on": "eval: doc.is_customer_provided_item",
-   "show_description_on_click": 1
+   "depends_on": "eval: doc.is_purchase_item",
+   "fieldname": "purchasing_tab",
+   "fieldtype": "Tab Break",
+   "label": "Purchasing"
   },
   {
    "depends_on": "eval: doc.is_purchase_item",
@@ -654,15 +941,6 @@
    "read_only": 1
   },
   {
-   "default": "0",
-   "description": "Enable if this item is provided by a customer and received via Stock Entry.",
-   "fieldname": "is_customer_provided_item",
-   "fieldtype": "Check",
-   "label": "Is Customer Provided Item",
-   "read_only_depends_on": "eval: doc.is_purchase_item",
-   "show_description_on_click": 1
-  },
-  {
    "depends_on": "eval:!doc.is_fixed_asset",
    "fieldname": "supplier_details",
    "fieldtype": "Section Break",
@@ -676,6 +954,10 @@
    "fieldtype": "Check",
    "label": "Delivered by Supplier (Drop Ship)",
    "print_hide": 1
+  },
+  {
+   "fieldname": "section_break_ylma",
+   "fieldtype": "Section Break"
   },
   {
    "fieldname": "supplier_items",
@@ -723,13 +1005,11 @@
   },
   {
    "default": "1",
-   "description": "Allow this item to be used in sales transactions.",
-   "fieldname": "is_sales_item",
+   "description": "If enabled, sales from this item will be included in Sales Person and Sales Partner commission calculations",
+   "fieldname": "grant_commission",
    "fieldtype": "Check",
-   "in_import_template": 1,
-   "label": "Allow Sales",
-   "show_description_on_click": 1,
-   "in_list_view": 1
+   "label": "Grant Commission",
+   "show_description_on_click": 1
   },
   {
    "fieldname": "column_break3",
@@ -746,34 +1026,6 @@
    "oldfieldtype": "Currency"
   },
   {
-   "default": "0",
-   "description": "Income from this item will be recognized over a period of months instead of all at once. Eg: annual subscription paid upfront.",
-   "fieldname": "enable_deferred_revenue",
-   "fieldtype": "Check",
-   "label": "Enable Deferred Revenue"
-  },
-  {
-   "depends_on": "enable_deferred_revenue",
-   "fieldname": "no_of_months",
-   "fieldtype": "Int",
-   "label": "No of Months (Revenue)",
-   "non_negative": 1
-  },
-  {
-   "default": "0",
-   "description": "Expense for this item will be recognized over a period of months. Eg: prepaid insurance or annual software license",
-   "fieldname": "enable_deferred_expense",
-   "fieldtype": "Check",
-   "label": "Enable Deferred Expense"
-  },
-  {
-   "depends_on": "enable_deferred_expense",
-   "fieldname": "no_of_months_exp",
-   "fieldtype": "Int",
-   "label": "No of Months (Expense)",
-   "non_negative": 1
-  },
-  {
    "depends_on": "eval:!doc.is_fixed_asset",
    "fieldname": "customer_details",
    "fieldtype": "Section Break",
@@ -787,21 +1039,87 @@
   },
   {
    "collapsible": 1,
-   "collapsible_depends_on": "taxes",
-   "fieldname": "item_tax_section_break",
+   "depends_on": "is_stock_item",
+   "fieldname": "manufacturing",
    "fieldtype": "Tab Break",
-   "label": "Tax",
+   "label": "Manufacturing",
    "oldfieldtype": "Section Break",
-   "options": "fa fa-money"
+   "options": "fa fa-cogs"
   },
   {
-   "description": "Will also apply for variants",
-   "fieldname": "taxes",
-   "fieldtype": "Table",
-   "label": "Taxes",
-   "oldfieldname": "item_tax",
-   "oldfieldtype": "Table",
-   "options": "Item Tax"
+   "default": "1",
+   "depends_on": "eval:!doc.is_fixed_asset",
+   "description": "Enable for raw material items used in BOM. Uncheck for additional services like 'washing' used in manufacturing.",
+   "fieldname": "include_item_in_manufacturing",
+   "fieldtype": "Check",
+   "in_import_template": 1,
+   "label": "Include Item In Manufacturing"
+  },
+  {
+   "default": "0",
+   "description": "Enable if a vendor manufactures this item for you. You can choose to provide them raw materials using the default BOM.",
+   "fieldname": "is_sub_contracted_item",
+   "fieldtype": "Check",
+   "label": "Is Subcontracted Item",
+   "oldfieldname": "is_sub_contracted_item",
+   "oldfieldtype": "Select"
+  },
+  {
+   "fieldname": "default_bom",
+   "fieldtype": "Link",
+   "ignore_user_permissions": 1,
+   "label": "Default BOM",
+   "no_copy": 1,
+   "oldfieldname": "default_bom",
+   "oldfieldtype": "Link",
+   "options": "BOM",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_74",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "total_projected_qty",
+   "fieldtype": "Float",
+   "hidden": 1,
+   "label": "Total Projected Qty",
+   "print_hide": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_break_xili",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "default_manufacturer_part_no",
+   "fieldtype": "Data",
+   "label": "Default Manufacturer Part No",
+   "read_only": 1
+  },
+  {
+   "fieldname": "default_item_manufacturer",
+   "fieldtype": "Link",
+   "label": "Default Item Manufacturer",
+   "options": "Manufacturer",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_vipt",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "customer_code",
+   "fieldtype": "Small Text",
+   "hidden": 1,
+   "label": "Customer Code",
+   "no_copy": 1,
+   "print_hide": 1
+  },
+  {
+   "fieldname": "quality_tab",
+   "fieldtype": "Tab Break",
+   "label": "Quality"
   },
   {
    "default": "0",
@@ -822,284 +1140,15 @@
    "show_description_on_click": 1
   },
   {
+   "fieldname": "column_break_pxjh",
+   "fieldtype": "Column Break"
+  },
+  {
    "fieldname": "quality_inspection_template",
    "fieldtype": "Link",
    "label": "Quality Inspection Template",
    "options": "Quality Inspection Template",
    "print_hide": 1
-  },
-  {
-   "collapsible": 1,
-   "depends_on": "is_stock_item",
-   "fieldname": "manufacturing",
-   "fieldtype": "Tab Break",
-   "label": "Manufacturing",
-   "oldfieldtype": "Section Break",
-   "options": "fa fa-cogs"
-  },
-  {
-   "fieldname": "default_bom",
-   "fieldtype": "Link",
-   "ignore_user_permissions": 1,
-   "label": "Default BOM",
-   "no_copy": 1,
-   "oldfieldname": "default_bom",
-   "oldfieldtype": "Link",
-   "options": "BOM",
-   "read_only": 1
-  },
-  {
-   "default": "0",
-   "description": "Enable if a vendor manufactures this item for you. You can choose to provide them raw materials using the default BOM.",
-   "fieldname": "is_sub_contracted_item",
-   "fieldtype": "Check",
-   "label": "Is Subcontracted Item",
-   "oldfieldname": "is_sub_contracted_item",
-   "oldfieldtype": "Select"
-  },
-  {
-   "fieldname": "column_break_74",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "customer_code",
-   "fieldtype": "Small Text",
-   "hidden": 1,
-   "label": "Customer Code",
-   "no_copy": 1,
-   "print_hide": 1
-  },
-  {
-   "fieldname": "total_projected_qty",
-   "fieldtype": "Float",
-   "hidden": 1,
-   "label": "Total Projected Qty",
-   "print_hide": 1,
-   "read_only": 1
-  },
-  {
-   "depends_on": "eval:!doc.__islocal && !doc.is_fixed_asset",
-   "description": "Percentage by which over-delivery or over-receipt is allowed against a Sales/Purchase Order for this item. If not set, value from Stock Settings will be used.",
-   "fieldname": "over_delivery_receipt_allowance",
-   "fieldtype": "Float",
-   "label": "Over Delivery/Receipt Allowance (%)",
-   "non_negative": 1,
-   "oldfieldname": "tolerance",
-   "oldfieldtype": "Currency"
-  },
-  {
-   "depends_on": "eval:!doc.__islocal && !doc.is_fixed_asset",
-   "description": "Percentage by which over-billing is allowed against a Sales/Purchase Order for this item. If not set, value from Accounts Settings will be used.",
-   "fieldname": "over_billing_allowance",
-   "fieldtype": "Float",
-   "label": "Over Billing Allowance (%)",
-   "non_negative": 1
-  },
-  {
-   "default": "0",
-   "depends_on": "is_fixed_asset",
-   "fieldname": "auto_create_assets",
-   "fieldtype": "Check",
-   "label": "Auto create assets on purchase"
-  },
-  {
-   "fieldname": "default_item_manufacturer",
-   "fieldtype": "Link",
-   "label": "Default Item Manufacturer",
-   "options": "Manufacturer",
-   "read_only": 1
-  },
-  {
-   "fieldname": "default_manufacturer_part_no",
-   "fieldtype": "Data",
-   "label": "Default Manufacturer Part No",
-   "read_only": 1
-  },
-  {
-   "default": "1",
-   "description": "If enabled, sales from this item will be included in Sales Person and Sales Partner commission calculations",
-   "fieldname": "grant_commission",
-   "fieldtype": "Check",
-   "label": "Grant Commission",
-   "show_description_on_click": 1
-  },
-  {
-   "default": "0",
-   "depends_on": "eval: doc.is_fixed_asset && doc.auto_create_assets",
-   "description": "Creates a single grouped asset instead of individual assets when purchased in bulk.",
-   "fieldname": "is_grouped_asset",
-   "fieldtype": "Check",
-   "label": "Create Grouped Asset",
-   "show_description_on_click": 1
-  },
-  {
-   "default": "0",
-   "description": "Allow stock to go below zero for this item, even if negative stock is disabled in Stock Settings.",
-   "fieldname": "allow_negative_stock",
-   "fieldtype": "Check",
-   "label": "Allow Negative Stock"
-  },
-  {
-   "fieldname": "inventory_settings_section",
-   "fieldtype": "Section Break",
-   "label": "Inventory Settings"
-  },
-  {
-   "depends_on": "eval: doc.is_purchase_item",
-   "fieldname": "purchasing_tab",
-   "fieldtype": "Tab Break",
-   "label": "Purchasing"
-  },
-  {
-   "fieldname": "quality_tab",
-   "fieldtype": "Tab Break",
-   "label": "Quality"
-  },
-  {
-   "fieldname": "details",
-   "fieldtype": "Tab Break",
-   "label": "Details",
-   "oldfieldtype": "Section Break",
-   "options": "fa fa-flag"
-  },
-  {
-   "fieldname": "dashboard_tab",
-   "fieldtype": "Tab Break",
-   "label": "Connections",
-   "show_dashboard": 1
-  },
-  {
-   "depends_on": "eval:!doc.is_fixed_asset",
-   "fieldname": "accounting",
-   "fieldtype": "Tab Break",
-   "label": "Accounting"
-  },
-  {
-   "fieldname": "column_break_9s9o",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "deferred_accounting_section",
-   "fieldtype": "Section Break",
-   "label": "Deferred Accounting"
-  },
-  {
-   "fieldname": "section_break_znra",
-   "fieldtype": "Section Break"
-  },
-  {
-   "fieldname": "column_break_wugd",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "section_break_oilf",
-   "fieldtype": "Section Break",
-   "hide_border": 1
-  },
-  {
-   "fieldname": "column_break_aytr",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "section_break_fxqz",
-   "fieldtype": "Section Break"
-  },
-  {
-   "depends_on": "is_purchase_item",
-   "fieldname": "purchase_tax_withholding_category",
-   "fieldtype": "Link",
-   "label": "Purchase Tax Withholding Category",
-   "options": "Tax Withholding Category"
-  },
-  {
-   "fieldname": "column_break_ltlb",
-   "fieldtype": "Column Break"
-  },
-  {
-   "depends_on": "is_sales_item",
-   "fieldname": "sales_tax_withholding_category",
-   "fieldtype": "Link",
-   "label": "Sales Tax Withholding Category",
-   "options": "Tax Withholding Category"
-  },
-  {
-   "fieldname": "column_break_cqdk",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "inventory_valuation_section",
-   "fieldtype": "Section Break",
-   "label": "Inventory Valuation"
-  },
-  {
-   "fieldname": "section_break_gjns",
-   "fieldtype": "Section Break"
-  },
-  {
-   "fieldname": "column_break_ixrh",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "column_break_pxjh",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "section_break_xili",
-   "fieldtype": "Section Break"
-  },
-  {
-   "fieldname": "column_break_vipt",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "stock_levels_html",
-   "fieldtype": "HTML",
-   "label": "Stock Levels HTML",
-   "options": "<div id=\"stock-levels-placeholder\"></div>"
-  },
-  {
-   "fieldname": "section_break_wfkx",
-   "fieldtype": "Section Break"
-  },
-  {
-   "fieldname": "section_break_ylma",
-   "fieldtype": "Section Break"
-  },
-  {
-   "fieldname": "uom_tab",
-   "fieldtype": "Tab Break",
-   "label": "UOM"
-  },
-  {
-   "depends_on": "eval: !doc.__islocal && doc.is_stock_item",
-   "fieldname": "stock_levels_section",
-   "fieldtype": "Section Break",
-   "label": "Stock Levels"
-  },
-  {
-   "fieldname": "uom_conversion_details_column",
-   "fieldtype": "Column Break",
-   "label": "UOM Conversion Details"
-  },
-  {
-   "fieldname": "uom_help_html",
-   "fieldtype": "HTML",
-   "options": "<div style=\"margin-bottom:10px; color: var(--gray-500) !important;\">Define alternate units for this item. Eg: 1 Box = 12 Nos, set conversion factor as 12. (Will also apply for variants) <a href=\"https://docs.frappe.io/erpnext/uom\" target=\"_blank\">Learn more &#8594;</a></div>"
-  },
-  {
-   "fieldname": "section_break_zlmj",
-   "fieldtype": "Section Break",
-   "label": "Item Attributes"
-  },
-  {
-   "fieldname": "column_break_kpmi",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "prices_html",
-   "fieldtype": "HTML",
-   "label": "Prices HTML",
-   "options": "<div id=\\\"item-prices-container\\\"></div>"
   },
   {
    "depends_on": "eval:!doc.__islocal",
@@ -1113,27 +1162,16 @@
    "label": "Item Prices"
   },
   {
-   "fieldname": "company_restrictions_section",
-   "fieldtype": "Section Break",
-   "label": "Company Restrictions",
-   "permlevel": 1
+   "fieldname": "prices_html",
+   "fieldtype": "HTML",
+   "label": "Prices HTML",
+   "options": "<div id=\\\"item-prices-container\\\"></div>"
   },
   {
-   "default": "0",
-   "fieldname": "restrict_to_companies",
-   "fieldtype": "Check",
-   "label": "Restrict to Companies",
-   "description": "If checked, this Item is only available for transactions in the companies listed below.",
-   "permlevel": 1
-  },
-  {
-   "fieldname": "allowed_companies",
-   "fieldtype": "Table MultiSelect",
-   "label": "Allowed Companies",
-   "options": "Company Restriction",
-   "depends_on": "eval:doc.restrict_to_companies",
-   "mandatory_depends_on": "eval:doc.restrict_to_companies",
-   "permlevel": 1
+   "fieldname": "dashboard_tab",
+   "fieldtype": "Tab Break",
+   "label": "Connections",
+   "show_dashboard": 1
   }
  ],
  "icon": "package",
@@ -1141,7 +1179,7 @@
  "image_field": "image",
  "links": [],
  "make_attachments_public": 1,
- "modified": "2026-12-11 19:50:00.000000",
+ "modified": "2026-12-21 09:00:00.000000",
  "modified_by": "Administrator",
  "module": "Stock",
  "name": "Item",

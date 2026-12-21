@@ -160,6 +160,12 @@ class Item(Document):
 		warranty_period: DF.Data | None
 		weight_per_unit: DF.Float
 		weight_uom: DF.Link | None
+		# //// Start: Custom Shipping Rule - Multiple Constraints ////
+		length: DF.Float
+		width: DF.Float
+		height: DF.Float
+		dimensions_uom: DF.Link | None
+		# //// End: Custom Shipping Rule - Multiple Constraints ////
 	# end: auto-generated types
 
 	def onload(self):
@@ -210,6 +216,16 @@ class Item(Document):
 					indicator="green",
 					alert=True,
 				)
+
+		# //// Neoffice — buying_standard_rate is a Neoffice custom field (not in
+		# //// this doctype): read it with .get(), or every Item insert dies in
+		# //// AttributeError on a site without the customization (CI, fresh sites).
+		if self.get("buying_standard_rate"):
+			price_list = frappe.db.get_single_value(
+				"Buying Settings", "buying_price_list"
+			) or frappe.db.get_value("Price List", _("Standard Buying"))
+			self.add_price(price_list, buying=True)
+		# ////
 
 		if self.opening_stock:
 			if self.opening_stock > 10000 and self.has_serial_no:
@@ -328,17 +344,29 @@ class Item(Document):
 			"Price List", "Standard Selling"
 		)
 
-	def add_price(self, price_list=None):
+	# //// Neoffice — `buying` added: after_insert also records the purchase price the quick entry asks for
+	# //// (buying_standard_rate, a Neoffice custom field: .get()) on the buying price list it is given. Upstream
+	# //// makes add_price take a SELLING price list (get_selling_price_list replaces any other): a buying price
+	# //// keeps its own list, and is converted the same way, at the buying rate.
+	def add_price(self, price_list=None, buying=False):
 		"""Add a new price"""
-		price_list = self.get_selling_price_list(price_list)
+		# //// Neoffice — see above: a buying price stays on its buying price list (upstream's choice is a selling one)
+		if buying:
+			price_list = price_list or frappe.db.get_single_value("Buying Settings", "buying_price_list")
+		else:
+			price_list = self.get_selling_price_list(price_list)
 		if not price_list:
 			return False
 
 		default_currency = erpnext.get_default_currency()
 		currency = frappe.get_cached_value("Price List", price_list, "currency") or default_currency
-		price_list_rate = flt(self.standard_rate)
+		# //// Neoffice — see add_price: a buying price is the purchase price (custom field, .get())
+		price_list_rate = flt(self.get("buying_standard_rate") if buying else self.standard_rate)
 		if default_currency and currency != default_currency:
-			exchange_rate = flt(get_exchange_rate(currency, default_currency, args="for_selling"))
+			# //// Neoffice — see add_price: a buying price is converted at the buying rate
+			exchange_rate = flt(
+				get_exchange_rate(currency, default_currency, args="for_buying" if buying else "for_selling")
+			)
 			if not exchange_rate:
 				return False
 
@@ -379,13 +407,26 @@ class Item(Document):
 		if not self.is_stock_item:
 			return
 
-		if self.valuation_rate is None and not self.is_customer_provided_item:
+		# //// Neoffice — the opening stock is valued at what the goods cost: the purchase price the quick entry asks
+		# //// for (buying_standard_rate, a Neoffice custom field: .get(), absent on a site without it),
+		# //// neoffice-maintenance#1473.
+		if (
+			self.valuation_rate is None
+			and not self.get("buying_standard_rate")
+			and not self.is_customer_provided_item
+		):
 			frappe.throw(_("Valuation Rate is mandatory if Opening Stock entered"))
+
+		# //// Neoffice — a warehouse chosen on the item itself (quick entry form) comes first
+		custom_warehouse = getattr(self, "warehouse", None) or getattr(self, "default_warehouse", None)
 
 		for default in self.item_defaults or [
 			frappe._dict({"company": frappe.defaults.get_defaults().company})
 		]:
 			default_warehouse = default.default_warehouse
+			# //// Neoffice — see custom_warehouse above, only if it belongs to the company of this row
+			if custom_warehouse and frappe.db.get_value("Warehouse", custom_warehouse, "company") == default.company:
+				default_warehouse = custom_warehouse
 			if not default_warehouse and default.company:
 				default_warehouse = frappe.get_cached_value("Company", default.company, "default_warehouse")
 
@@ -411,7 +452,8 @@ class Item(Document):
 					item_code=self.name,
 					company=default.company,
 					qty=self.opening_stock,
-					valuation_rate=self.valuation_rate,
+					# //// Neoffice — the purchase price values the goods when no valuation rate is given
+					valuation_rate=self.valuation_rate or self.get("buying_standard_rate"),
 					warehouse=default_warehouse,
 					expense_account=opening_account,
 				)
@@ -1529,7 +1571,7 @@ def validate_end_of_life(item_code, end_of_life=None, disabled=None):
 			_("Item {0} has reached its end of life on {1}").format(item_code, formatdate(end_of_life))
 		)
 
-	if disabled:
+	if disabled and item_code != "Freeline" and item_code != "Subtotal": # //// added and item_code != "Freeline" and item_code != "Subtotal"
 		frappe.throw(_("Item {0} is disabled").format(item_code))
 
 
@@ -1547,6 +1589,20 @@ def validate_cancelled_item(item_code, docstatus=None):
 
 	if docstatus == 2:
 		frappe.throw(_("Item {0} is cancelled").format(item_code))
+
+
+# //// Neoffice — added function (no upstream equivalent): « is this item generic? », asked by the two places below that
+# would otherwise write a price on the item from a document (`update_last_purchase_rate`, `insert_item_price`).
+# A generic item (« Insurance », « Internet », a made-to-measure door) holds an accounting base and no price of its own:
+# its price comes from each document, so a price recorded on it is wrong the next time. The answer lives in the theme
+# (the checkbox « Generic item » of the item), which ERPNext alone does not have: without the theme nothing is
+# generic and ERPNext behaves as upstream. To remove only if the whole convention goes.
+def is_generic_item(item_code) -> bool:
+	try:
+		from neoffice_theme.generic_items import is_generic_item as is_generic
+	except ImportError:
+		return False
+	return is_generic(item_code)
 
 
 @frappe.request_cache

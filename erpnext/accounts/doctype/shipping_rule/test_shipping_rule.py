@@ -1,6 +1,7 @@
 # Copyright (c) 2015, Frappe Technologies Pvt. Ltd. and Contributors
 # License: GNU General Public License v3. See license.txt
 import unittest
+from types import SimpleNamespace  # //// Neoffice
 
 import frappe
 
@@ -76,6 +77,42 @@ class TestShippingRule(ERPNextTestSuite):
 			shipping_rule.get("conditions")[1].from_value = range_b[0]
 			shipping_rule.get("conditions")[1].to_value = range_b[1]
 			self.assertRaises(OverlappingConditionError, shipping_rule.insert)
+
+	# //// Neoffice — a unit with no factor was read unconverted and priced, with no error: 0.9 kg billed as
+	# //// 0.9 g. None of these tests reads or writes a document of the site.
+	def test_a_unit_without_factor_is_refused(self):
+		rule = frappe.new_doc("Shipping Rule")
+
+		self.assertRaises(frappe.ValidationError, rule.convert_to_uom, 0.9, "_Test Parcel Unit", "Kg")
+
+	def test_the_same_unit_written_differently_needs_no_factor(self):
+		rule = frappe.new_doc("Shipping Rule")
+
+		for written, expected in (("Cm", "Centimètre"), ("cm", "Centimeter"), ("Gramme", "Gram")):
+			self.assertEqual(rule.convert_to_uom(10, written, expected), 10)
+
+	def test_the_price_is_not_computed_on_an_unconverted_weight(self):
+		rule = frappe.get_doc(
+			{
+				"doctype": "Shipping Rule",
+				"calculate_based_on": "Multiple Constraints",
+				"weight_uom": "Kg",
+				"dimensions_uom": "Cm",
+				"condition_multiple_constraints": [
+					{
+						"condition_group": "A",
+						"constraint_type": "Weight",
+						"min_value": 0,
+						"max_value": 1000,
+						"shipping_amount": 5,
+					}
+				],
+			}
+		)
+		row = SimpleNamespace(idx=1, qty=1, weight_per_unit=900, weight_uom="_Test Parcel Unit")
+		cart = SimpleNamespace(items=[row], base_net_total=10, currency="CHF")
+
+		self.assertRaises(frappe.ValidationError, rule.get_shipping_amount_from_multiple_constraints, cart)
 
 
 def create_shipping_rule(shipping_rule_type, shipping_rule_name):

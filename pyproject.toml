@@ -18,6 +18,11 @@ dependencies = [
     "googlemaps~=4.10.0",
     "plaid-python~=7.2.1",
     "python-youtube~=0.9.9",
+    # //// Neoffice — py3dbp (3D bin packing), matplotlib and numpy: the "Multiple Constraints" shipping rule
+    # //// packs the order into parcels and draws the packing (7534a0d7f6, 2025-03-17; see shipping_rule.py).
+    "py3dbp",
+    "matplotlib",
+    "numpy",
 
     # Not used directly - required by PyQRCode for PNG generation
     "pypng~=0.20220715.0",
