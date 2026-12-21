@@ -3100,8 +3100,6 @@ class BesideABusiness:
 		if records[0]["doctype"] == "Fiscal Year":
 			key = ["year"]
 		for record in records:
-			if record["doctype"] == "Price List" and not record["price_list_name"].startswith("_Test"):
-				continue  # "Standard Selling" in rupees: a till test that takes the site's first selling list would sell in them
 			self.alone(self.make_one, record["doctype"], key, record)
 
 	def make_one(self, key, record):
@@ -3153,9 +3151,10 @@ def make_test_data(bootstrap, masters):
 	return type("TestDataBesideABusiness", (BesideABusiness, bootstrap), {"MASTERS": masters.split()})()
 
 
+# Not the price lists: a test that takes the site's latest selling list would sell in rupees, at a rate asked from the internet.
 MASTERS = """holiday_list company fiscal_year test_account supplier_group payment_term payment_terms_template tax_category
 	account supplier role department territory customer_group customer user cost_center warehouse uom item_tax_template
-	item_group item_attribute asset_category item product_bundle location price_list item_price currency_exchange
+	item_group item_attribute asset_category item product_bundle location currency_exchange
 	loyalty_program shareholder sales_taxes_template purchase_taxes_template workstation operation bom
 	quality_inspection_param quality_inspection_template employees brand monthly_distribution projects dunning_type
 	finance_book leads sales_person sales_partner activity_type address contact"""
