@@ -420,7 +420,16 @@ class Customer(TransactionBase):
 				self.db_set("mobile_no", self.mobile_no)
 				self.db_set("email_id", self.email_id)
 		elif self.customer_primary_contact:
-			frappe.set_value("Contact", self.customer_primary_contact, "is_primary_contact", 1)  # ensure
+			self.mark_as_primary("Contact", self.customer_primary_contact, "is_primary_contact")
+
+	# //// Neoffice — ERPNext 16 saves the contact (or the address) at every save of its customer, with the rights of whoever saves:
+	# //// a customer who adds an address in the shop was refused, and so was a cashier who may not write contacts. The mark goes
+	# //// with the customer, which was just saved with the right to; it is written only where it is missing.
+	def mark_as_primary(self, doctype, name, field):
+		if frappe.db.get_value(doctype, name, field) == 0:
+			doc = frappe.get_doc(doctype, name)
+			doc.set(field, 1)
+			doc.save(ignore_permissions=True)
 
 	def lead_has_contact(self) -> bool:
 		"""The lead's contacts are linked to the customer instead of making a new one."""
@@ -441,7 +450,7 @@ class Customer(TransactionBase):
 			self.db_set("customer_primary_address", address.name)
 			self.db_set("primary_address", address_display)
 		elif self.customer_primary_address:
-			frappe.set_value("Address", self.customer_primary_address, "is_primary_address", 1)  # ensure
+			self.mark_as_primary("Address", self.customer_primary_address, "is_primary_address")  # //// Neoffice
 
 	def update_lead_status(self):
 		"""If Customer created from Lead, update lead status to "Converted"
