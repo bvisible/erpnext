@@ -3079,7 +3079,87 @@ class BootStrapTestData:
 		self.make_records(["store_name"], records)
 
 
-BootStrapTestData()
+# //// Neoffice — added: the test data of a site that already holds a business (prodclone.local, a clone of a real instance, where
+# //// our suites run). Upstream's bootstrap is written for an empty site: on a clone it stopped at the first Item Group (its French
+# //// name has the same route), and it would have moved the site to Asia/Kolkata, to English and to other selling and stock
+# //// settings. Here the site keeps its presets and its settings; only the "_Test …" masters are added, each on its own: one the
+# //// site refuses is left out and does not stop the others. HRMS uses it too (hrms/tests/utils.py).
+class BesideABusiness:
+	MASTERS = ()
+
+	def make_presets(self):
+		pass
+
+	def make_master_data(self):
+		self.refused = []
+		for master in self.MASTERS:
+			self.alone(getattr(self, f"make_{master}"), master)
+		frappe.db.commit()  # nosemgrep
+
+	def make_records(self, key, records):
+		if records[0]["doctype"] == "Fiscal Year":
+			key = ["year"]
+		for record in records:
+			if record["doctype"] == "Price List" and not record["price_list_name"].startswith("_Test"):
+				continue  # "Standard Selling" in rupees: a till test that takes the site's first selling list would sell in them
+			self.alone(self.make_one, record["doctype"], key, record)
+
+	def make_one(self, key, record):
+		super().make_records(key, [self.fitted(record)])
+
+	def fitted(self, record):
+		"""The record as this site can take it: under its own root (« Tous les territoires », not "All Territories"), a
+		fiscal year of the test companies alone (the site's years belong to its own companies), and a user without a
+		password, which its password policy would refuse."""
+		fitted = {}
+		for field, value in record.items():
+			if field == "new_password" and record["doctype"] == "User":
+				continue
+			fitted[field] = self.root_of(field, value) if str(value).startswith("All ") else value
+		if record["doctype"] == "Fiscal Year":
+			companies = frappe.get_all("Company", filters={"name": ["like", "\\_Test Company%"]}, pluck="name")
+			fitted["companies"] = [{"company": company} for company in companies]
+			# a clone can carry the years an older run left behind, disabled and without a company
+			if left := frappe.db.exists("Fiscal Year", {"name": record["year"], "disabled": 1}):
+				frappe.get_doc("Fiscal Year", left).update({"disabled": 0, "companies": fitted["companies"]}).save()
+		return fitted
+
+	def root_of(self, field, value):
+		if field == "item_group":
+			return "_Test Item Group"  # our apps refuse an item in the root group
+		doctype = frappe.unscrub(field.removeprefix("parent_"))
+		if frappe.db.exists(doctype, value):
+			return value
+		is_a_root = {f"parent_{frappe.scrub(doctype)}": ["is", "not set"]}
+		roots = frappe.get_all(doctype, filters=is_a_root, order_by="lft", limit=1, pluck="name")
+		return roots[0] if roots else None
+
+	def alone(self, make, name, *args):
+		frappe.db.savepoint("neo_test_master")
+		try:
+			make(*args)
+		except Exception as error:
+			frappe.db.rollback(save_point="neo_test_master")
+			frappe.clear_messages()
+			self.refused.append(f"{name}: {str(error)[:120]}")
+
+
+def make_test_data(bootstrap, masters):
+	"""Only on a site made for tests: imported on a live instance, such a module writes nothing (upstream's writes anywhere)."""
+	if not frappe.conf.allow_tests:
+		return None
+	if not frappe.db.exists("GL Entry", {}):
+		return bootstrap()
+	return type("TestDataBesideABusiness", (BesideABusiness, bootstrap), {"MASTERS": masters.split()})()
+
+
+MASTERS = """holiday_list company fiscal_year test_account supplier_group payment_term payment_terms_template tax_category
+	account supplier role department territory customer_group customer user cost_center warehouse uom item_tax_template
+	item_group item_attribute asset_category item product_bundle location price_list item_price currency_exchange
+	loyalty_program shareholder sales_taxes_template purchase_taxes_template workstation operation bom
+	quality_inspection_param quality_inspection_template employees brand monthly_distribution projects dunning_type
+	finance_book leads sales_person sales_partner activity_type address contact"""
+make_test_data(BootStrapTestData, MASTERS)
 
 
 def refuse_network_call(request, **kwargs):
