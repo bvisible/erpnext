@@ -323,6 +323,18 @@ jobs:
       test_args: "--module erpnext.portal.test_portal_homonyms_get_separate_customers"
     secrets: inherit
 
+  # //// Neoffice — the first login makes its Customer on a site without the webshop app, which has no Webshop Settings
+  portal_without_webshop:
+    name: portal — the first login works without the webshop app
+    uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
+    with:
+      app: erpnext
+      erpnext_bootstrap: false
+      skip_build: true
+      build_frappe_assets: true
+      test_args: "--module erpnext.portal.test_portal_login_without_webshop"
+    secrets: inherit
+
   # //// Neoffice — the upstream tests of the modules whose SQL was hardened ahead of the merge (neoffice-maintenance#1748).
   # //// They need ERPNext's own test records, which a copy of a production site does not have: a fresh site runs them.
   sql_backports:
