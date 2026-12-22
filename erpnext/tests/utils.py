@@ -1,6 +1,7 @@
 # Copyright (c) 2021, Frappe Technologies Pvt. Ltd. and Contributors
 # License: GNU General Public License v3. See license.txt
 
+import functools  # //// Neoffice — for holds_a_business
 import unittest
 from contextlib import contextmanager
 from typing import Any, NewType
@@ -3166,11 +3167,21 @@ class BesideABusiness(RecordByRecord):
 		return roots[0] if roots else None
 
 
+# //// Neoffice — added, for make_test_data
+@functools.cache
+def holds_a_business():
+	"""True where a real company keeps its books on this site. Asked once: the first bootstrap posts the opening stock of
+	"_Test Company", and the next one (HRMS's) took those entries for a business. It then left out what it does on an empty site,
+	and the company's holiday list stayed a draft: no leave, attendance nor salary slip could be computed for the whole run."""
+	return bool(frappe.db.exists("GL Entry", {"company": ["not like", "_Test%"]}))
+
+
 def make_test_data(bootstrap, masters):
 	"""Only on a site made for tests: imported on a live instance, such a module writes nothing (upstream's writes anywhere)."""
 	if not frappe.conf.allow_tests:
 		return None
-	if not frappe.db.exists("GL Entry", {}):
+	# //// Neoffice — was: any GL Entry at all, the ones of the bootstrap before included
+	if not holds_a_business():
 		if set(frappe.get_installed_apps()) <= {"frappe", "erpnext", "payments"}:
 			return bootstrap()
 		return type("TestDataBesideOurApps", (RecordByRecord, bootstrap), {})()
