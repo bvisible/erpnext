@@ -19,6 +19,8 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
 import { useDirection } from "./direction"
+//// Neoffice — added: the words of this file go through the dictionary
+import _ from "@/lib/translate"
 
 /** Optional per-column layout hints for `ListView`. */
 export type ListViewColumnMeta = {
@@ -245,7 +247,8 @@ function ListViewInner<TData>({
             header: ({ table }) => (
                 <div className="flex size-full items-center justify-center">
                     <Checkbox
-                        aria-label="Select all rows"
+                        //// Neoffice — written in English outside the dictionary upstream (three labels of this file)
+                        aria-label={_("Select all")}
                         checked={
                             table.getIsAllRowsSelected()
                                 ? true
@@ -261,7 +264,7 @@ function ListViewInner<TData>({
             cell: ({ row }) => (
                 <div className="flex size-full items-center justify-center">
                     <Checkbox
-                        aria-label="Select row"
+                        aria-label={_("Select row {0}", [String(row.index + 1)])} //// Neoffice — through the dictionary
                         checked={row.getIsSelected()}
                         onCheckedChange={(value) => row.toggleSelected(value === true)}
                         onClick={(e) => e.stopPropagation()}
@@ -407,7 +410,7 @@ function ListViewInner<TData>({
                                             <div
                                                 role="separator"
                                                 aria-orientation="vertical"
-                                                aria-label="Resize column"
+                                                aria-label={_("Column Width")} //// Neoffice — through the dictionary
                                                 onMouseDown={(e) => {
                                                     e.preventDefault()
                                                     document.body.classList.add("select-none", "cursor-col-resize")

@@ -4,11 +4,13 @@
 <head>
   <meta charset="UTF-8" />
   <!-- Chrome, Firefox OS and Opera -->
-  <meta name="theme-color" content="#0089FF">
+  <!-- //// Neoffice — our colours for the three bars of a phone below, in place of upstream's blue -->
+  <meta name="theme-color" content="#FBFAF7">
   <!-- Windows Phone -->
-  <meta name="msapplication-navbutton-color" content="#0089FF">
+  <meta name="msapplication-navbutton-color" content="#FBFAF7">
   <!-- iOS Safari -->
-  <meta name="apple-mobile-web-app-status-bar-style" content="#0089FF">
+  <!-- //// Neoffice — the colour of our canvas -->
+  <meta name="apple-mobile-web-app-status-bar-style" content="#FBFAF7">
   <meta content="text/html;charset=utf-8" http-equiv="Content-Type">
   <meta content="utf-8" http-equiv="encoding">
   <meta name="author" content="">
@@ -20,7 +22,8 @@
   <link rel="shortcut icon" href="{{ favicon or ' /assets/erpnext/images/erpnext-favicon.svg' }}" type="image/x-icon">
   <link rel="icon" href="{{ favicon or ' /assets/erpnext/images/erpnext-favicon.svg' }}" type="image/x-icon">
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Banking | {{ app_name }}</title>
+  <!-- //// Neoffice — the title in the language of the person -->
+  <title>{{ _("Banking") }} | {{ app_name }}</title>
 </head>
 
 <body>
@@ -29,9 +32,78 @@
     if (!window.frappe) window.frappe = {};
 
     frappe.boot = JSON.parse({{ boot }});
+    //// Neoffice — framed in a tab of a space of the desk (« /banking?embed=1 »), the page comes without a boot of its own:
+    //// building the desk's again and carrying the dictionary of every app (8 MB) took about a second at each opening of a
+    //// tab. The desk around the frame holds both for the same person: the page takes a copy of them. No desk of that
+    //// person and language around it: the page asks the server for its whole boot, once.
+    if (frappe.boot['take_desk_boot']) {
+      var own = frappe.boot;
+      var taken = null;
+      try {
+        var desk = window.parent !== window ? window.parent.frappe : null;
+        var deskBoot = desk && desk.boot;
+        if (deskBoot && deskBoot.docs && deskBoot.user && deskBoot.user.name === own.user.name && deskBoot.lang === own.lang && desk['_messages']) {
+          var copy = {};
+          Object.keys(deskBoot).forEach(function (key) {
+            if (key !== '__messages') copy[key] = deskBoot[key];
+          });
+          taken = JSON.parse(JSON.stringify(copy));
+          taken['__messages'] = desk['_messages'];
+        }
+      } catch (e) {
+        taken = null;
+      }
+      if (!taken) {
+        try {
+          var asked = new XMLHttpRequest();
+          asked.open('GET', '/api/method/erpnext.www.banking.get_whole_boot', false);
+          asked.setRequestHeader('Accept', 'application/json');
+          asked.send();
+          taken = asked.status === 200 ? JSON.parse(JSON.parse(asked.responseText).message) : null;
+        } catch (e) {
+          taken = null;
+        }
+      }
+      frappe.boot = taken || own;
+    }
     frappe.boot.layout_direction = "{{ layout_direction }}";
 
-    frappe._translations_loaded = fetch(
+    //// Neoffice — the dictionary is already in the boot (our Frappe puts it there for the desk). Upstream asks for it with
+    //// get_boot_translations, which our Frappe does not have, and never waits for the answer: the screen was in English.
+    //// Bracket notation, in the code and in the comments: Frappe refuses a template that holds a dot followed by two
+    //// underscores (HTTP 417, « Illegal Template »).
+    frappe._messages = frappe.boot['__messages'] || {};
+
+    //// Neoffice — the menu of Neoffice says its words through this function, which only the desk defines.
+    window['__'] = window['__'] || function (text, args, context) {
+      if (!text) return text;
+      var said = (context && frappe._messages[text + ':' + context]) || frappe._messages[text] || text;
+      return args && args.length ? said.replace(/\{(\d+)\}/g, function (all, i) { return args[+i] == null ? '' : args[+i]; }) : said;
+    };
+
+    //// Neoffice — light or dark, and the background of a frame, are set before anything is drawn: a dark desk showed a white
+    //// flash at each opening of the tab. The choice is read where our menu reads it (the user's desk_theme, then what the
+    //// browser remembers) and written as it writes it; src/lib/colorMode.ts then follows the menu.
+    (function () {
+      var page = document.documentElement;
+      var framed = window.parent !== window;
+      var modes = { Light: 'light', Dark: 'dark', Automatic: 'automatic' };
+      var mode = null;
+      try {
+        mode = (framed && window.parent.document.documentElement.getAttribute('data-theme-mode'))
+          || modes[(frappe.boot.user || {}).desk_theme]
+          || localStorage.getItem('neocockpit-colormode');
+      } catch (e) { mode = null; }
+      if (mode !== 'dark' && mode !== 'light') mode = 'automatic';
+      var dark = mode === 'automatic' ? window.matchMedia('(prefers-color-scheme: dark)').matches : mode === 'dark';
+      page.setAttribute('data-theme-mode', mode);
+      page.setAttribute('data-theme', dark ? 'dark' : 'light');
+      page.classList.add(dark ? 'dark' : 'light');
+      if (framed) page.classList.add('neoffice-embedded');
+    })();
+
+    //// Neoffice — only when the boot came without a dictionary (a stock Frappe)
+    if (!Object.keys(frappe._messages).length) frappe._translations_loaded = fetch(
       `/api/method/frappe.translate.get_boot_translations?v=${frappe.boot.translations_version}&lang=${frappe.boot.lang}`,
       {
         credentials: "same-origin",

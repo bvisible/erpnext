@@ -91683,3 +91683,8 @@ msgstr "Aucun facteur de conversion entre {0} et {1}. Ajoutez-le dans « Facteur
 #: erpnext/accounts/doctype/shipping_rule/shipping_rule.py
 msgid "Missing conversion factor"
 msgstr "Facteur de conversion manquant"
+
+# //// Neoffice — added: upstream wrote this sentence in English in the bank screen, outside the dictionary
+#: banking/src/components/features/BankReconciliation/BankTransactionUnreconcileModalBody.tsx
+msgid "The following documents will be cancelled:"
+msgstr "Les documents suivants seront annulés :"

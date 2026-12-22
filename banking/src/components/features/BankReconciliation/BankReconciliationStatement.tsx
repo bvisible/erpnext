@@ -253,26 +253,24 @@ const SummarySection = ({ data }: { data: { message: QueryReportReturnType } }) 
 
         let calculatedBankStatementBalance = 0
 
+        //// Neoffice — upstream finds these rows by their English names. The report writes them in the language of the person, and
+        //// two of the names are not even the report's (« Checks » here, « Cheques » there): the balances read 0.00 above a
+        //// table that said otherwise. The report always ends on the same four rows, the only ones that carry no document: they
+        //// are read in its order.
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        data?.message.result.forEach((r: any) => {
-            if (r.payment_entry === 'Bank Statement balance as per General Ledger') {
-                bankStatementBalanceAsPerGL = r.debit - r.credit
-            }
+        const totals = (data?.message.result ?? []).filter((r: any) => r.payment_entry && !r.payment_document)
+        const [asPerGL, outstanding, incorrectlyCleared, calculated] = totals.slice(-4)
 
-            if (r.payment_entry === 'Outstanding Checks and Deposits to clear') {
-                outstandingChecksDebit = r.debit
-                outstandingChecksCredit = r.credit
-            }
-
-            if (r.payment_entry === 'Checks and Deposits incorrectly cleared') {
-                incorrectlyClearedEntriesDebit = r.debit
-                incorrectlyClearedEntriesCredit = r.credit
-            }
-
-            if (r.payment_entry === 'Calculated Bank Statement balance') {
-                calculatedBankStatementBalance = r.debit - r.credit
-            }
-        })
+        if (asPerGL) bankStatementBalanceAsPerGL = asPerGL.debit - asPerGL.credit
+        if (outstanding) {
+            outstandingChecksDebit = outstanding.debit
+            outstandingChecksCredit = outstanding.credit
+        }
+        if (incorrectlyCleared) {
+            incorrectlyClearedEntriesDebit = incorrectlyCleared.debit
+            incorrectlyClearedEntriesCredit = incorrectlyCleared.credit
+        }
+        if (calculated) calculatedBankStatementBalance = calculated.debit - calculated.credit
 
         return {
             bankStatementBalanceAsPerGL,
@@ -300,7 +298,7 @@ const SummarySection = ({ data }: { data: { message: QueryReportReturnType } }) 
 
         {(incorrectlyClearedEntriesDebit > 0 || incorrectlyClearedEntriesCredit > 0) && <StatContainer>
             <StatLabel className="text-ink-red-3">{_("Checks and Deposits incorrectly cleared")}</StatLabel>
-            <StatValue className="text-ink-red-3 font-numeric">{formatCurrency(incorrectlyClearedEntriesDebit - incorrectlyClearedEntriesCredit)}</StatValue>
+            <StatValue className="text-ink-red-3 font-numeric">{formatCurrency(incorrectlyClearedEntriesDebit - incorrectlyClearedEntriesCredit, currency)}</StatValue>{/* //// Neoffice — the currency, as above */}
             {/* <div className="" divider={<StackDivider height='20px' />}>
                 {incorrectlyClearedEntriesDebit !== 0 && <StatHelpText>Debit: {formatCurrency(incorrectlyClearedEntriesDebit)}</StatHelpText>}
                 {incorrectlyClearedEntriesCredit !== 0 && <StatHelpText>Credit: {formatCurrency(incorrectlyClearedEntriesCredit)}</StatHelpText>}
@@ -308,7 +306,7 @@ const SummarySection = ({ data }: { data: { message: QueryReportReturnType } }) 
         </StatContainer>}
         <StatContainer>
             <StatLabel>{_("Calculated Bank Statement Balance")}</StatLabel>
-            <StatValue className="font-numeric">{formatCurrency(calculatedBankStatementBalance)}</StatValue>
+            <StatValue className="font-numeric">{/* //// Neoffice — the currency of the account, as the others (it was written in dollars) */}{formatCurrency(calculatedBankStatementBalance, currency)}</StatValue>
         </StatContainer>
 
     </div>

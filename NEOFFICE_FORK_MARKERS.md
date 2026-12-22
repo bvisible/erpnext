@@ -443,6 +443,9 @@ again (marked), or, if the decision itself has changed, edit the row and say why
 | `erpnext/controllers/queries.py` | present | `reference_doctype"\) == "Purchase Invoice Item"` | #2648: upstream v15.129.0 offers a purchase invoice row only Profit and Loss accounts and a few account types; a Swiss purchase invoice books to balance-sheet accounts too (asset purchases, prepayments), so for that row every non-group enabled account is offered. |
 | `erpnext/selling/doctype/quotation/quotation_list.js` | present | `const status_colors = \{` | 40468858e1: upstream's list indicator is an if/else chain over five statuses and shows nothing for Draft, Cancelled or Invoiced (the status our flow sets once a quotation is billed); ours is a map that colours them all. |
 | `erpnext/accounts/doctype/payment_entry/payment_entry.py` | present | `exclude_proposed=not validate` | Re-reading the outstanding of references a Payment Entry already carries must not hide the invoices of a payment run: a Payment Entry made by a Payment Proposal died on "has already been fully paid" (#2648). |
+| `erpnext/accounts/doctype/bank_statement_import_log/bank_statement_import_log.json` | present | `"role": "Accounts User"` | The imported statements of the bank screen are for the accountants. Upstream gives them to System Manager alone, a role no client account holds here: the import page showed an error to every accountant. |
+| `banking/index.html` | present | `frappe\.boot\['__messages'\]` | The words of the bank screen come from the dictionary our Frappe puts in the boot. Upstream asks `get_boot_translations` for them, which our Frappe does not have: the screen was in English. |
+| `banking/src/index.css` | present | `@import "\./neoffice\.css";` | The look of our desk on the bank screen: one import, everything else is in `neoffice.css`. |
 
 ## The country a shipping rule refuses is named in the user's language (2026-11-17)
 
@@ -509,3 +512,24 @@ again (marked), or, if the decision itself has changed, edit the row and say why
   of the bar code above the lines of a document, where it is read at each entry. Keep our msgstr at the next merge.
 - `erpnext/locale/fr.po` and `main.pot` — two entries appended for the Shipping Rule's refusal of a unit with no
   conversion factor (`shipping_rule.py`, marked in place). Keep them at the next merge.
+
+## The bank screen of ERPNext 16 wears our desk (2026-12-22)
+
+`banking/` (served on `/banking`) replaces our Mint screens on version-16: our screens are merged into it, our server code
+stays in our app. This first step touches what every page shares; each change is marked in place.
+
+- `banking/index.html`, `erpnext/www/banking.py`: the dictionary is read from the boot; light or dark is set before anything
+  is drawn; framed in a tab of the desk (`/banking?embed=1`), the page takes the boot of the desk around it.
+- Added files: `banking/src/neoffice.css` (our values for upstream's colour ramps, our font), `banking/src/components/NeoCockpitBridge.tsx`
+  (our menu, served by neoffice_theme), `banking/src/lib/colorMode.ts`, `banking/src/lib/embedded.ts`, `banking/src/lib/deskBridge.tsx`
+  (the last two come from our Mint), `erpnext/tests/test_neoffice_banking_screen.py`.
+- `banking/src/components/features/BankReconciliation/BankReconciliationStatement.tsx`: the three balances above the statement are
+  read by their place in the report. Upstream looks for their English names: they read 0.00 in every other language.
+- `erpnext/accounts/doctype/bank_statement_import_log/bank_statement_import_log.json`: read, write, create and delete for
+  Accounts Manager and Accounts User (contract above).
+- Words upstream writes in English outside the dictionary now go through it, in the files marked « written in English outside the
+  dictionary upstream »; the names of documents (« Customer ») and the months of the dates follow the language of the person
+  (`LinkFieldCombobox.tsx`, `PartyTypeDropdown.tsx`, `banking/src/lib/date.ts`); `erpnext/locale/fr.po` gains the one sentence it lacked.
+- `banking/src/components/ui/theme-provider.tsx`, `dialog.tsx`, `banking/src/App.tsx`, `pages/BankReconciliation.tsx`, `Preferences.tsx`: light or
+  dark is the desk's own setting, a window opened inside a frame takes the whole screen, the tabs and the lists hold French words.
+- `package.json`, `yarn.lock` and the build are upstream's: the screen is built on the instance with the rest of the app.

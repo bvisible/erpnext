@@ -27,7 +27,7 @@ const ViewBankStatementImportLog = () => {
     }
 
     if (isLoading) {
-        return <div>Loading...</div>
+        return <div>{/* //// Neoffice — written in English outside the dictionary upstream */}{_("Loading...")}</div>
     }
 
     if (error) {

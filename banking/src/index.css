@@ -1,6 +1,8 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "./styles/scroll-fade.css";
+/* //// Neoffice — the look of our desk: our values for the ramps below, nothing else changes in this file */
+@import "./neoffice.css";
 
 @font-face {
   font-family: InterVariable;

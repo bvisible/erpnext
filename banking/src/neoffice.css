@@ -1,0 +1,172 @@
+/* //// Neoffice — added file (no upstream equivalent): the look of the Neoffice desk on this screen.
+ *
+ * Upstream draws everything from its own ramps (--gray-*, --blue-*, …), through semantic tokens (--ink-*, --surface-*,
+ * --outline-*). This file gives those ramps the values of our design system (neoffice-design-system, tokens/colors.css) and
+ * touches no component: an upstream merge keeps its components and this look, and the only line it can meet is the import in
+ * index.css.
+ *
+ * Two rules of the design system that a plain exchange of ramps would break, hence the semantic tokens set below:
+ * an action is ink, never the signal; the signal carries no light text, and as text it is its dark step.
+ */
+
+@font-face {
+  font-family: Karla;
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("/assets/neoffice_theme/fonts/webfonts/Karla-VariableFont_wght.woff2") format("woff2");
+}
+
+/* Unlayered, so that it wins over upstream's theme, whose fonts are written into the utilities at build time. */
+html,
+.font-sans,
+.font-numeric {
+  font-family: "Karla", ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
+}
+
+.font-numeric {
+  font-feature-settings: "tnum", "lnum";
+}
+
+/* Upstream spaces the letters of Inter; Karla is drawn with its own. A `tracking-*` class still sets its own value. */
+*,
+::before,
+::after {
+  --tw-tracking: 0em;
+}
+
+/* An import comes before the rules of the file that imports it: `html` in front gives these the weight to win over the
+ * `:root` and `.dark` of index.css. `:not(.dark)`: a value given for the light only must not reach the dark. */
+html:root:not(.dark) {
+  /* sand: the neutrals of the desk */
+  --gray-50: #FBFAF7;
+  --gray-100: #F6F3ED;
+  --gray-200: #ECE7DE;
+  --gray-300: #DCD4C7;
+  --gray-400: #BFB5A4;
+  --gray-450: #BFB5A4;
+  --gray-500: #968C7C;
+  --gray-600: #6F665A;
+  --gray-700: #524B41;
+  --gray-800: #232020;
+  --gray-900: #141414;
+  --gray-950: #141414;
+
+  /* the signal, where upstream has its blue */
+  --blue-50: #FFF5F0;
+  --blue-100: #FFEAE2;
+  --blue-200: #FFD1C1;
+  --blue-300: #FFB599;
+  --blue-400: #FF8D64;
+  --blue-500: #F55D1A;
+  --blue-600: #D54600;
+  --blue-700: #AA3700;
+  --blue-800: #81300F;
+  --blue-900: #81300F;
+  --blue-950: #81300F;
+
+  --green-50: #E9F7EE;
+  --green-600: #178347;
+  --green-700: #11663A;
+  --amber-50: #FCF2DD;
+  --amber-700: #92610C;
+  --red-50: #FBEBE7;
+  --red-100: #F6D2C9;
+  --red-600: #C1372C;
+  --red-700: #9C2920;
+
+  --ink-blue-3: #AA3700;
+  --ink-blue-link: #AA3700;
+  --surface-blue-5: #141414;
+  --surface-blue-6: #232020;
+  --surface-blue-7: #524B41;
+
+  --focus-shadow-gray: 0px 0px 0px 2px rgba(191, 181, 164, 0.9);
+  --focus-shadow-blue: 0px 0px 0px 2px rgba(245, 93, 26, 0.55);
+}
+
+html.dark {
+  /* the values the desk has in the dark (neoffice-theme.css, --nw-*) */
+  --gray-50: #EDEDED;
+  --gray-100: #D6D3CE;
+  --gray-200: #B4B4B4;
+  --gray-250: #9A9A9A;
+  --gray-300: #8A8A8A;
+  --gray-400: #787572;
+  --gray-450: #575450;
+  --gray-500: #3A3A3A;
+  --gray-600: #2E2E2E;
+  --gray-700: #262626;
+  --gray-800: #232323;
+  --gray-900: #1F1F1F;
+  --gray-950: #1C1C1C;
+
+  --blue-50: #FFEAE2;
+  --blue-100: #FFD1C1;
+  --blue-200: #FFB599;
+  --blue-300: #FFB599;
+  --blue-400: #FF8D64;
+  --blue-500: #F55D1A;
+  --blue-600: #D54600;
+  --blue-700: #81300F;
+
+  --ink-blue-1: #141414;
+  --ink-blue-link: #FF8D64;
+  --surface-blue-1: rgba(245, 93, 26, 0.10);
+  --surface-blue-2: rgba(245, 93, 26, 0.16);
+  --surface-blue-3: rgba(245, 93, 26, 0.24);
+  --surface-blue-4: rgba(245, 93, 26, 0.34);
+  --surface-blue-5: #FFFDF8;
+  --surface-blue-6: #ECE7DE;
+  --surface-blue-7: #D6D3CE;
+
+  /* the main action of the desk in the dark: paper, with ink on it */
+  --surface-gray-7: #FFFDF8;
+  --surface-gray-6: #ECE7DE;
+  --surface-gray-5: #D6D3CE;
+
+  --focus-shadow-gray: 0px 0px 0px 2px rgba(120, 117, 114, 0.9);
+  --focus-shadow-blue: 0px 0px 0px 2px rgba(245, 93, 26, 0.65);
+}
+
+/* The menu of Neoffice beside the screen: a row the height of the window. cockpit.css (.nc-frame-host) turns the second
+ * child into the rounded panel from 768px on, with 8px around it and a border of 1px. The screen asks for the height of the
+ * window (h-dvh) and would go under the panel's edge by that much. */
+.neoffice-screen {
+  display: flex;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.neoffice-screen > .neoffice-panel {
+  flex: 1 1 0%;
+  min-width: 0;
+  height: 100%;
+  overflow: auto;
+}
+
+@media (min-width: 768px) {
+  .neoffice-screen.nc-frame-host > .neoffice-panel {
+    height: auto;
+  }
+
+  .neoffice-screen.nc-frame-host .h-dvh {
+    height: calc(100dvh - 18px);
+  }
+}
+
+/* The browser's own parts (a scroll bar, a date field) follow the mode. A frame whose scheme is not the one of the page around
+ * it is given an opaque white sheet by the browser: a dark desk showed light words on white. */
+html.light {
+  color-scheme: light;
+}
+
+html.dark {
+  color-scheme: dark;
+}
+
+/* Framed in a tab of a space of the desk (lib/embedded.ts): the card the frame sits on shows through. */
+html.neoffice-embedded,
+html.neoffice-embedded body {
+  background: transparent !important; /* over `@layer base` body and the desk's own paint of <html> */
+}

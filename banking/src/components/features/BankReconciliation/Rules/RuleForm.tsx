@@ -605,7 +605,8 @@ const ConfigureAccountsModalContent = () => {
                         </TableCell>
                         <TableCell className="align-top text-ink-gray-5">
                             <span className="px-2">
-                                Bank GL Account
+                                {/* //// Neoffice — written in English outside the dictionary upstream */}
+                                {_("Bank GL Account")}
                             </span>
                         </TableCell>
                         <TableCell className="align-top">

@@ -113,7 +113,8 @@ const LinkFieldCombobox = ({
     readOnly,
     disabled,
     filterFn,
-    placeholder = `Select ${doctype}`,
+    //// Neoffice — was `Select ${doctype}`: a sentence the dictionary cannot know, with the raw name of the document in it
+    placeholder = _("Select {0}", [_(doctype)]),
     customQuery,
     searchfield,
     searchAPIPath = "frappe.desk.search.search_link",
@@ -286,7 +287,7 @@ const LinkFieldCombobox = ({
                                 <a href={`/desk/${slug(doctype)}/new-${slug(doctype)}-1`}
                                     target="_blank"
                                     className="hover:underline underline-offset-4 cursor-pointer flex justify-between items-center">
-                                    {_("Create New {0}", [doctype])}
+                                    {/* //// Neoffice — the name of the document in the language of the person, too */}{_("Create New {0}", [_(doctype)])}
 
                                     <ExternalLink />
                                 </a>

@@ -60,7 +60,8 @@ export const Preferences = () => {
                                 {_("For example, if set to 4, the system will try to find matching transfer transactions in other banks 4 days before and after the transaction date. This is because transactions can clear on different days on different bank accounts.")}
                             </p>
                         </div>
-                        <div className="min-w-40 flex justify-end">
+                        {/* //// Neoffice — was min-w-40: « Dans un délai de 3 jours » was cut */}
+                        <div className="min-w-52 flex justify-end">
                             <Select disabled={isLoading} onValueChange={(value) => onUpdate("transfer_match_days", Number(value))} value={accountsSettings?.transfer_match_days?.toString()}>
                                 <SelectTrigger id="transfer_match_days" className="min-w-32">
                                     <SelectValue placeholder={_("Select number of days")} />

@@ -7,6 +7,10 @@ import BankStatementImporterContainer from '@/pages/BankStatementImporterContain
 import { TooltipProvider } from './components/ui/tooltip'
 import { LucideProvider } from 'lucide-react'
 import { ThemeProvider } from './components/ui/theme-provider'
+//// Neoffice — added: the menu of Neoffice beside the screen, and the screen framed in a tab of the desk
+import { NeofficeScreen } from './components/NeoCockpitBridge'
+import DeskBridge from './lib/deskBridge'
+import { outerWindow } from './lib/embedded'
 
 const BankStatementImporter = lazy(() => import('@/pages/BankStatementImporter'))
 const ViewBankStatementImportLog = lazy(() => import('@/pages/ViewBankStatementImportLog'))
@@ -23,7 +27,8 @@ function App() {
 				return
 			}
 			// Redirect to Frappe login page
-			window.location.href = '/login?redirect-to=/banking'
+			//// Neoffice — framed in the desk, the login replaces the desk, not the frame
+			outerWindow().location.href = '/login?redirect-to=/banking'
 			return
 		}
 	}, [])
@@ -44,6 +49,9 @@ function App() {
 					>
 						{window.frappe?.boot?.user?.name && window.frappe?.boot?.user?.name !== 'Guest' &&
 							<BrowserRouter basename={import.meta.env.VITE_BASE_NAME ? `/${import.meta.env.VITE_BASE_NAME}` : ''}>
+								{/* //// Neoffice — DeskBridge: the tabs of the desk move the frame. NeofficeScreen: our menu around the routes */}
+								<DeskBridge />
+								<NeofficeScreen>
 								<Routes>
 									<Route index element={<BankReconciliation />} />
 									<Route path="/statement-importer" element={<BankStatementImporterContainer />}>
@@ -52,6 +60,7 @@ function App() {
 									</Route>
 									<Route path="*" element={<Navigate to="/" />} />
 								</Routes>
+								</NeofficeScreen>{/* //// Neoffice — closes the one above */}
 							</BrowserRouter>
 						}
 						<Toaster richColors />

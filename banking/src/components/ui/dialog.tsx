@@ -4,11 +4,35 @@ import { Dialog as DialogPrimitive } from "radix-ui"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
+//// Neoffice — added: a dialog framed in the desk takes the whole window while it is open (lib/embedded.ts), and the label of
+//// its close button is said in the language of the person.
+import { expandFrame } from "@/lib/embedded"
+import _ from "@/lib/translate"
 
 function Dialog({
+  //// Neoffice — added: framed in the desk, a dialog was centred in the room under the tabs and its buttons fell below the
+  //// visible part. While it is OPEN the frame takes the window. It follows the open state of the root, never the mounting of
+  //// DialogContent, which is rendered for a closed dialog too.
+  open,
+  defaultOpen,
+  onOpenChange,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Root>) {
-  return <DialogPrimitive.Root data-slot="dialog" {...props} />
+  //// Neoffice — a window opened inside a frame takes the whole screen while it is open (lib/embedded.ts)
+  const [inner, setInner] = React.useState(!!defaultOpen)
+  const shown = open ?? inner
+  React.useEffect(() => (shown ? expandFrame() : undefined), [shown])
+  return (
+    <DialogPrimitive.Root
+      data-slot="dialog"
+      open={shown}
+      onOpenChange={(next) => {
+        setInner(next)
+        onOpenChange?.(next)
+      }}
+      {...props}
+    />
+  )
 }
 
 function DialogTrigger({
@@ -71,7 +95,7 @@ function DialogContent({
             className="data-[state=open]:bg-surface-gray-1 data-[state=open]:text-ink-gray-8 absolute top-4 ltr:right-4 rtl:left-4 rounded-xs opacity-70 transition-opacity hover:opacity-100 focus:outline-hidden disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
           >
             <XIcon className="w-4 h-4" />
-            <span className="sr-only">Close</span>
+            <span className="sr-only">{/* //// Neoffice — through the dictionary */}{_("Close")}</span>
           </DialogPrimitive.Close>
         )}
       </DialogPrimitive.Content>
@@ -109,7 +133,7 @@ function DialogFooter({
       {children}
       {showCloseButton && (
         <DialogPrimitive.Close asChild>
-          <Button variant="outline">Close</Button>
+          <Button variant="outline">{/* //// Neoffice — through the dictionary */}{_("Close")}</Button>
         </DialogPrimitive.Close>
       )}
     </div>

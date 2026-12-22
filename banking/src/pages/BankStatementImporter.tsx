@@ -260,10 +260,10 @@ const StatementImportLog = () => {
                         {data?.map((item) => (
                             <TableRow key={item.name} onClick={() => onViewDetails(item.name)} className="cursor-pointer hover:bg-surface-gray-2">
                                 <TableCell>{formatDate(item.creation, 'Do MMM YYYY')}</TableCell>
-                                <TableCell><Badge theme={item.status === "Completed" ? "green" : "gray"}>{item.status}</Badge></TableCell>
+                                <TableCell><Badge theme={item.status === "Completed" ? "green" : "gray"}>{/* //// Neoffice — written in English outside the dictionary upstream */}{_(item.status ?? "")}</Badge></TableCell>
                                 <TableCell>
                                     {item.start_date && item.end_date ? (
-                                        <span>{formatDate(item.start_date, 'Do MMM YYYY')} to {formatDate(item.end_date, 'Do MMM YYYY')}</span>
+                                        <span>{/* //// Neoffice — written in English outside the dictionary upstream */}{_("{0} to {1}", [formatDate(item.start_date, 'Do MMM YYYY'), formatDate(item.end_date, 'Do MMM YYYY')])}</span>
                                     ) : (
                                         <span>-</span>
                                     )}

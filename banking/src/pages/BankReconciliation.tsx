@@ -16,6 +16,8 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTi
 import { Button } from "@/components/ui/button"
 import { useAtomValue } from "jotai"
 import { selectedBankAccountAtom } from "@/components/features/BankReconciliation/bankRecAtoms"
+//// Neoffice — added: framed in a tab of the desk, the tab already says where the person is
+import { EMBEDDED } from "@/lib/embedded"
 
 const BankReconciliationStatement = lazy(() => import('@/components/features/BankReconciliation/BankReconciliationStatement'))
 const BankTransactions = lazy(() => import('@/components/features/BankReconciliation/BankTransactionList'))
@@ -32,7 +34,8 @@ const BankReconciliation = () => {
                 <div className="flex flex-col gap-4 shrink-0">
                     <div className="flex justify-between shrink-0">
                         <div className="flex items-center gap-6">
-                            <Breadcrumb>
+                            {/* //// Neoffice — not in a frame (see the import) */}
+                            {!EMBEDDED && <Breadcrumb>
                                 <BreadcrumbList>
                                     <BreadcrumbItem>
                                         <a href="/desk" className="text-ink-gray-7">
@@ -49,7 +52,7 @@ const BankReconciliation = () => {
                                         </BreadcrumbPage>
                                     </BreadcrumbItem>
                                 </BreadcrumbList>
-                            </Breadcrumb>
+                            </Breadcrumb>}{/* //// Neoffice — not in a frame */}
                             <CompanySelector />
                         </div>
                         <div className="flex items-center gap-2">
@@ -102,9 +105,13 @@ const BankRecWorkspace = () => {
         {/* No gap here: the panel's own `border-s ps-4` supplies the separation, and a gap
             would leave dead space the picker's edge fade can't reach. */}
         <div className="flex shrink-0 items-stretch">
-            <div className="flex min-w-0 flex-1 flex-col justify-between gap-3">
+            {/* //// Neoffice — `@container` and the classes of TabsList: our menu takes 280px and the French names are longer
+                than the English ones, so the last tab was drawn over the balances. In a narrow room the icons go first, then the
+                gaps, then the row scrolls. */}
+            <div className="@container flex min-w-0 flex-1 flex-col justify-between gap-3">
                 <BankPicker />
-                {selectedBankAccount && <TabsList>
+                {/* //// Neoffice — see above */}
+                {selectedBankAccount && <TabsList className="scroll-fade-x overflow-x-auto overflow-y-hidden @max-4xl:gap-5! @max-4xl:[&_svg]:hidden @max-[52rem]:gap-4! @max-[52rem]:*:text-sm!">
                     <TabsTrigger value="Match and Reconcile"><ShuffleIcon /> {_("Match and Reconcile")}</TabsTrigger>
                     <TabsTrigger value="Bank Reconciliation Statement"><ScrollTextIcon /> {_("Reconciliation Statement")}</TabsTrigger>
                     <TabsTrigger value="Bank Transactions"><ListIcon />{_("Transactions")}</TabsTrigger>

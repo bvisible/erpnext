@@ -5,6 +5,13 @@ import advancedFormat from 'dayjs/plugin/advancedFormat';
 import relativeTime from 'dayjs/plugin/relativeTime';
 import quarterOfYear from 'dayjs/plugin/quarterOfYear'
 import customParseFormat from 'dayjs/plugin/customParseFormat';
+//// Neoffice — dayjs carries English alone; its other languages are modules to import. Without them a date reads « 23rd Dec
+//// 2026 » in a French screen. Importing one does not switch the page to it: the language of the person is given at each
+//// date, in formatDate and getTimeago below.
+import 'dayjs/locale/fr';
+import 'dayjs/locale/de';
+import 'dayjs/locale/it';
+import 'dayjs/locale/es';
 import _ from '@/lib/translate';
 
 dayjs.extend(utc);
@@ -15,6 +22,9 @@ dayjs.extend(quarterOfYear);
 dayjs.extend(customParseFormat);
 
 const FRAPPE_DATE_FORMAT = "YYYY-MM-DD"
+
+//// Neoffice — added (see the imports). A language dayjs does not have keeps its English.
+const userLanguage = (): string => window?.frappe?.boot?.lang || 'en'
 
 export const getUserDateFormat = () => {
 
@@ -152,7 +162,7 @@ const toUserTimezone = (timestamp: string) => {
 
 export const getTimeago = (date?: string) => {
     if (date) {
-        const userDate = toUserTimezone(date)
+        const userDate = toUserTimezone(date).locale(userLanguage()) //// Neoffice — see the imports
         return userDate.fromNow()
     }
     return ''
@@ -165,7 +175,7 @@ export const formatDate = (date?: string | Date, format?: string) => {
     }
 
     if (date) {
-        return dayjs(date).format(format)
+        return dayjs(date).locale(userLanguage()).format(format) //// Neoffice — see the imports
     }
     return ''
 }

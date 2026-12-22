@@ -1,5 +1,9 @@
 import { useFrappePostCall } from "frappe-react-sdk"
 import { createContext, useContext, useEffect, useState } from "react"
+//// Neoffice — added: light or dark is the choice made in the menu, the same for every application (lib/colorMode.ts)
+import { isDark, onColorModeChange, readColorMode, writeColorMode } from "@/lib/colorMode"
+
+const chosenTheme = (): Theme => ({ automatic: "Automatic", light: "Light", dark: "Dark" } as const)[readColorMode()]
 
 type Theme = "Dark" | "Light" | "Automatic"
 
@@ -26,49 +30,47 @@ const ThemeProviderContext = createContext<ThemeProviderState>(initialState)
 
 export function ThemeProvider({
     children,
-    defaultTheme = "Light",
+    //// Neoffice — still received, no longer read (see chosenTheme)
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    defaultTheme: _deskTheme = "Light",
     ...props
 }: ThemeProviderProps) {
-    const [theme, setTheme] = useState<Theme>(defaultTheme)
-    const [themeValue, setThemeValue] = useState<"Light" | "Dark">(defaultTheme === "Automatic" ? "Light" : defaultTheme)
+    //// Neoffice — was `defaultTheme` (the user's desk_theme as the page opened), deaf to a change made in the menu
+    const [theme, setTheme] = useState<Theme>(chosenTheme)
+    const [themeValue, setThemeValue] = useState<"Light" | "Dark">(isDark() ? "Dark" : "Light")
 
-    const { call: switchTheme } = useFrappePostCall('frappe.core.doctype.user.user.switch_theme')
+    //// Neoffice — was frappe's switch_theme, which leaves the person's cached boot as it was: the choice was lost at the next
+    //// page. This is the method our menu saves the same choice with.
+    const { call: switchTheme } = useFrappePostCall('neoffice_theme.boot_override.set_user_ui_pref')
 
+    //// Neoffice — replaces upstream's effect, which applied its own choice and followed the system alone: the menu decides,
+    //// here and in the desk around a frame.
     useEffect(() => {
-        const root = window.document.documentElement
-        const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)")
-
-        const applySystemTheme = () => {
+        const follow = () => {
+            const dark = isDark()
+            const root = window.document.documentElement
             root.classList.remove("light", "dark")
-            root.classList.add(mediaQuery.matches ? "dark" : "light")
-            setThemeValue(mediaQuery.matches ? "Dark" : "Light")
+            root.classList.add(dark ? "dark" : "light") //// Neoffice — what the menu says
+            setTheme(chosenTheme())
+            setThemeValue(dark ? "Dark" : "Light")
         }
-
-        if (theme !== "Automatic") {
-            root.classList.remove("light", "dark")
-            root.classList.add(theme.toLowerCase())
-            setThemeValue(theme)
-            return () => { }
-        }
-
-        applySystemTheme()
-        mediaQuery.addEventListener("change", applySystemTheme)
-
-        return () => {
-            mediaQuery.removeEventListener("change", applySystemTheme)
-        }
-    }, [theme])
+        follow()
+        return onColorModeChange(follow) //// Neoffice — and each time it changes
+    }, [])
 
     const value = {
         theme,
         themeValue,
         setTheme: (theme: Theme) => {
             switchTheme({
-                theme: theme,
+                field: "desk_theme", //// Neoffice — the names our method takes
+                value: theme,
             }).then(() => {
                 setTheme(theme)
             })
             setTheme(theme)
+            //// Neoffice — chosen here, it is chosen for the menu and every application
+            writeColorMode(({ Automatic: "automatic", Light: "light", Dark: "dark" } as const)[theme])
         },
     }
 

@@ -139,7 +139,8 @@ const SystemClosingBalanceRow = () => {
                             <br />
                             {_("If your bank statement shows a different closing balance, it is because all transactions have not reconciled yet.")}
                             <br /><br />
-                            For more information, click on the <strong>Bank Reconciliation Statement</strong> tab below.
+                            {/* //// Neoffice — written in English outside the dictionary upstream */}
+                            {_("For more information, see {0}.", [_("Reconciliation Statement")])}
                         </Paragraph>
                     </HoverCardContent>
                 </HoverCard>
