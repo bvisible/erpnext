@@ -141,9 +141,12 @@ def create_customer_or_supplier():
 			"default_currency": default_currency
 		})
 		
-		webshop_settings = frappe.get_single("Webshop Settings")
-		if hasattr(webshop_settings, 'default_customer_group') and webshop_settings.default_customer_group:
-			party.customer_group = webshop_settings.default_customer_group
+		# //// Neoffice — Webshop Settings belongs to the webshop app: a site without it has no such Single, and reading it
+		# //// here ended the first login of every new portal user before the Customer was made.
+		if frappe.db.exists("DocType", "Webshop Settings"):
+			webshop_settings = frappe.get_single("Webshop Settings")
+			if hasattr(webshop_settings, 'default_customer_group') and webshop_settings.default_customer_group:
+				party.customer_group = webshop_settings.default_customer_group
 	else:
 		party.update({
 			"supplier_name": fullname,
