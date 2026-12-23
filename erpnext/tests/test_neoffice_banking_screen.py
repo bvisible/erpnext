@@ -1,6 +1,8 @@
 # //// Neoffice — added file (no upstream equivalent): what our changes to the bank screen (/banking) rest on.
 import json
 import re
+import shutil
+import subprocess
 from pathlib import Path
 
 import frappe
@@ -12,6 +14,17 @@ from erpnext.accounts.report.bank_reconciliation_statement.bank_reconciliation_s
 from erpnext.www import banking
 
 PAGE = Path(frappe.get_app_path("erpnext")).parent / "banking" / "index.html"
+
+# the desk around a frame, as Frappe 16 leaves it once its menu is drawn: an entry holds its parent, which holds the entry
+DESK = """
+const entry = { label: "Bank" }; entry.nested_items = [{ parent: entry }];
+const around = { boot: { user: { name: "camille" }, lang: "fr", docs: [{ name: "CHF" }], sysdefaults: { currency: "CHF" },
+	module_sidebars: { accounts: entry } }, _messages: { Bank: "Banque" } };
+let requests = 0;
+class XMLHttpRequest { open() { requests += 1 } setRequestHeader() {} send() { this.status = 500 } }
+const window = { parent: { frappe: around } };
+const frappe = { boot: { take_desk_boot: 1, user: { name: PERSON }, lang: "fr" } };
+"""
 
 
 class TestNeofficeBankingScreen(IntegrationTestCase):
@@ -38,6 +51,43 @@ class TestNeofficeBankingScreen(IntegrationTestCase):
 		self.assertNotIn("take_desk_boot", boot)
 		self.assertEqual(boot["user"]["name"], accountant)
 		self.assertIn("__messages", boot, "the page reads its French there, before anything is drawn")
+
+	def test_the_page_speaks_the_language_of_the_person_and_not_the_one_of_the_website(self):
+		"""The theme gives every address outside the desk the language of the company's website: a French accountant of a
+		company with an English site read an English title, and a frame no longer knew the desk around it as its own."""
+		with as_role("accountant") as accountant:
+			frappe.db.set_value("User", accountant, "language", "fr")
+			frappe.clear_document_cache("User", accountant)
+			try:
+				frappe.local.lang = "de"  # the website's
+				self.assertEqual(banking.get_context(frappe._dict()).lang, "fr")
+				frappe.local.lang = "de"
+				self.assertEqual(self.boot_of_the_page(embed="1")["lang"], "fr")
+				frappe.form_dict.update({"_lang": "de"})
+				frappe.local.lang = "de"
+				self.assertEqual(banking.get_context(frappe._dict()).lang, "de", "a language asked for in the address")
+			finally:
+				frappe.form_dict.pop("_lang", None)
+				frappe.local.lang = "en"
+
+	def test_a_frame_takes_the_boot_of_the_desk_around_it(self):
+		"""Frappe 16 leaves in the desk's boot a menu that holds itself: copied whole, it could not be copied at all, and each
+		opening of the tab asked the server for the boot and its dictionary again."""
+		if not PAGE.exists() or not shutil.which("node"):
+			self.skipTest("the source of the screen, or node, is not on this server")
+		page = PAGE.read_text()
+		start = page.index("if (frappe.boot['take_desk_boot']) {")
+		script = page[start : page.index("frappe.boot.layout_direction", start)]
+		told = "console.log(JSON.stringify([requests, frappe.boot.lang, frappe.boot.sysdefaults, frappe.boot['__messages']]))"
+
+		def framed(person):
+			source = DESK.replace("PERSON", json.dumps(person)) + script + told
+			done = subprocess.run(["node", "-e", source], capture_output=True, text=True, timeout=30)
+			self.assertEqual(done.returncode, 0, done.stderr)
+			return json.loads(done.stdout)
+
+		self.assertEqual(framed("camille"), [0, "fr", {"currency": "CHF"}, {"Bank": "Banque"}])
+		self.assertEqual(framed("somebody else")[0], 1, "the desk of another person is not taken")
 
 	def test_the_whole_boot_is_for_the_accounts_of_the_desk(self):
 		with as_role("accountant") as accountant:
@@ -79,3 +129,15 @@ class TestNeofficeBankingScreen(IntegrationTestCase):
 		if not PAGE.exists():
 			self.skipTest("the source of the screen is not on this server")
 		self.assertNotRegex(PAGE.read_text(), re.escape(".") + "__")
+
+	def test_the_page_names_our_icon_and_not_the_one_of_erpnext(self):
+		"""The tab of the browser, and the home screen of a phone the bank is put on."""
+		if not PAGE.exists():
+			self.skipTest("the source of the screen is not on this server")
+		head = PAGE.read_text().split("</head>")[0]
+		self.assertNotIn("erpnext-favicon", head)
+		if "neoffice_theme" not in frappe.get_installed_apps():
+			self.skipTest("our icons come from the theme")
+		written = frappe.render_template(re.search(r"{% set neo_home_screen_app.*?ignore missing %}", head, re.S).group(0), {})
+		self.assertIn('rel="apple-touch-icon"', written)
+		self.assertIn('rel="manifest"', written)

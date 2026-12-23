@@ -72,6 +72,9 @@ def get_bank_transactions(
 	filters.append(["docstatus", "=", 1])
 	if not all_transactions:
 		filters.append(["unallocated_amount", ">", 0.0])
+		# //// Neoffice — the second lock (our Mint had it since October 2025): a line reconciled with a journal entry whose
+		# //// rows carry different dimensions kept a residue of unallocated amount, and came back to be reconciled again.
+		filters.append(["status", "=", "Unreconciled"])
 	if to_date:
 		filters.append(["date", "<=", to_date])
 	if from_date:

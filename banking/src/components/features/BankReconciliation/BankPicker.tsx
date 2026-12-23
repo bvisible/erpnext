@@ -1,7 +1,7 @@
 import { useAtom } from "jotai"
 import { SelectedBank, selectedBankAccountAtom } from "./bankRecAtoms"
-import { useCallback } from "react"
-import { useGetBankAccounts, useGetUnreconciledTransactions } from "./utils"
+//// Neoffice — useBankOfTheCompany, ours
+import { useBankOfTheCompany, useGetBankAccounts, useGetUnreconciledTransactions } from "./utils"
 import { cn } from "@/lib/utils"
 import { getTimeago } from "@/lib/date"
 import ErrorBanner from "@/components/ui/error-banner"
@@ -15,34 +15,15 @@ import { Button } from "@/components/ui/button"
 import { useCurrentCompany } from "@/hooks/useCurrentCompany"
 
 const BankPicker = ({ className }: { className?: string }) => {
-
-    const [selectedBank, setSelectedBank] = useAtom(selectedBankAccountAtom)
-
-    const onLoadingSuccess = useCallback((data?: SelectedBank[]) => {
-        // If the bank is already selected, then don't set it again
-        if (selectedBank) {
-            // Check if selected bank is in the data
-            if (data?.some((bank: SelectedBank) => bank.name === selectedBank.name)) {
-                return
-            }
-        }
-        if (!data) return
-        if (data.length === 1) {
-            setSelectedBank(data[0])
-        } else if (data.length > 1) {
-            const defaultBank = data.find((bank: SelectedBank) => bank.is_default)
-            if (defaultBank) {
-                setSelectedBank(defaultBank)
-            } else {
-                // Select the first available bank account
-                setSelectedBank(data[0])
-            }
-        }
-    }, [setSelectedBank, selectedBank])
+    //// Neoffice — upstream's own choice of the account, onLoadingSuccess, stood here: see useBankOfTheCompany below
 
     const selectedCompany = useCurrentCompany()
 
-    const { banks, isLoading, error } = useGetBankAccounts(onLoadingSuccess)
+    const { banks, isLoading, error } = useGetBankAccounts()
+
+    //// Neoffice — upstream chose the account in the onSuccess of the list: a company without an account chose nothing, and the one
+    //// of the company left stayed on screen, ready to receive the statement of the other. See the hook.
+    useBankOfTheCompany(banks, isLoading, error)
 
     const { themeValue } = useTheme()
 

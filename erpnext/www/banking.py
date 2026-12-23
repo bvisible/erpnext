@@ -17,6 +17,11 @@ CLOSING_SCRIPT_TAG_PATTERN = re.compile(r"</script\>")
 
 def get_context(context):
 	validate_desk_user()
+	# //// Neoffice — the theme gives an address outside the desk the language of the company's website (one Frappe can hold
+	# //// several sites). This page belongs to the person: her language, unless the address asks for another. A frame that says
+	# //// another language than the desk around it does not take the desk's boot and asks the server for 8 MB of its own.
+	if not frappe.form_dict.get("_lang"):
+		frappe.local.lang = frappe.translate.get_user_lang()
 	csrf_token = frappe.sessions.get_csrf_token()
 
 	context = frappe._dict()

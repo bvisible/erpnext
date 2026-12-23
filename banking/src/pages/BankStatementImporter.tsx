@@ -221,7 +221,7 @@ const StatementImportLog = () => {
     const bankAccount = useAtomValue(selectedBankAccountAtom)
 
     const { data, error } = useFrappeGetDocList<BankStatementImportLog>("Bank Statement Import Log", {
-        fields: ["name", "file", "status", "number_of_transactions", "start_date", "end_date", "closing_balance", "creation"],
+        fields: ["name", "file", "status", "number_of_transactions", "start_date", "end_date", "closing_balance", "currency", "creation"], //// Neoffice — currency: see the closing balance below
         filters: [["bank_account", "=", bankAccount?.name ?? ""]],
         orderBy: {
             field: "creation",
@@ -270,7 +270,7 @@ const StatementImportLog = () => {
                                     )}
                                 </TableCell>
                                 <TableCell className="text-end">{item.number_of_transactions}</TableCell>
-                                <TableCell className="text-end font-numeric">{formatCurrency(flt(item.closing_balance, 2))}</TableCell>
+                                <TableCell className="text-end font-numeric">{/* //// Neoffice — the currency of the statement: upstream wrote the balance of an account in euros in the currency of the site */}{formatCurrency(flt(item.closing_balance, 2), item.currency)}</TableCell>
                                 <TableCell><a
                                     href={item.file}
                                     target="_blank" className="underline underline-offset-4">{item.file.split('/').pop()}</a></TableCell>

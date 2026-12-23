@@ -3,7 +3,7 @@
 //// used here. The logo and the name are on one line, the account of the books under it; with a single account it is only a label.
 import { useAtom } from "jotai"
 import { Check, ChevronDown, LandmarkIcon } from "lucide-react"
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import ErrorBanner from "@/components/ui/error-banner"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
@@ -11,7 +11,7 @@ import { useTheme } from "@/components/ui/theme-provider"
 import _ from "@/lib/translate"
 import { cn } from "@/lib/utils"
 import { SelectedBank, selectedBankAccountAtom } from "./bankRecAtoms"
-import { useGetBankAccounts, useGetUnreconciledTransactions } from "./utils"
+import { useBankOfTheCompany, useGetBankAccounts, useGetUnreconciledTransactions } from "./utils"
 
 const LOGOS = "/assets/erpnext/images/bank-logos"
 
@@ -39,19 +39,7 @@ const BankSelect = ({ className }: { className?: string }) => {
     const { banks, isLoading, error } = useGetBankAccounts()
     const [open, setOpen] = useState(false)
 
-    // The account follows the list of the company on screen, however the list came (a list already in the cache has no onSuccess): an
-    // account of this company is kept, else the only one, else the default one, else none. ERPNext takes the first of the list when none
-    // is the default; a person would reconcile a bank she did not choose.
-    useEffect(() => {
-        if (isLoading || error) return
-        setSelectedBank((current) => {
-            // the selection kept between visits may be an older copy of the bank (without its logo): the one of the list is taken
-            const listed = current && banks.find((bank) => bank.name === current.name)
-            if (listed) return JSON.stringify(listed) === JSON.stringify(current) ? current : listed
-            if (banks.length === 1) return banks[0]
-            return banks.find((bank) => bank.is_default) ?? null
-        })
-    }, [banks, isLoading, error, setSelectedBank])
+    useBankOfTheCompany(banks, isLoading, error)
 
     if (isLoading) return null
     if (error) return <ErrorBanner error={error} />

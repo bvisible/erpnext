@@ -1,6 +1,6 @@
 import { ActionLog, bankRecActionLog, bankRecAmountFilter, bankRecDateAtom, bankRecImportFilterAtom, bankRecIncludeDraftJE, bankRecMatchFilters, bankRecSearchText, bankRecSelectedTransactionAtom, bankRecTransactionTypeFilter, bankRecUnreconcileModalAtom, SelectedBank, selectedBankAccountAtom } from './bankRecAtoms' //// Neoffice — the filters of ours added
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react' //// Neoffice — useEffect: useBankOfTheCompany
 import { SWRConfiguration, useFrappeGetCall, useFrappeGetDoc, useFrappePostCall, useSWRConfig } from 'frappe-react-sdk'
 import { BankTransaction } from '@/types/Accounts/BankTransaction'
 import { BankAccount } from '@/types/Accounts/BankAccount'
@@ -373,6 +373,23 @@ export const useGetBankAccounts = (onSuccess?: (data?: Omit<SelectedBank, 'logo'
         error
     }
 
+}
+
+//// Neoffice — added function. The account follows the list of the company on screen, however the list came (a list already in
+//// the cache has no onSuccess): an account of this company is kept, else the only one, else the default one, else none. ERPNext
+//// takes the first of the list when none is the default; a person would work on a bank she did not choose.
+export const useBankOfTheCompany = (banks: SelectedBank[], isLoading: boolean, error: unknown) => {
+    const setSelectedBank = useSetAtom(selectedBankAccountAtom)
+    useEffect(() => {
+        if (isLoading || error) return
+        setSelectedBank((current) => {
+            // the selection kept between visits may be an older copy of the bank (without its logo): the one of the list is taken
+            const listed = current && banks.find((bank) => bank.name === current.name)
+            if (listed) return JSON.stringify(listed) === JSON.stringify(current) ? current : listed
+            if (banks.length === 1) return banks[0]
+            return banks.find((bank) => bank.is_default) ?? null
+        })
+    }, [banks, isLoading, error, setSelectedBank])
 }
 
 export const useIsTransactionWithdrawal = (transaction: UnreconciledTransaction) => {

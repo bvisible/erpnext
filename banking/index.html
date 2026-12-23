@@ -19,8 +19,11 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="white">
   <meta name="mobile-web-app-capable" content="yes">
-  <link rel="shortcut icon" href="{{ favicon or ' /assets/erpnext/images/erpnext-favicon.svg' }}" type="image/x-icon">
-  <link rel="icon" href="{{ favicon or ' /assets/erpnext/images/erpnext-favicon.svg' }}" type="image/x-icon">
+  <!-- //// Neoffice — upstream names here the icon of its own brand. The theme writes ours, with the name and the icons a
+       //// phone takes when the page is put on its home screen (neoffice_theme/home_screen.py), under the name the bank has
+       //// there since version 15: « mint ». « ignore missing »: without the theme the page opens with no icon. -->
+  {% set neo_home_screen_app = "mint" %}
+  {% include "neoffice_theme/templates/includes/home_screen_head.html" ignore missing %}
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <!-- //// Neoffice — the title in the language of the person -->
   <title>{{ _("Banking") }} | {{ app_name }}</title>
@@ -45,9 +48,12 @@
         if (deskBoot && deskBoot.docs && deskBoot.user && deskBoot.user.name === own.user.name && deskBoot.lang === own.lang && desk['_messages']) {
           var copy = {};
           Object.keys(deskBoot).forEach(function (key) {
-            if (key !== '__messages') copy[key] = deskBoot[key];
+            if (key === '__messages' || deskBoot[key] === undefined) return;
+            //// one part at a time: once its menu is drawn, Frappe 16 leaves in the boot a menu that holds itself
+            //// (module_sidebars), which cannot be copied, and took the whole copy with it. This screen has no use for it.
+            try { copy[key] = JSON.parse(JSON.stringify(deskBoot[key])); } catch (e) { return; }
           });
-          taken = JSON.parse(JSON.stringify(copy));
+          taken = copy;
           taken['__messages'] = desk['_messages'];
         }
       } catch (e) {

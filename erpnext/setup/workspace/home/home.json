@@ -188,7 +188,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-06-04 12:19:54.918488",
+ "modified": "2026-12-23 09:00:00.000000",
  "modified_by": "Administrator",
  "module": "Setup",
  "name": "Home",
@@ -277,7 +277,7 @@
    "link_to": "",
    "stats_filter": "",
    "type": "URL",
-   "url": "/mint"
+   "url": "/banking"
   },
   {
    "color": "Yellow",

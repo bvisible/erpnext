@@ -162,7 +162,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-10-12 22:03:56.284214",
+ "modified": "2026-12-23 09:00:00.000000",
  "modified_by": "Administrator",
  "module": "Accounts",
  "name": "Accounting",
@@ -254,7 +254,7 @@
    "doc_view": "List",
    "label": "Bank Reconciliation",
    "type": "URL",
-   "url": "/mint"
+   "url": "/banking"
   },
   {
    "doc_view": "",

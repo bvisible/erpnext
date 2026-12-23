@@ -4,7 +4,7 @@
 import io
 import json
 import re
-from datetime import datetime
+from datetime import datetime, timedelta  # //// Neoffice — timedelta: excel_serial_to_datetime
 
 import frappe
 from frappe import _
@@ -169,7 +169,14 @@ class BankStatementImportLog(Document):
 		self.total_credit_transactions = credit_transactions
 
 	def get_file_doc(self):
-		return frappe.get_doc("File", {"file_url": self.file})
+		# //// Neoffice — the address of the file comes from the browser: upstream reads whatever private file it names, for
+		# //// anyone who may create this document. And a file that is not there answered with its folder on the server.
+		try:
+			file_doc = frappe.get_doc("File", {"file_url": self.file})
+		except frappe.DoesNotExistError:
+			throw_unreadable_file(self.file)
+		file_doc.check_permission("read")
+		return file_doc
 
 	def get_file_extension(self):
 		return self.get_file_doc().get_extension()[1].lower()
@@ -199,7 +206,13 @@ class BankStatementImportLog(Document):
 		file_doc = self.get_file_doc()
 
 		extension = self.get_file_extension()
-		content = file_doc.get_content()
+		# //// Neoffice — see throw_unreadable_file; a refusal of permission is not hidden
+		try:
+			content = file_doc.get_content()
+		except frappe.PermissionError:
+			raise
+		except Exception:
+			throw_unreadable_file(self.file)
 
 		if extension not in (".csv", ".xlsx", ".xls"):
 			frappe.throw(
@@ -207,12 +220,22 @@ class BankStatementImportLog(Document):
 				title=_("Invalid File Type"),
 			)
 
-		if extension == ".csv":
-			data = read_csv_content(content)
-		elif extension == ".xlsx":
-			data = read_xlsx_file_from_attached_file(fcontent=content)
-		elif extension == ".xls":
-			data = read_xls_file_from_attached_file(content)
+		# //// Neoffice — see throw_unreadable_file
+		try:
+			if extension == ".csv":
+				data = read_csv_content(content)
+			elif extension == ".xlsx":
+				data = read_xlsx_file_from_attached_file(fcontent=content)
+			elif extension == ".xls":
+				data = read_xls_file_from_attached_file(content)
+		except frappe.PermissionError:
+			raise
+		except Exception:
+			throw_unreadable_file(self.file)
+
+		# //// Neoffice — a file with no cell at all failed further on, on « list index out of range »
+		if not any(cell not in (None, "") for row in (data or []) for cell in row):
+			frappe.throw(_("The file is empty"), title=_("Empty File"))
 
 		return data
 
@@ -559,7 +582,9 @@ class BankStatementImportLog(Document):
 			docname=self.name,
 		)
 
-		if self.closing_balance is not None and self.end_date:
+		# //// Neoffice — read again from the lines: the field of a statement without a balance column holds 0 once it has been
+		# //// saved, never None, and upstream wrote « 0.00 » as the balance of the bank account at the end of the statement.
+		if closing_balance_of(final_transactions) is not None and self.end_date:
 			_set_closing_balance_as_per_statement(
 				self.bank_account, frappe.utils.getdate(self.end_date), self.closing_balance
 			)
@@ -570,6 +595,45 @@ class BankStatementImportLog(Document):
 
 		self.status = "Completed"
 		self.save()
+
+
+# //// Neoffice — added function (neoffice-maintenance#1490)
+def throw_unreadable_file(file_url: str):
+	"""A statement that cannot be read says so in one sentence.
+
+	What the reader raised reached the screen as it was: on an empty file it quoted a folder of the server, with the e-mail
+	address of the person who owns it. It goes to the Error Log, written outside this request, which is undone by the throw.
+	"""
+	frappe.log_error(
+		"Bank statement file could not be read",
+		f"File: {file_url}\n\n{frappe.get_traceback()}",
+		defer_insert=True,
+	)
+	frappe.throw(_("The file could not be read"), title=_("Unreadable File"))
+
+
+# //// Neoffice — added function
+def closing_balance_of(final_transactions: list[dict]) -> float | None:
+	"""The balance written on the last line of the last day, or None when the statement names none."""
+	last = None
+	for transaction in final_transactions:
+		if transaction.get("date") and (last is None or getdate(transaction["date"]) >= getdate(last["date"])):
+			last = transaction
+	return get_float_amount(last.get("balance")) if last else None
+
+
+# //// Neoffice — added function (neoffice-maintenance#1489)
+def excel_serial_to_datetime(value):
+	"""The date of an .xls cell, which its reader hands over as a number: the days since 1899-12-30.
+
+	Only a number that falls between 1954 and 2099 is taken for a date: an amount, or a date of eight digits written as a
+	number, stays what it is. Upstream skipped every line of such a file and showed no transaction.
+	"""
+	if isinstance(value, bool) or not isinstance(value, int | float):
+		return value
+	if not 20000 <= value < 73051:
+		return value
+	return datetime(1899, 12, 30) + timedelta(days=value)
 
 
 HEADER_KEYWORDS = [
@@ -771,7 +835,7 @@ def extract_transaction_rows(data: list[list], column_mapping: dict[str, int], h
 	valid_rows = data[header_index + 1 :]
 
 	for row_index, row in enumerate(valid_rows):
-		date = cell(row, "Date")
+		date = excel_serial_to_datetime(cell(row, "Date"))  # //// Neoffice — the dates of an .xls
 		amount = cell(row, "Amount")
 		withdrawal = cell(row, "Withdrawal")
 		deposit = cell(row, "Deposit")
@@ -807,6 +871,9 @@ def extract_transaction_rows(data: list[list], column_mapping: dict[str, int], h
 		for source_field, target_field in FIELD_MAP.items():
 			if source_field in column_mapping:
 				transaction_row[target_field] = cell(row, source_field)
+		# //// Neoffice — the date as it was read above: what follows computes the period and the lines from it
+		if "Date" in column_mapping:
+			transaction_row["date"] = excel_serial_to_datetime(transaction_row["date"])
 
 		transaction_rows.append(transaction_row)
 
@@ -1063,11 +1130,24 @@ def render_pdf_pages(
 
 
 def get_float_amount(amount):
+	# //// Neoffice — a balance of exactly 0 is a figure: an .xlsx gives the number, which upstream read as « no balance »
+	# //// while the same 0 of a .csv (« 0.00 ») was read as 0
+	if isinstance(amount, int | float) and not isinstance(amount, bool):
+		return float(amount)
+
 	if not amount:
 		return None
 
 	if isinstance(amount, str):
-		amount = amount.lower().replace(",", "").replace(" ", "").replace("cr", "").replace("dr", "")
+		# //// Neoffice — the comma is read for what it is (neoffice-maintenance#1489): upstream drops them all, and « 12,50 »
+		# //// was booked as 1250.00. It is the decimal mark when it is the only one and one or two digits follow it
+		# //// (« 1.850,50 »); anything else separates thousands, as before (« 1,250 », « 1,850.50 »).
+		amount = amount.lower().replace(" ", "").replace("cr", "").replace("dr", "")
+		amount = re.sub(r"[^\d.,-]", "", amount)
+		if re.fullmatch(r"[^,]*,\d{1,2}", amount):
+			amount = amount.replace(".", "").replace(",", ".")
+		else:
+			amount = amount.replace(",", "")
 		# Remove any other alphabets and currency symbols - do not remove the minus or decimal sign
 		amount = re.sub(r"[^\d.-]", "", amount)
 		try:

@@ -91692,3 +91692,20 @@ msgstr "Les documents suivants seront annulés :"
 #: banking/src/components/features/StatementImports/StatementImportsPanel.tsx
 msgid "Import a CSV or Excel file"
 msgstr "Importer un fichier CSV ou Excel"
+
+# //// Neoffice — added: what a bank statement that cannot be read answers
+#: erpnext/accounts/doctype/bank_statement_import_log/bank_statement_import_log.py
+msgid "The file could not be read"
+msgstr "Le fichier n'a pas pu être lu"
+
+#: erpnext/accounts/doctype/bank_statement_import_log/bank_statement_import_log.py
+msgid "Unreadable File"
+msgstr "Fichier illisible"
+
+#: erpnext/accounts/doctype/bank_statement_import_log/bank_statement_import_log.py
+msgid "The file is empty"
+msgstr "Le fichier est vide"
+
+#: erpnext/accounts/doctype/bank_statement_import_log/bank_statement_import_log.py
+msgid "Empty File"
+msgstr "Fichier vide"

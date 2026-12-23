@@ -1,5 +1,5 @@
 //// Neoffice — added file (no upstream equivalent). A space of the Neoffice desk shows Mint in a
-//// frame under its tabs (Finance's « Reconciliation » tab, 01.10.2026), opened as /mint?embed=1.
+//// frame under its tabs (Finance's « Reconciliation » tab, 01.10.2026), opened as /banking?embed=1.
 //// The desk already draws the chrome around it, so the frame renders the pages alone; a page
 //// reached inside the frame (the statement importer) loses the query, hence the frame test too.
 export const EMBEDDED: boolean =
