@@ -13,7 +13,7 @@ const NoBankSelected = () => {
 
     if (isLoading || error) return null
 
-    return <Empty>
+    return <Empty className="h-64 flex-none bg-surface-gray-1">
         <EmptyMedia>
             <LandmarkIcon />
         </EmptyMedia>

@@ -91,9 +91,8 @@ const BankRecWorkspace = () => {
     const [tab, setTab] = useAtom(bankRecTabAtom)
 
     return <Tabs value={tab} onValueChange={setTab} className="min-h-0 flex-1 gap-2">
-        {/* //// Neoffice — added: the page says what is missing instead of staying blank */}
-        {!selectedBankAccount && <NoBankSelected />}
-        {selectedBankAccount && <TabsList variant="subtle" className="shrink-0 max-lg:no-scrollbar max-lg:overflow-x-auto max-lg:overflow-y-hidden max-lg:*:shrink-0">{/* //// Neoffice — on a phone and on a small tablet the strip scrolls */}
+        {/* //// Neoffice — the tabs are there before a bank is chosen, as our clients know them (upstream: a blank page) */}
+        <TabsList variant="subtle" className="shrink-0 max-lg:no-scrollbar max-lg:overflow-x-auto max-lg:overflow-y-hidden max-lg:*:shrink-0">{/* //// Neoffice — on a phone and on a small tablet the strip scrolls */}
             <TabsTrigger value="Match and Reconcile">{_("Match and Reconcile")}</TabsTrigger>
             <TabsTrigger value="Bank Files">{_("Bank Files")}</TabsTrigger>
             <TabsTrigger value="Bank Transactions">{_("Bank Transactions")}</TabsTrigger>
@@ -106,7 +105,19 @@ const BankRecWorkspace = () => {
                 value={tab}
                 onSelect={setTab}
             />
-        </TabsList>}
+        </TabsList>
+
+        {/* //// Neoffice — a bank file is brought in with or without a bank chosen; the other tabs say what is missing */}
+        <Suspense fallback={
+            <div className="flex items-center justify-center p-16">
+                <Loader2Icon className="size-6 animate-spin text-muted-foreground" />
+            </div>
+        }>
+            <TabsContent value="Bank Files" className="min-h-0 overflow-y-auto">
+                <StatementImportsPanel />
+            </TabsContent>
+        </Suspense>
+        {!selectedBankAccount && tab !== "Bank Files" && <TabsContent value={tab}><NoBankSelected /></TabsContent>}
 
         {selectedBankAccount && <>
             <TabsContent value="Match and Reconcile" className="flex min-h-0 flex-col">
@@ -117,10 +128,7 @@ const BankRecWorkspace = () => {
                     <Loader2Icon className="size-6 animate-spin text-muted-foreground" />
                 </div>
             }>
-                {/* //// Neoffice — added */}
-                <TabsContent value="Bank Files" className="min-h-0 overflow-y-auto">
-                    <StatementImportsPanel />
-                </TabsContent>
+                {/* //// Neoffice — the bank files are above: they need no bank chosen */}
                 <TabsContent value="Bank Reconciliation Statement" className="flex min-h-0 flex-col">
                     <BankReconciliationStatement />
                 </TabsContent>
