@@ -25,6 +25,8 @@ import { usePaymentEntryCalculations } from "@/hooks/usePaymentEntryCalculations
 import { useMultiFileUploadProgress } from "@/hooks/useMultiFileUploadProgress"
 import { MissingFiltersBanner } from "./MissingFiltersBanner"
 import { formatDate, today } from "@/lib/date"
+import { neofficeApi } from "@/lib/neofficeApi" //// Neoffice — the party and the payment: our methods, for an employee too (their header)
+import { canReadDocument } from "@/lib/permissions" //// Neoffice — the unpaid invoices of a party are told only to who may read it
 import { slug } from "@/lib/frappe"
 import MarkdownRenderer from "@/components/ui/markdown"
 import { Separator } from "@/components/ui/separator"
@@ -78,7 +80,8 @@ const BulkPaymentEntryForm = ({ transactions }: { transactions: UnreconciledTran
         mode_of_payment: PaymentEntry['mode_of_payment']
     }>()
 
-    const { call: createPaymentEntry, loading, error } = useFrappePostCall<{ message: { transaction: BankTransaction, payment_entry: PaymentEntry }[] }>('erpnext.accounts.doctype.bank_reconciliation_tool.bank_reconciliation_tool.create_bulk_payment_entry_and_reconcile')
+    //// Neoffice — ours: ERPNext's own, but for an employee, whose file the accountant may not open
+    const { call: createPaymentEntry, loading, error } = useFrappePostCall<{ message: { transaction: BankTransaction, payment_entry: PaymentEntry }[] }>(neofficeApi('bank_reconciliation.create_bulk_payment_entry_and_reconcile'))
 
     const onReconcile = useRefreshUnreconciledTransactions()
 
@@ -142,7 +145,7 @@ const BulkPaymentEntryForm = ({ transactions }: { transactions: UnreconciledTran
     const onPartyChange = (event: ChangeEvent<HTMLInputElement>) => {
         // Fetch the party and account
         if (event.target.value) {
-            call.get('erpnext.accounts.doctype.payment_entry.payment_entry.get_party_details', {
+            call.get(neofficeApi('bank_reconciliation.get_party_details'), { //// Neoffice — ours, as above
                 company: company,
                 party_type: party_type,
                 party: event.target.value,
@@ -305,7 +308,9 @@ const PaymentEntryForm = ({ selectedTransaction, selectedBankAccount }: { select
 
     useEffect(() => {
         //// Neoffice — not over a form a card has already filled
-        if (!prefill && rule && rule.party && rule.party_type && rule.account) {
+        //// Neoffice — nor for a party whose file is kept from this person (an employee, for an accountant): the server refuses its
+        //// list of unpaid invoices, and the window that a rule filled opened behind another one, in red
+        if (!prefill && rule && rule.party && rule.party_type && rule.account && canReadDocument(rule.party_type)) {
             setUnpaidInvoiceOpen(true)
         }
 
@@ -323,7 +328,8 @@ const PaymentEntryForm = ({ selectedTransaction, selectedBankAccount }: { select
         return () => clearTimeout(timer)
     }, [form])
 
-    const { call: createPaymentEntry, loading, error, isCompleted } = useFrappePostCall<{ message: { transaction: BankTransaction, payment_entry: PaymentEntry } }>('erpnext.accounts.doctype.bank_reconciliation_tool.bank_reconciliation_tool.create_payment_entry_and_reconcile')
+    //// Neoffice — ours: ERPNext's own, but for an employee, whose file the accountant may not open
+    const { call: createPaymentEntry, loading, error, isCompleted } = useFrappePostCall<{ message: { transaction: BankTransaction, payment_entry: PaymentEntry } }>(neofficeApi('bank_reconciliation.create_payment_entry_and_reconcile'))
 
     const setBankRecUnreconcileModalAtom = useSetAtom(bankRecUnreconcileModalAtom)
 
@@ -550,7 +556,7 @@ const PartyField = () => {
     const onChange = (event: ChangeEvent<HTMLInputElement>) => {
         // Fetch the party and account
         if (event.target.value) {
-            call.get('erpnext.accounts.doctype.payment_entry.payment_entry.get_party_details', {
+            call.get(neofficeApi('bank_reconciliation.get_party_details'), { //// Neoffice — ours, as above
                 company: company,
                 party_type: party_type,
                 party: event.target.value,
@@ -562,7 +568,7 @@ const PartyField = () => {
                 } else {
                     setValue('paid_from', res.message.party_account)
                 }
-                setIsOpen(true)
+                setIsOpen(canReadDocument(party_type ?? '')) //// Neoffice — as for a rule, above
             })
         } else {
             // Clear the party and account
@@ -627,7 +633,7 @@ const AccountDropdown = ({ isWithdrawal }: { isWithdrawal: boolean }) => {
             setValue('total_allocated_amount', 0)
             setValue('difference_amount', 0)
             setValue('references', [])
-            setIsOpen(true)
+            setIsOpen(canReadDocument(party_type ?? '')) //// Neoffice — as for a rule, above
         }
     }
 
@@ -929,7 +935,8 @@ const GetUnpaidInvoicesButton = ({ currency }: { currency: string }) => {
     return <>
 
         <Dialog open={isOpen} onOpenChange={setIsOpen}>
-            {partyType && party && <DialogTrigger asChild>
+            {/* //// Neoffice — not for a party whose file is kept from this person: the list could only be refused */}
+            {partyType && party && canReadDocument(partyType) && <DialogTrigger asChild>
                 <Button variant='outline' size='sm' type='button'>{/* //// Neoffice — written in English outside the dictionary upstream (as everywhere in this window) */}{_("Get Unpaid Invoices")}</Button>
             </DialogTrigger>}
             {/* //// Neoffice — bounded, like the window it opens over */}

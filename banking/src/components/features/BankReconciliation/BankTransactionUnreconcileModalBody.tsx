@@ -12,6 +12,7 @@ import { getCompanyCurrency } from "@/lib/company" //// Neoffice
 import { Badge } from "@/components/ui/badge"
 import { slug } from "@/lib/frappe"
 import SelectedTransactionDetails from "./SelectedTransactionDetails"
+import PaymentGivenBack from "./PaymentGivenBack" //// Neoffice — see its header
 import _ from "@/lib/translate"
 
 const BankTransactionUnreconcileModalBody = () => {
@@ -84,6 +85,8 @@ const BankTransactionUnreconcileModalBody = () => {
 						})}
 					</TableBody>
 				</Table>
+				{/* //// Neoffice — a payment whose difference was booked comes back as it was: said before the click. */}
+				{transaction?.name && <PaymentGivenBack transaction={transaction.name} currency={transaction.currency || getCompanyCurrency(transaction.company ?? '')} />}
 				<div className="py-4">
 					{vouchersWhichWillBeCancelled && vouchersWhichWillBeCancelled?.length > 0 && (
 						<span>{/* //// Neoffice — written in English outside the dictionary upstream */}{_("The following documents will be cancelled:")}</span>

@@ -8,6 +8,7 @@ import { FrappeConfig, FrappeContext } from "frappe-react-sdk"
 import { toast } from "sonner"
 import { getCompanyCostCenter } from "@/lib/company"
 import { today } from "@/lib/date"
+import { neofficeApi } from "@/lib/neofficeApi"
 import { flt } from "@/lib/numbers"
 import _ from "@/lib/translate"
 import { PaymentEntry } from "@/types/Accounts/PaymentEntry"
@@ -47,7 +48,7 @@ export const usePaymentPrefill = (form: UseFormReturn<PaymentEntry>, prefill: Re
 		const company = form.getValues("company")
 
 		const fill = async () => {
-			const { message: party } = await call.get("erpnext.accounts.doctype.payment_entry.payment_entry.get_party_details", {
+			const { message: party } = await call.get(neofficeApi("bank_reconciliation.get_party_details"), {
 				company,
 				party_type: prefill.party_type,
 				party: prefill.party,

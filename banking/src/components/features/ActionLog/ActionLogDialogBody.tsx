@@ -1,5 +1,5 @@
 import { Button } from '@/components/ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+//// Neoffice — the tooltip of the undo button is gone with its icon: the button says its word
 import _ from '@/lib/translate'
 import { useAtomValue, useSetAtom } from 'jotai'
 import { ArrowDownRight, ArrowRightLeftIcon, ArrowUpRight, CalendarIcon, CircleXIcon, GitCompareIcon, HistoryIcon, LandmarkIcon, Loader2Icon, ReceiptIcon, ReceiptTextIcon, UserIcon, WalletIcon } from 'lucide-react'
@@ -24,6 +24,7 @@ import { toast } from 'sonner'
 import { getErrorMessage } from '@/lib/frappe'
 import ErrorBanner from '@/components/ui/error-banner'
 import SelectedTransactionDetails from '../BankReconciliation/SelectedTransactionDetails'
+import PaymentGivenBack from '../BankReconciliation/PaymentGivenBack' //// Neoffice — see its header
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import BankLogo from '@/components/common/BankLogo'
 
@@ -123,12 +124,14 @@ const Row = ({ item, index, isLast, action }: { item: ActionLogItem, index: numb
 
     const currency = item.bankTransaction.currency || getCompanyCurrency(item.bankTransaction.company ?? '')
 
-    return <div className='flex items-center gap-2 group'>
+    //// Neoffice — on a phone the row wraps and its button goes under it: side by side, the button was out of the screen
+    return <div className='flex flex-col items-end gap-2 pb-2 sm:flex-row sm:items-center sm:pb-0 group'>
         <div className={cn('p-3.5 group-hover:bg-surface-gray-1 border-s border-e border-t w-full', isLast ? 'rounded-b border-b' : '', index === 0 ? 'rounded-t' : '')}>
-            <div className='flex justify-between items-center'>
-                <div className='flex flex-col gap-2'>
+            <div className='flex flex-wrap justify-between items-center gap-2'>
+                <div className='flex min-w-0 flex-col gap-2'>
                     <p className='text-p-base'>{item.bankTransaction.description}</p>
-                    <div className='flex items-center gap-3'>
+                    {/* //// Neoffice — wraps on a phone, as the row */}
+                    <div className='flex flex-wrap items-center gap-3'>
                         <div className='flex gap-2 items-center'>
                             <BankLogo bank={bank} className='h-4 mb-0' iconSize='16px' />
                             <span className='text-sm text-ink-gray-5'>{item.bankTransaction.bank_account}</span>
@@ -162,7 +165,8 @@ const Row = ({ item, index, isLast, action }: { item: ActionLogItem, index: numb
                 </div>
             </div>
         </div>
-        <div className='w-10 h-10 flex items-center justify-center'>
+        {/* //// Neoffice — the button has its word and is always there: the box is no longer the 40 px of an icon. */}
+        <div className='flex shrink-0 items-center justify-center'>
             <CancelActionLogItem item={item} type={action.type} timestamp={action.timestamp} bank={bank} />
         </div>
     </div>
@@ -361,23 +365,13 @@ const CancelActionLogItem = ({ item, type, timestamp, bank }: { item: ActionLogI
     }
 
     return <AlertDialog open={isOpen} onOpenChange={setIsOpen}>
-        <Tooltip>
-            <TooltipTrigger asChild>
-                <AlertDialogTrigger asChild>
-                    <Button
-                        variant={'ghost'}
-                        isIconButton
-                        theme='red'
-                        title={_("Cancel")}
-                        className='hover:text-ink-red-3 hover:bg-destructive/5 text-ink-gray-5 hidden group-hover:inline-flex'>
-                        <CircleXIcon className='w-8 h-8' />
-                    </Button>
-                </AlertDialogTrigger>
-            </TooltipTrigger>
-            <TooltipContent>
-                {_("Cancel")}
-            </TooltipContent>
-        </Tooltip>
+        {/* //// Neoffice — upstream shows an icon when the row is hovered: a finger has no hover, and nobody could undo from a phone. The */}
+        {/* //// button is always there, with its word, as in our screen of Frappe 15. */}
+        <AlertDialogTrigger asChild>
+            <Button variant='outline' size='sm'>
+                <CircleXIcon /> {_("Undo")}
+            </Button>
+        </AlertDialogTrigger>
         <AlertDialogContent className='min-w-3xl'>
             <AlertDialogHeader>
                 {/* //// Neoffice — idem */}
@@ -421,6 +415,8 @@ const CancelActionLogItem = ({ item, type, timestamp, bank }: { item: ActionLogI
                         <TableCell><JournalEntryAccountsTable item={item} bank={bank} /></TableCell>
                     </TableRow>}
                 </Table>
+                {/* //// Neoffice — a payment whose difference was booked comes back as it was: said before the click. */}
+                {type === 'match' && isOpen && <PaymentGivenBack transaction={item.bankTransaction.name} currency={item.bankTransaction.currency || getCompanyCurrency(item.bankTransaction.company ?? '')} />}
             </div>
             <AlertDialogFooter>
                 <AlertDialogCancel disabled={loading}>

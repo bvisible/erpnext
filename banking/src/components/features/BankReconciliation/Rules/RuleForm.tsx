@@ -11,6 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { H4, Paragraph } from "@/components/ui/typography"
 import { today } from "@/lib/date"
+import { neofficeApi } from "@/lib/neofficeApi" //// Neoffice — the party and the payment: our methods, for an employee too (their header)
 //// Neoffice — computeAmountFormula: null for what is not a calculation, where upstream's evaluateAmountFormula says 0
 import { computeAmountFormula } from "@/lib/amountFormula"
 import _ from "@/lib/translate"
@@ -345,7 +346,7 @@ const PartyField = () => {
     const onChange = (event: ChangeEvent<HTMLInputElement>) => {
         // Fetch the party and account
         if (event.target.value) {
-            call.get('erpnext.accounts.doctype.payment_entry.payment_entry.get_party_details', {
+            call.get(neofficeApi('bank_reconciliation.get_party_details'), { //// Neoffice — ours: an employee's account, for an accountant
                 company: company,
                 party_type: party_type,
                 party: event.target.value,

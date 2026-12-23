@@ -447,6 +447,8 @@ again (marked), or, if the decision itself has changed, edit the row and say why
 | `banking/index.html` | present | `frappe\.boot\['__messages'\]` | The words of the bank screen come from the dictionary our Frappe puts in the boot. Upstream asks `get_boot_translations` for them, which our Frappe does not have: the screen was in English. |
 | `banking/src/index.css` | present | `@import "\./neoffice\.css";` | The look of our desk on the bank screen: one import, everything else is in `neoffice.css`. |
 | `banking/src/components/features/BankReconciliation/utils.ts` | present | `neofficeApi\('bank_reconciliation\.reconcile_vouchers'\)` | The « Reconcile » button calls our method, which asks what becomes of the difference when the voucher says more than the bank line, then calls ERPNext's. Upstream's own method allocates the smaller of the two sums: the line was closed and the rest stayed open on the payment without a word. |
+| `banking/src/components/features/BankReconciliation/RecordPaymentModalContent.tsx` | absent | `bank_reconciliation_tool\.create_(bulk_)?payment_entry_and_reconcile` | The window of a payment books through our methods: they are ERPNext's own, but for an employee. ERPNext asks for the right on the party (frappe/erpnext#59360), and our access rules keep the file of an employee from the accountant who pays them. |
+| `banking/src/components/features/BankReconciliation/**/*.ts*` | absent | `payment_entry\.payment_entry\.get_party_details` | The account of a party is asked of our method, for the same reason: the window filled by a rule that names an employee was refused to the accountant. |
 
 ## The country a shipping rule refuses is named in the user's language (2026-11-17)
 
@@ -545,4 +547,10 @@ stays in our app. This first step touches what every page shares; each change is
   `MatchAndReconcile.tsx`, `BankReconciliation/utils.ts` (contract above), `ActionLogDialogBody.tsx`. The rule itself is in our app
   (`mint.apis.bank_reconciliation.reconcile_vouchers`): the two are deployed together. On the card of the invoices of a line, the slip
   of an invoice paid already is named (`LineInvoicesCard.tsx`, `types.ts`).
+- Fourth step (2026-12-23). An accountant pays an employee, whose file our access rules keep from them: the account and the booking are asked
+  of our app (contracts above; `RecordPaymentModalContent.tsx`, `Rules/RuleForm.tsx`, `usePaymentPrefill.ts`), and the list of unpaid
+  invoices, which the server would refuse, no longer opens for such a party. Undoing a match says what it gives back: added
+  `BankReconciliation/PaymentGivenBack.tsx`, shown in `BankTransactionUnreconcileModalBody.tsx` and `ActionLog/ActionLogDialogBody.tsx`,
+  where the button is always there, with its word, and stays on the screen of a phone. `VoucherDifferenceModal.tsx`: a sum over a million
+  no longer widens the window.
 - `package.json`, `yarn.lock` and the build are upstream's: the screen is built on the instance with the rest of the app.

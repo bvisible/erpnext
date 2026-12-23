@@ -108,7 +108,7 @@ const VoucherDifferenceModal = ({ transaction, voucher, first, loading, onAnswer
                 disabled={disabled}
                 onClick={() => setChoice(value)}
                 className={cn(
-                    "flex min-h-10 flex-1 items-center gap-3 rounded-lg border bg-surface-white px-3 py-2 text-start text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50",
+                    "flex min-h-10 min-w-0 flex-1 items-center gap-3 rounded-lg border bg-surface-white px-3 py-2 text-start text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50",
                     choice === value ? "border-2 border-outline-gray-5 px-[11px]" : "enabled:hover:bg-surface-gray-1",
                 )}
             >
@@ -121,7 +121,8 @@ const VoucherDifferenceModal = ({ transaction, voucher, first, loading, onAnswer
 
     return (
         <Dialog open onOpenChange={(open) => { if (!open && !loading) onClose() }}>
-            <DialogContent className="sm:max-w-xl">
+            {/* the column never grows with its content: with a sum over a million, the two buttons go one under the other */}
+            <DialogContent className="grid-cols-[minmax(0,1fr)] sm:max-w-xl">
                 <DialogHeader>
                     <DialogTitle className="pe-8">{_("This payment is {0} more than the bank line", [money(facts.difference)])}</DialogTitle>
                     <DialogDescription asChild>
@@ -168,7 +169,7 @@ const VoucherDifferenceModal = ({ transaction, voucher, first, loading, onAnswer
                         </div>
                     )}
                 </div>
-                <DialogFooter>
+                <DialogFooter className="sm:flex-wrap">
                     <Button type="button" variant="outline" disabled={loading} onClick={onClose}>{_("This is not the right payment")}</Button>
                     <Button
                         type="button"
