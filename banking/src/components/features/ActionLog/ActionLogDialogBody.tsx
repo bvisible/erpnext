@@ -328,7 +328,9 @@ const CancelActionLogItem = ({ item, type, timestamp, bank }: { item: ActionLogI
                 mutate(`bank-reconciliation-unreconciled-transactions-${selectedBank?.name}-${dates.fromDate}-${dates.toDate}`)
                 mutate(`bank-reconciliation-account-closing-balance-${selectedBank?.name}-${dates.toDate}`)
                 // Update the matching vouchers for the selected transaction
-                mutate(`bank-reconciliation-vouchers-${item.bankTransaction.name}-${dates.fromDate}-${dates.toDate}-${matchFilters.join(',')}`)
+                //// Neoffice — by the start of the key: ours ends on the Include Drafts switch, so the exact key matched nothing
+                const vouchersKey = `bank-reconciliation-vouchers-${item.bankTransaction.name}-${dates.fromDate}-${dates.toDate}-${matchFilters.join(',')}`
+                mutate((key) => typeof key === "string" && key.startsWith(vouchersKey))
             }
 
             setTimeout(() => {

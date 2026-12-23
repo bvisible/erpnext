@@ -446,6 +446,7 @@ again (marked), or, if the decision itself has changed, edit the row and say why
 | `erpnext/accounts/doctype/bank_statement_import_log/bank_statement_import_log.json` | present | `"role": "Accounts User"` | The imported statements of the bank screen are for the accountants. Upstream gives them to System Manager alone, a role no client account holds here: the import page showed an error to every accountant. |
 | `banking/index.html` | present | `frappe\.boot\['__messages'\]` | The words of the bank screen come from the dictionary our Frappe puts in the boot. Upstream asks `get_boot_translations` for them, which our Frappe does not have: the screen was in English. |
 | `banking/src/index.css` | present | `@import "\./neoffice\.css";` | The look of our desk on the bank screen: one import, everything else is in `neoffice.css`. |
+| `banking/src/components/features/BankReconciliation/utils.ts` | present | `neofficeApi\('bank_reconciliation\.reconcile_vouchers'\)` | The « Reconcile » button calls our method, which asks what becomes of the difference when the voucher says more than the bank line, then calls ERPNext's. Upstream's own method allocates the smaller of the two sums: the line was closed and the rest stayed open on the payment without a word. |
 
 ## The country a shipping rule refuses is named in the user's language (2026-11-17)
 
@@ -539,4 +540,9 @@ stays in our app. This first step touches what every page shares; each change is
   Components changed in place: `AccountsDropdown.tsx`, `LinkFieldCombobox.tsx`, `BankEntryModalContent.tsx`, `BankTransactionList.tsx`,
   `MatchAndReconcile.tsx`, `MatchFilters.tsx`, `Settings.tsx`, `SettingsDialogContent.tsx`, `ui/dialog.tsx`, `ui/file-dropzone.tsx`,
   `pages/BankReconciliation.tsx`. Added: `banking/src/components/ui/scroll-cue.tsx`.
+- Third step (2026-12-23), a payment that says more than the bank line is not matched at the click: the person says whether the rest comes in
+  another transfer or is booked. Added: `banking/src/components/features/BankReconciliation/VoucherDifferenceModal.tsx`. Changed:
+  `MatchAndReconcile.tsx`, `BankReconciliation/utils.ts` (contract above), `ActionLogDialogBody.tsx`. The rule itself is in our app
+  (`mint.apis.bank_reconciliation.reconcile_vouchers`): the two are deployed together. On the card of the invoices of a line, the slip
+  of an invoice paid already is named (`LineInvoicesCard.tsx`, `types.ts`).
 - `package.json`, `yarn.lock` and the build are upstream's: the screen is built on the instance with the rest of the app.

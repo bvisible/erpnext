@@ -241,7 +241,9 @@ export const useRefreshUnreconciledTransactions = () => {
 
 export const useReconcileTransaction = () => {
 
-    const { call, loading } = useFrappePostCall<{ message: BankTransaction }>('erpnext.accounts.doctype.bank_reconciliation_tool.bank_reconciliation_tool.reconcile_vouchers')
+    //// Neoffice — ours: it calls ERPNext's reconcile_vouchers, after asking what becomes of the difference when the voucher says more
+    //// than the line (upstream allocates the smaller of the two sums, and the line was closed without a word).
+    const { call, loading } = useFrappePostCall<{ message: BankTransaction }>(neofficeApi('bank_reconciliation.reconcile_vouchers'))
 
     const onReconcileTransaction = useRefreshUnreconciledTransactions()
 
@@ -249,16 +251,22 @@ export const useReconcileTransaction = () => {
 
     const addToActionLog = useUpdateActionLog()
 
-    const reconcileTransaction = (transaction: UnreconciledTransaction, voucher: LinkedPayment) => {
+    //// Neoffice — `answer` added: what becomes of the difference (VoucherDifferenceModal). The server refuses such a match without it.
+    //// `done` closes the question once the line is matched, and not before: a refusal leaves it open, with its toast.
+    const reconcileTransaction = (transaction: UnreconciledTransaction, voucher: LinkedPayment, answer?: { difference: string, account?: string }, done?: () => void) => {
 
         call({
             bank_transaction_name: transaction.name,
+            ...(answer ? { difference: answer.difference, difference_account: answer.account } : {}), //// Neoffice — see above
             vouchers: JSON.stringify([{
                 "payment_doctype": voucher.doctype,
                 "payment_name": voucher.name,
                 "amount": voucher.paid_amount
             }])
         }).then((res) => {
+            //// Neoffice — a payment made again for what the bank moved has a new name: the line names it, the history follows it.
+            const linked = res.message.payment_entries?.slice(-1)[0]?.payment_entry ?? voucher.name
+            done?.()
             addToActionLog({
                 type: 'match',
                 timestamp: (new Date()).getTime(),
@@ -268,7 +276,7 @@ export const useReconcileTransaction = () => {
                         bankTransaction: res.message,
                         voucher: {
                             reference_doctype: voucher.doctype,
-                            reference_name: voucher.name,
+                            reference_name: linked, //// Neoffice — see above (upstream: voucher.name)
                             reference_no: voucher.reference_no,
                             reference_date: voucher.reference_date,
                             posting_date: voucher.posting_date,
