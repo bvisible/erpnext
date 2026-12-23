@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject }
 import { getCompanyCurrency } from "@/lib/company"
 import ErrorBanner from "@/components/ui/error-banner"
 import { Separator } from "@/components/ui/separator"
+import LinePane from "./LinePane" //// Neoffice — added: the second column, which has the screen on a phone
 import Fuse from 'fuse.js'
 import { getSearchResults, LinkedPayment, UnreconciledTransaction, useGetRuleForTransaction, useGetUnreconciledTransactions, useGetVouchersForTransaction, useIsTransactionWithdrawal, useReconcileTransaction, useTransactionSearch } from "./utils"
 import { Input } from "@/components/ui/input"
@@ -61,18 +62,18 @@ const MatchAndReconcile = () => {
     }
 
     return <>
-        <div className="flex min-h-0 flex-1 items-stretch space-x-2" >
+        <div className="flex min-h-0 flex-1 items-stretch gap-2" >{/* //// Neoffice — gap: the space of space-x stayed beside a column that is out of sight */}
             {/* //// Neoffice — min-w-0: a long reference widened this column and squeezed the other one */}
             <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-                <H4 className="shrink-0 text-sm font-medium">{_("Unreconciled Transactions")}</H4>
+                <H4 className="shrink-0 text-sm font-medium max-md:sr-only">{_("Unreconciled Transactions")}</H4>
                 <UnreconciledTransactions />
             </div>
-            <Separator orientation="vertical" className="self-stretch" />
-            {/* //// Neoffice — @container and min-w-0: the three buttons at the top of this column fit its width (OptionsForSingleTransaction) */}
-            <div className="@container flex min-h-0 min-w-0 flex-1 flex-col px-1">
-                <H4 className="shrink-0 text-sm font-medium">{_("Match or Create")}</H4>
+            <Separator orientation="vertical" className="self-stretch max-md:hidden" />{/* //// Neoffice — one column on a phone */}
+            {/* //// Neoffice — LinePane (upstream: a plain column): over the list on a phone */}
+            <LinePane>
+                <H4 className="shrink-0 text-sm font-medium max-md:sr-only">{_("Match or Create")}</H4>
                 <VouchersSection />
-            </div>
+            </LinePane>{/* //// Neoffice — see LinePane */}
         </div>
         <TransferModal />
         <BankEntryModal />
@@ -294,9 +295,10 @@ const UnreconciledTransactions = () => {
     }
 
     return <div className="flex min-h-0 flex-1 flex-col space-y-1">
-        <div className="flex py-2 w-full gap-2 shrink-0">
+        {/* //// Neoffice — on a phone the search has its own line */}
+        <div className="flex py-2 w-full gap-2 shrink-0 max-md:flex-wrap max-md:pt-0">
 
-            <InputGroup variant='outline'>
+            <InputGroup variant='outline' className="max-md:basis-full">
                 <label className="sr-only">{_("Search transactions")}</label>
                 <InputGroupAddon>
                     <Search className="w-4 h-4 text-ink-gray-5" />
@@ -353,7 +355,7 @@ const UnreconciledTransactions = () => {
             <div>
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                        <Button variant="outline" size='md' className="min-w-32 text-start">
+                        <Button variant="outline" size='md' className="min-w-32 text-start max-md:min-w-0">{/* //// Neoffice — max-md: a phone */}
                             {typeFilter === 'All' ? <DollarSign className="text-ink-gray-5" /> : typeFilter === 'Debits' ? <ArrowUpRight className="text-ink-red-3" /> : <ArrowDownRight className="text-ink-green-3" />}
                             {_(typeFilter)}
                             <ChevronDown className="text-ink-gray-5" />
@@ -492,13 +494,14 @@ const UnreconciledTransactionItem = ({ transaction }: { transaction: Unreconcile
             onClick={handleSelectTransaction}>
             <div className="flex justify-between items-start w-full">
                 <div className="space-y-1 overflow-hidden whitespace-pre-wrap">
-                    <div className="flex items-center gap-1">
+                    {/* //// Neoffice — flex-wrap on a phone: the reference was cut */}
+                    <div className="flex items-center gap-1 max-md:flex-wrap">
                         <span className="font-medium text-sm">{formatDate(transaction.date)}</span>
                         {transaction.transaction_type &&
                             <Badge theme="blue">{transaction.transaction_type}</Badge>}
                         {transaction.reference_number && <Badge
                             title={transaction.reference_number}
-                            className="max-w-[300px] text-ellipsis"
+                            className="max-w-[300px] text-ellipsis max-md:block max-md:max-w-full max-md:overflow-hidden max-md:whitespace-nowrap" //// Neoffice — max-md: a phone
                         >
                             {_("Ref")}: {transaction.reference_number}</Badge>}
 
@@ -511,7 +514,7 @@ const UnreconciledTransactionItem = ({ transaction }: { transaction: Unreconcile
                     {/* //// Neoffice — added: the gap, amber like the state « To decide » of the bank files. Closed up: the parent keeps every space */}
                     {gap && <div><span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-surface-amber-2 px-2.5 py-0.5 text-xs font-medium text-ink-amber-4"><span className="size-1.5 rounded-full bg-current" />{_("Difference of {0}: {1}", [formatCurrency(Math.abs(gap.gap), currency), kindLabel(gap.kind)])}</span></div>}
                 </div>
-                <div className="gap-1 flex flex-col items-end min-w-36 h-full text-end">
+                <div className="gap-1 flex flex-col items-end min-w-36 h-full text-end max-md:min-w-28">
                     {isWithdrawal ? <ArrowUpRight className="size-5 text-ink-red-3" /> : <ArrowDownRight className="size-5 text-ink-green-3" />}
                     {amount && amount > 0 && <span className="font-semibold font-numeric text-base">{formatCurrency(amount, currency)}</span>}
                     {amount !== transaction.unallocated_amount && <span className="text-xs leading-normal text-ink-gray-5">{formatCurrency(transaction.unallocated_amount, currency)} {_("Unallocated")}</span>}
@@ -1044,15 +1047,16 @@ const VoucherItem = ({ voucher, index }: { voucher: LinkedPayment, index: number
             )}
         >
 
-            <div className="flex justify-between items-end gap-2">
+            {/* //// Neoffice — max-md: the button under the document, over the whole width: it left the card on a phone */}
+            <div className="flex justify-between items-end gap-2 max-md:flex-col max-md:items-stretch">
                 <div className="flex flex-col gap-2">
-                    <div className="flex items-center gap-2">
+                    <div className={cn("flex items-center gap-2 max-md:flex-wrap", isSuggested && "max-md:pe-20")}>
                         <Badge size='md'>{_(voucher.doctype)}</Badge>
                         {/* //// Neoffice — added: the rows that are draft Journal Entries */}
                         {voucher.is_draft === 1 && <Badge size='md' variant='outline' theme='orange'><FileEditIcon />{_("Draft")}</Badge>}
                         <a target="_blank"
                             href={`/desk/${slug(voucher.doctype)}/${voucher.name}`}
-                            className="underline underline-offset-2 text-base"
+                            className="underline underline-offset-2 text-base max-md:whitespace-nowrap" //// Neoffice — max-md: a phone
                         >{voucher.name}</a>
                     </div>
                     {voucher.party && voucher.party_type && <div className="flex items-center gap-1.5 text-base">
@@ -1064,7 +1068,7 @@ const VoucherItem = ({ voucher, index }: { voucher: LinkedPayment, index: number
                         >{voucher.party}</a>
                     </div>}
                     <TooltipProvider>
-                        <div className="flex items-start gap-8 py-0.5">
+                        <div className="flex items-start gap-8 py-0.5 max-md:flex-wrap max-md:gap-x-4 max-md:gap-y-1.5">{/* //// Neoffice — on two lines on a phone */}
                             <div className="flex flex-col gap-1 min-w-24">
                                 <div className="text-xs text-ink-gray-6">{_("Amount")}</div>
                                 <div className="text-base font-medium flex items-center gap-1">{formatCurrency(voucher.paid_amount, voucher.currency)} {amountMatches ? <MatchBadge matchType="full" label={_("Amount matches the selected transaction")} /> : <MatchBadge matchType="none" label={_("Amount does not match the selected transaction")} />}</div>
@@ -1100,6 +1104,7 @@ const VoucherItem = ({ voucher, index }: { voucher: LinkedPayment, index: number
                 </div>
                 <div>
                     <Button
+                        className="max-md:w-full" //// Neoffice — max-md: a phone
                         variant={isSuggested || amountMatches ? "solid" : "outline"}
                         theme={isSuggested || amountMatches ? "green" : "gray"}
                         onClick={onClick} disabled={loading}>{loading ? <><Loader2 className="w-4 h-4 animate-spin" /> {_("Reconciling")}...</> : `${_("Reconcile")}`}</Button>

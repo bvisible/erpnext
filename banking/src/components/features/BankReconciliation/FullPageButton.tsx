@@ -41,7 +41,9 @@ const FullPageButton = () => {
     return (
         <Tooltip>
             <TooltipTrigger asChild>
-                <Button isIconButton size="md" variant="outline" title={label} aria-label={label} onClick={go}>
+                <Button isIconButton size="md" variant="outline" title={label} aria-label={label} onClick={go}
+                    // on a phone the whole page has the bar of the menu to leave it
+                    className={EMBEDDED ? undefined : "max-md:hidden"}>
                     {EMBEDDED ? <Maximize2 /> : <Minimize2 />}
                 </Button>
             </TooltipTrigger>

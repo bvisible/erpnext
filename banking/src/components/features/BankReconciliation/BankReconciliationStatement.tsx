@@ -92,6 +92,7 @@ const BankReconciliationStatementView = () => {
                 accessorKey: "payment_document",
                 header: _("Document Type"),
                 size: 140,
+                meta: { phone: "lead" } satisfies ListViewColumnMeta, //// Neoffice — on a phone the title is the number of the document
                 cell: ({ row }) => _(row.original.payment_document),
             },
             {
@@ -99,6 +100,7 @@ const BankReconciliationStatementView = () => {
                 header: _("Payment Document"),
                 size: 300,
                 meta: {
+                    phone: "title", //// Neoffice — idem
                     getTooltipText: (r) => {
                         const x = r as BankClearanceSummaryEntry
                         const parts = [x.payment_document, x.payment_entry].filter(Boolean)
@@ -194,7 +196,7 @@ const BankReconciliationStatementView = () => {
     return <div className="flex min-h-0 flex-1 flex-col space-y-4 py-2">
 
         <div className="shrink-0">
-            <span className="text-p-sm">
+            <span className="text-p-sm max-md:text-xs">{/* //// Neoffice — smaller on a phone */}
                 <MarkdownRenderer content={content} />
             </span>
         </div>
@@ -285,7 +287,7 @@ const SummarySection = ({ data }: { data: { message: QueryReportReturnType } }) 
 
     const currency = bankAccount?.account_currency ?? getCompanyCurrency(company)
 
-    return <div className="flex gap-4 items-start justify-between">
+    return <div className="flex gap-4 items-start justify-between max-md:flex-col max-md:gap-2">{/* //// Neoffice — on a phone, under each other */}
         <StatContainer>
             <StatLabel>{_("Bank Statement Balance as per General Ledger")}</StatLabel>
             <StatValue className="font-numeric">{formatCurrency(bankStatementBalanceAsPerGL, currency)}</StatValue>

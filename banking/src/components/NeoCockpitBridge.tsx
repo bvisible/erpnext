@@ -36,6 +36,8 @@ export const NeofficeScreen = ({ children }: { children: ReactNode }) => {
 			.then(() => {
 				if (gone) return
 				element.parentElement?.classList.add("nc-frame-host")
+				// the windows are drawn on <body>: they read the height of the bar of a phone from here (neoffice.css)
+				document.documentElement.classList.add("neoffice-menu")
 				cockpit()?.mount(element, {
 					env: "spa",
 					layout: "sidebar",
@@ -49,6 +51,7 @@ export const NeofficeScreen = ({ children }: { children: ReactNode }) => {
 		return () => {
 			gone = true
 			element.parentElement?.classList.remove("nc-frame-host")
+			document.documentElement.classList.remove("neoffice-menu")
 			cockpit()?.unmount(element)
 		}
 	}, [])
@@ -66,7 +69,8 @@ export const NeofficeScreen = ({ children }: { children: ReactNode }) => {
 
 	return (
 		<div className="neoffice-screen">
-			<div ref={host} className="neocockpit-host hidden sm:block h-full shrink-0" />
+			{/* on a phone the menu draws itself as a bar at the top (neoffice.css) */}
+			<div ref={host} className="neocockpit-host shrink-0 md:h-full" />
 			<div className="neoffice-panel bg-surface-white">{children}</div>
 		</div>
 	)

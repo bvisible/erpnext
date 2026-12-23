@@ -308,7 +308,8 @@ const InternalTransferForm = ({ selectedBankAccount, selectedTransaction }: { se
                     <BankOrCashPicker company={selectedTransaction.company ?? ''} bankAccount={selectedTransaction.bank_account ?? ''} onAccountChange={onAccountChange} selectedAccount={selectedAccount} />
                 </div>
                 <div className='flex flex-col gap-2 py-2'>
-                    <div className='flex items-end justify-between gap-4'>
+                    {/* //// Neoffice — under each other on a phone, the arrow pointing down */}
+                    <div className='flex items-end justify-between gap-4 max-md:flex-col max-md:items-stretch'>
                         <div className='flex-1'>
                             <AccountFormField
                                 name="paid_from"
@@ -320,7 +321,7 @@ const InternalTransferForm = ({ selectedBankAccount, selectedTransaction }: { se
                             />
                         </div>
 
-                        <div className='pb-2'>
+                        <div className='pb-2 max-md:self-center max-md:pb-0 max-md:rotate-90'>{/* //// Neoffice — max-md: a phone */}
                             {direction === 'ltr' ? <ArrowRight /> : <ArrowLeft />}
                         </div>
                         <div className='flex-1'>

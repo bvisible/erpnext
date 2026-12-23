@@ -682,7 +682,7 @@ const Entries = ({ company, isWithdrawal, currency }: { company: string, isWithd
     return <div className="flex flex-col gap-2">
         {/* //// Neoffice — fixed columns: with automatic ones a long account name pushed the debit and the credit out of the
             //// window. The widths below add up to the table, and each control fills its cell. */}
-        <Table className="table-fixed min-w-[900px]">
+        <Table className="neoffice-rows table-fixed min-w-[900px]">
             <TableHeader>
                 <TableRow>
                     {/* //// Neoffice — w-10: a width of ours */}
@@ -714,7 +714,8 @@ const Entries = ({ company, isWithdrawal, currency }: { company: string, isWithd
                         </TableCell>
 
                         <TableCell className="align-top">
-                            <div className="flex">
+                            {/* //// Neoffice — max-md: the type over the party on a phone */}
+                            <div className="flex max-md:flex-col max-md:gap-2">
                                 <PartyTypeFormField
                                     name={`entries.${index}.party_type`}
                                     label={_("Party Type")}
@@ -811,7 +812,8 @@ const Entries = ({ company, isWithdrawal, currency }: { company: string, isWithd
                 ))}
             </TableBody>
         </Table>
-        <div className="flex justify-between gap-2">
+        {/* //// Neoffice — flex-wrap: the totals left the screen of a phone */}
+        <div className="flex justify-between gap-2 max-md:flex-wrap">
             <div className="flex gap-2 justify-end">
                 <div>
                     <Button size='sm' type='button' variant={'outline'} onClick={onAdd}><Plus /> {_("Add Row")}</Button>
@@ -836,7 +838,8 @@ const PartyField = ({ index, onChange, readOnly }: { index: number, onChange: (v
     })
 
     if (!party_type) {
-        return <DataField
+        // //// Neoffice — contents, max-md:hidden: on a phone the party is under its type, and waits for it out of sight
+        return <div className="contents max-md:hidden"><DataField
             name={`entries.${index}.party`}
             label={_("Party")}
             isRequired
@@ -845,7 +848,7 @@ const PartyField = ({ index, onChange, readOnly }: { index: number, onChange: (v
                 className: 'rounded-s-none border-s-0 w-full' //// Neoffice — w-full: the control fills its cell
             }}
             hideLabel
-        />
+        /></div>
     }
 
     return <LinkFormField
@@ -885,7 +888,7 @@ const Summary = ({ currency, addRow }: { currency: string, addRow: () => void })
         return <span className={cn("w-32 text-end font-medium text-sm font-numeric", className)}>{children}</span>
     }
 
-    return <div className="flex flex-col gap-2 items-end">
+    return <div className="flex flex-col gap-2 items-end max-md:ms-auto">{/* //// Neoffice — max-md: a phone */}
         <div className="flex gap-2 justify-between">
             <TextComponent>{_("Total Debit")}</TextComponent>
             <TextComponent>{formatCurrency(totalDebits, currency)}</TextComponent>

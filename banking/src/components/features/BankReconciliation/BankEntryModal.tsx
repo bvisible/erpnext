@@ -20,7 +20,7 @@ const BankEntryModal = () => {
 	return (
 		<Dialog open={isOpen} onOpenChange={onOpenChange}>
 			{/* //// Neoffice — 95vw went past the window on the right as soon as a column was wide: one width, bounded */}
-			<DialogContent className='w-[min(92vw,1300px)] sm:max-w-[min(92vw,1300px)]'>
+			<DialogContent className='neoffice-work w-[min(92vw,1300px)] sm:max-w-[min(92vw,1300px)]'>
 				<DialogHeader>
 					{/* //// Neoffice — said apart for a ticket; its explanation is behind the bulb of the message line (screen readers keep it here) */}
 					<DialogTitle>{completing ? _("Reconcile the entry of the ticket") : _("Bank Entry")}</DialogTitle>

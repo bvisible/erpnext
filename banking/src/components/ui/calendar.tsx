@@ -12,6 +12,12 @@ import {
 
 import { cn } from "@/lib/utils"
 import { Button, buttonVariants } from "@/components/ui/button"
+//// Neoffice — added: the days in the language of the person, and the week from the day the company starts it (weekStart)
+import { userLanguage } from "@/lib/date"
+import { getSystemDefault } from "@/lib/frappe"
+
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+const weekStart = () => Math.max(DAYS.indexOf(getSystemDefault("first_day_of_the_week", "Monday")), 0) as 0 | 1 | 2 | 3 | 4 | 5 | 6
 
 function Calendar({
   className,
@@ -30,6 +36,7 @@ function Calendar({
   return (
     <DayPicker
       showOutsideDays={showOutsideDays}
+      weekStartsOn={weekStart()} //// Neoffice — it was Sunday for everyone
       className={cn(
         "bg-surface-modal group/calendar p-3 [--cell-size:--spacing(8)] [[data-slot=card-content]_&]:bg-transparent [[data-slot=popover-content]_&]:bg-transparent",
         String.raw`rtl:**:[.rdp-button\_next>svg]:rotate-180`,
@@ -38,8 +45,11 @@ function Calendar({
       )}
       captionLayout={captionLayout}
       formatters={{
+        //// Neoffice — was the language of the browser for the months, English for the days
         formatMonthDropdown: (date) =>
-          date.toLocaleString("default", { month: "short" }),
+          date.toLocaleString(userLanguage(), { month: "short" }),
+        formatWeekdayName: (date) =>
+          date.toLocaleString(userLanguage(), { weekday: "narrow" }),
         ...formatters,
       }}
       classNames={{

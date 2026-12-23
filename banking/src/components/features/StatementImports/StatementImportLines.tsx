@@ -40,7 +40,8 @@ const StatementImportLines = ({ name, currency, version }: { name: string, curre
                     {_("All ({0})", [String(data.message.lines.length)])}
                 </Button>
             </div>
-            <Table>
+            {/* on a phone each line is a block (neoffice.css, .neoffice-rows) */}
+            <Table className="neoffice-rows">
                 <TableHeader>
                     <TableRow>
                         <TableHead>{_("Date")}</TableHead>
@@ -53,15 +54,15 @@ const StatementImportLines = ({ name, currency, version }: { name: string, curre
                 <TableBody>
                     {lines.map((line) => (
                         <TableRow key={line.idx}>
-                            <TableCell className="whitespace-nowrap">{formatDate(line.date, "Do MMM YYYY")}</TableCell>
+                            <TableCell className="whitespace-nowrap" data-label={_("Date")}>{formatDate(line.date, "Do MMM YYYY")}</TableCell>
                             <TableCell className="max-w-[18rem]">
                                 <div className="truncate font-medium">{line.party || line.description}</div>
                                 {line.party && line.description && <div className="truncate text-xs text-ink-gray-5">{line.description}</div>}
                             </TableCell>
-                            <TableCell className={cn("text-end font-numeric tabular-nums whitespace-nowrap", line.direction === "out" && "text-ink-gray-5")}>
+                            <TableCell className={cn("text-end font-numeric tabular-nums whitespace-nowrap", line.direction === "out" && "text-ink-gray-5")} data-label={_("Amount")}>
                                 {line.direction === "out" ? "−" : "+"}{formatCurrency(line.amount, currency)}
                             </TableCell>
-                            <TableCell>
+                            <TableCell data-label={_("State")}>
                                 <span className={cn("inline-flex whitespace-nowrap rounded-sm border px-2 py-0.5 text-xs font-medium", stateTone(line.state))}>
                                     {stateLabel(line.state)}
                                 </span>

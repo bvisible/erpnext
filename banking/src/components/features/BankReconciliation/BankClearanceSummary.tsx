@@ -208,7 +208,7 @@ const BankClearanceSummaryView = () => {
     return <div className="flex min-h-0 flex-1 flex-col space-y-4 py-2">
 
         <div className="shrink-0">
-            <span className="text-p-sm">
+            <span className="text-p-sm max-md:text-xs">{/* //// Neoffice — smaller on a phone */}
                 <MarkdownRenderer content={content} />
             </span>
         </div>

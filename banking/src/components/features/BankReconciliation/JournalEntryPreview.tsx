@@ -2,6 +2,7 @@
 //// answers what it is about to book, with the VAT taken out of each amount as the rule of its account says, and nothing is
 //// written until the person confirms. The switch takes the VAT cut away for this entry alone.
 import { Paperclip } from "lucide-react"
+import { useEffect, useRef } from "react"
 import { FrappeError } from "frappe-react-sdk"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -53,6 +54,12 @@ const JournalEntryPreview = ({ preview, files, vatDisabled, loading, error, onVa
 
 	const hasVatLines = preview.accounts.some((row) => row._is_vat_line)
 
+	// it takes the place of the form in the same window, which on a phone was read down to its button: it is read from the top
+	const top = useRef<HTMLDivElement>(null)
+	useEffect(() => {
+		top.current?.closest('[data-slot="dialog-content"]')?.scrollTo(0, 0)
+	}, [])
+
 	const fact = (label: string, value: string, wide = false) => (
 		<div className={wide ? "col-span-2 min-w-0" : "min-w-0"}>
 			<span className="text-ink-gray-5">{label}</span> <span className="text-ink-gray-8 break-words">{value}</span>
@@ -60,7 +67,7 @@ const JournalEntryPreview = ({ preview, files, vatDisabled, loading, error, onVa
 	)
 
 	return (
-		<div className="flex flex-col gap-4">
+		<div ref={top} className="flex flex-col gap-4">
 			{error && <ErrorBanner error={error} />}
 			<div className="bg-surface-gray-1 grid grid-cols-2 gap-x-4 gap-y-2 rounded-md p-4 text-base">
 				{fact(_("Voucher Type"), _(preview.voucher_type))}
@@ -80,7 +87,8 @@ const JournalEntryPreview = ({ preview, files, vatDisabled, loading, error, onVa
 
 			<div className="flex flex-col gap-2">
 				<h3 className="text-base font-semibold">{_("Accounting Entries")}</h3>
-				<Table className="min-w-[760px]">
+				{/* on a phone each account is a block with its amount, and an empty column says nothing (neoffice.css, .neoffice-rows) */}
+				<Table className="neoffice-rows min-w-[760px]">
 					<TableHeader>
 						<TableRow>
 							<TableHead>{_("Account")}</TableHead>
@@ -101,17 +109,17 @@ const JournalEntryPreview = ({ preview, files, vatDisabled, loading, error, onVa
 										{row._is_bank_account && <Badge theme="gray">{_("Bank")}</Badge>}
 									</div>
 								</TableCell>
-								<TableCell>{row.party_type && row.party ? `${_(row.party_type)}: ${row.party}` : "-"}</TableCell>
-								<TableCell>{row.cost_center || "-"}</TableCell>
-								<TableCell className="text-ink-gray-5 max-w-64 truncate" title={row.user_remark || undefined}>{row.user_remark || "-"}</TableCell>
-								<TableCell className="font-numeric text-end">{row.debit > 0 ? formatCurrency(row.debit, preview.currency) : "-"}</TableCell>
-								<TableCell className="font-numeric text-end">{row.credit > 0 ? formatCurrency(row.credit, preview.currency) : "-"}</TableCell>
+								<TableCell data-label={_("Party")} data-empty={row.party_type && row.party ? undefined : ""}>{row.party_type && row.party ? `${_(row.party_type)}: ${row.party}` : "-"}</TableCell>
+								<TableCell data-label={_("Cost Center")} data-empty={row.cost_center ? undefined : ""}>{row.cost_center || "-"}</TableCell>
+								<TableCell data-label={_("Remarks")} data-empty={row.user_remark ? undefined : ""} className="text-ink-gray-5 max-w-64 truncate" title={row.user_remark || undefined}>{row.user_remark || "-"}</TableCell>
+								<TableCell data-label={_("Debit")} data-empty={row.debit > 0 ? undefined : ""} className="font-numeric text-end">{row.debit > 0 ? formatCurrency(row.debit, preview.currency) : "-"}</TableCell>
+								<TableCell data-label={_("Credit")} data-empty={row.credit > 0 ? undefined : ""} className="font-numeric text-end">{row.credit > 0 ? formatCurrency(row.credit, preview.currency) : "-"}</TableCell>
 							</TableRow>
 						))}
 						<TableRow className="font-semibold">
 							<TableCell colSpan={4} className="text-end">{_("Total")}</TableCell>
-							<TableCell className="font-numeric text-end">{formatCurrency(preview.total_debit, preview.currency)}</TableCell>
-							<TableCell className="font-numeric text-end">{formatCurrency(preview.total_credit, preview.currency)}</TableCell>
+							<TableCell data-label={_("Debit")} className="font-numeric text-end">{formatCurrency(preview.total_debit, preview.currency)}</TableCell>
+							<TableCell data-label={_("Credit")} className="font-numeric text-end">{formatCurrency(preview.total_credit, preview.currency)}</TableCell>
 						</TableRow>
 					</TableBody>
 				</Table>
@@ -130,7 +138,7 @@ const JournalEntryPreview = ({ preview, files, vatDisabled, loading, error, onVa
 						</Button>
 					)}
 				</div>
-				<div className="flex gap-2">
+				<div className="flex gap-2 max-md:flex-col-reverse">
 					<Button type="button" size="md" variant="outline" disabled={loading} onClick={onEdit}>{_("Edit")}</Button>
 					<Button type="button" size="md" disabled={loading || !preview.is_balanced} onClick={onConfirm}>
 						{loading ? _("Submitting...") : _("Confirm and Submit")}

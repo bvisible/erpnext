@@ -700,7 +700,7 @@ const InvoicesSection = ({ currency }: { currency: string }) => {
             <H4 className="text-base">{_("Invoices")}</H4>
             <GetUnpaidInvoicesButton currency={currency} />
         </div>
-        <Table>
+        <Table className="neoffice-rows">{/* //// Neoffice — neoffice-rows, data-label: the rows on a phone (neoffice.css) */}
             <TableHeader>
                 <TableRow>
                     <TableHead><Checkbox
@@ -736,16 +736,16 @@ const InvoicesSection = ({ currency }: { currency: string }) => {
                                 className="underline underline-offset-2"
                                 href={`/desk/${slug(field.reference_doctype)}/${field.reference_name}`}>{/* //// Neoffice — the name of the document in the language of the person */}{_(field.reference_doctype)}: {field.reference_name}</a>
                         </TableCell>
-                        <TableCell>
+                        <TableCell data-label={_("Invoice No")}>
                             {field.bill_no ?? "-"}
                         </TableCell>
-                        <TableCell>
+                        <TableCell data-label={_("Due Date")}>{/* //// Neoffice — data-label: its name, on a phone (neoffice.css) */}
                             {formatDate(field.due_date)}
                         </TableCell>
-                        <TableCell className="text-end">
+                        <TableCell className="text-end" data-label={_("Grand Total")}>{/* //// Neoffice — data-label: its name, on a phone (neoffice.css) */}
                             {formatCurrency(field.total_amount, currency)}
                         </TableCell>
-                        <TableCell className="text-end">
+                        <TableCell className="text-end" data-label={_("Outstanding")}>{/* //// Neoffice — data-label: its name, on a phone (neoffice.css) */}
                             {formatCurrency(field.outstanding_amount, currency)}
                         </TableCell>
                         <TableCell className="text-end max-w-36">
@@ -933,7 +933,7 @@ const GetUnpaidInvoicesButton = ({ currency }: { currency: string }) => {
                 <Button variant='outline' size='sm' type='button'>{/* //// Neoffice — written in English outside the dictionary upstream (as everywhere in this window) */}{_("Get Unpaid Invoices")}</Button>
             </DialogTrigger>}
             {/* //// Neoffice — bounded, like the window it opens over */}
-            <DialogContent className="w-[min(80vw,1000px)] sm:max-w-[min(80vw,1000px)]">
+            <DialogContent className="neoffice-work w-[min(80vw,1000px)] sm:max-w-[min(80vw,1000px)]">
                 <DialogHeader>
                     <DialogTitle>{/* //// Neoffice — through the dictionary */}{_("Select Invoices")}</DialogTitle>
                     <DialogDescription>{_("Unpaid invoices from {0} for {1}.", [String(partyName ?? ""), String(formatCurrency(amount, currency) ?? "")])}</DialogDescription>
@@ -1046,7 +1046,7 @@ const FetchInvoicesModal = ({ currency, onClose }: { currency: string, onClose: 
         {allocateAmountToReferencesError && <ErrorBanner error={allocateAmountToReferencesError} />}
         {message ? <MissingFiltersBanner text={<MarkdownRenderer content={message} />} /> : null}
 
-        {data?.message && data?.message?.length > 0 ? <Table>
+        {data?.message && data?.message?.length > 0 ? <Table className="neoffice-rows">{/* //// Neoffice — each row is a block on a phone (neoffice.css) */}
             <TableHeader>
                 <TableRow>
                     <TableHead>
@@ -1110,16 +1110,16 @@ const FetchInvoicesModal = ({ currency, onClose }: { currency: string, onClose: 
                                 className="underline underline-offset-2"
                                 href={`/desk/${slug(ref.voucher_type)}/${ref.voucher_no}`}>{ref.voucher_no}</a>
                         </TableCell>
-                        <TableCell>
+                        <TableCell data-label={_("Invoice No")}>{/* //// Neoffice — data-label: its name, on a phone (neoffice.css) */}
                             {ref.bill_no ?? "-"}
                         </TableCell>
-                        <TableCell>
+                        <TableCell data-label={_("Due Date")}>{/* //// Neoffice — data-label: its name, on a phone (neoffice.css) */}
                             {formatDate(ref.due_date)}
                         </TableCell>
-                        <TableCell className="text-end">
+                        <TableCell className="text-end" data-label={_("Grand Total")}>{/* //// Neoffice — data-label: its name, on a phone (neoffice.css) */}
                             {formatCurrency(ref.invoice_amount, ref.currency)}
                         </TableCell>
-                        <TableCell className="text-end font-medium">
+                        <TableCell className="text-end font-medium" data-label={_("Outstanding")}>{/* //// Neoffice — data-label: its name, on a phone (neoffice.css) */}
                             {formatCurrency(ref.outstanding_amount, ref.currency)}
                         </TableCell>
                     </TableRow>
@@ -1209,7 +1209,7 @@ const OtherChargesSection = ({ currency }: { currency: string }) => {
             {/* //// Neoffice — added: the VAT is cut by the server */}
             {isCalculating && <span className="text-xs text-ink-gray-5" role="status">{_("Calculating VAT...")}</span>}
         </div>
-        <Table>
+        <Table className="neoffice-rows">
             <TableHeader>
                 <TableRow>
                     <TableHead><Checkbox
@@ -1248,7 +1248,7 @@ const OtherChargesSection = ({ currency }: { currency: string }) => {
                                     //// Neoffice — the VAT is cut by the rule of the account
                                     onChange: () => onAccountChange(index)
                                 }}
-                                buttonClassName="min-w-64"
+                                buttonClassName="min-w-64 max-md:w-full max-md:min-w-0"
                                 isRequired
                                 hideLabel
                             />
@@ -1269,7 +1269,7 @@ const OtherChargesSection = ({ currency }: { currency: string }) => {
                                 }}
                                 name={`deductions.${index}.cost_center`}
                                 label={_("Cost Center")}
-                                buttonClassName="min-w-48"
+                                buttonClassName="min-w-48 max-md:w-full max-md:min-w-0" //// Neoffice — max-md: a phone
                                 hideLabel
                             />
                         </TableCell>
@@ -1279,7 +1279,7 @@ const OtherChargesSection = ({ currency }: { currency: string }) => {
                                 label={_("Remarks")}
                                 inputProps={{
                                     placeholder: _("e.g. Bank Charges"),
-                                    className: 'min-w-64'
+                                    className: 'min-w-64 max-md:w-full max-md:min-w-0' //// Neoffice — max-md: a phone
                                 }}
                                 hideLabel
                             />

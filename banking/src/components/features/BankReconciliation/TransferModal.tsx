@@ -12,7 +12,7 @@ const TransferModal = () => {
 
 	return (
 		<Dialog open={isOpen} onOpenChange={setIsOpen}>
-			<DialogContent className='min-w-7xl'>
+			<DialogContent className='neoffice-work min-w-7xl'>{/* //// Neoffice — the whole screen of a phone (neoffice.css) */}
 				<DialogHeader>
 					<DialogTitle>{_("Transfer")}</DialogTitle>
 					<DialogDescription>

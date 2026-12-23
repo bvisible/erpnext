@@ -13,7 +13,7 @@ const RecordPaymentModal = () => {
 	return (
 		<Dialog open={isOpen} onOpenChange={setIsOpen}>
 			{/* //// Neoffice — 95vw went past the window on the right as soon as a column was wide: one width, bounded */}
-			<DialogContent className='w-[min(92vw,1300px)] sm:max-w-[min(92vw,1300px)]'>
+			<DialogContent className='neoffice-work w-[min(92vw,1300px)] sm:max-w-[min(92vw,1300px)]'>
 				<DialogHeader>
 					<DialogTitle>{_("Record Payment")}</DialogTitle>
 					<DialogDescription>

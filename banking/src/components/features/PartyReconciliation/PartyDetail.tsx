@@ -188,7 +188,7 @@ const PartyDetail = ({ company, partyType, party, version, onReconciled }: Props
                             <TableHeader className="sticky top-0 bg-surface-cards">
                                 <TableRow>
                                     <TableHead className="w-7 px-2" />
-                                    <TableHead className="px-2">{_("Date")}</TableHead>
+                                    <TableHead className="px-2 max-md:hidden">{_("Date")}</TableHead>
                                     <TableHead className="px-2">{_("Invoice")}</TableHead>
                                     <TableHead className="px-2 text-end">{_("To settle")}</TableHead>
                                 </TableRow>
@@ -207,9 +207,11 @@ const PartyDetail = ({ company, partyType, party, version, onReconciled }: Props
                                             <TableCell className="px-2 py-1.5" onClick={(event) => event.stopPropagation()} onDoubleClick={(event) => event.stopPropagation()}>
                                                 <Checkbox checked={ticked} onCheckedChange={(on) => tick(setInvoicePicks, key, on === true, row.outstanding_amount)} aria-label={_("Tick")} />
                                             </TableCell>
-                                            <TableCell className="px-2 py-1.5 whitespace-nowrap">{formatDate(row.invoice_date)}</TableCell>
+                                            <TableCell className="px-2 py-1.5 whitespace-nowrap max-md:hidden">{formatDate(row.invoice_date)}</TableCell>
                                             <TableCell className="px-2 py-1.5 min-w-0">
                                                 <div className="font-medium">{row.invoice_number}</div>
+                                                {/* on a phone the date is under the number: four columns do not fit */}
+                                                <div className="text-xs text-ink-gray-5 md:hidden">{formatDate(row.invoice_date)}</div>
                                                 <div className="text-xs text-ink-gray-5 truncate max-w-40">
                                                     {[row.due_date ? `${_("Due")} ${formatDate(row.due_date)}` : "", row.reference].filter(Boolean).join(" · ")}
                                                 </div>
@@ -245,7 +247,7 @@ const PartyDetail = ({ company, partyType, party, version, onReconciled }: Props
                             <TableHeader className="sticky top-0 bg-surface-cards">
                                 <TableRow>
                                     <TableHead className="w-7 px-2" />
-                                    <TableHead className="px-2">{_("Date")}</TableHead>
+                                    <TableHead className="px-2 max-md:hidden">{_("Date")}</TableHead>
                                     <TableHead className="px-2">{_("Document")}</TableHead>
                                     <TableHead className="px-2 text-end">{_("To use")}</TableHead>
                                 </TableRow>
@@ -264,12 +266,13 @@ const PartyDetail = ({ company, partyType, party, version, onReconciled }: Props
                                             <TableCell className="px-2 py-1.5" onClick={(event) => event.stopPropagation()} onDoubleClick={(event) => event.stopPropagation()}>
                                                 <Checkbox checked={ticked} onCheckedChange={(on) => tick(setSettlementPicks, key, on === true, row.amount)} aria-label={_("Tick")} />
                                             </TableCell>
-                                            <TableCell className="px-2 py-1.5 whitespace-nowrap">{formatDate(row.posting_date)}</TableCell>
+                                            <TableCell className="px-2 py-1.5 whitespace-nowrap max-md:hidden">{formatDate(row.posting_date)}</TableCell>
                                             <TableCell className="px-2 py-1.5 min-w-0">
-                                                <div className="flex items-center gap-1.5">
+                                                <div className="flex items-center gap-1.5 max-md:flex-wrap">
                                                     <Badge variant="subtle" className="shrink-0">{settlementKind(partyType, row)}</Badge>
                                                     <span className="font-medium truncate">{row.reference_name}</span>
                                                 </div>
+                                                <div className="text-xs text-ink-gray-5 md:hidden">{formatDate(row.posting_date)}</div>
                                                 <div className="text-xs text-ink-gray-5 truncate max-w-48">
                                                     {[row.reference, row.remark].filter(Boolean).join(" · ")}
                                                 </div>
@@ -293,7 +296,7 @@ const PartyDetail = ({ company, partyType, party, version, onReconciled }: Props
             </div>
 
             {/* The calculator: if I take this much, how much is left */}
-            <div className="sticky bottom-0 rounded-lg border bg-surface-cards p-4 shadow-sm">
+            <div className="sticky bottom-0 rounded-lg border bg-surface-cards p-4 shadow-sm max-md:static">{/* over half the screen of a phone */}
                 <div className="grid gap-x-6 gap-y-1 text-sm @lg:grid-cols-2 @4xl:grid-cols-4">
                     <Figure label={_("Invoices ticked")} value={formatCurrency(invoiceTotal, currency)} />
                     <Figure label={_("Ticked to use")} value={formatCurrency(settlementTotal, currency)} />

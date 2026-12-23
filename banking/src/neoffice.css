@@ -155,6 +155,160 @@ html.dark {
   }
 }
 
+/* A phone. Upstream says the page is « not supported on mobile devices »; ours is (it was in Mint, on every client).
+ * The menu is a bar of 52px at the top (cockpit.css, .nc-mobilebar), and the screen has what is left. */
+@media (max-width: 767.98px) {
+  .neoffice-screen {
+    flex-direction: column;
+  }
+
+  html.neoffice-menu {
+    --neoffice-bar: 52px;
+  }
+
+  .neoffice-screen > .neoffice-panel {
+    height: auto;
+    min-height: 0;
+  }
+
+  .neoffice-screen .h-dvh {
+    height: calc(100dvh - var(--neoffice-bar, 0px));
+  }
+
+  /* A window: the width of the screen less 16px on each side, whatever width it has on a computer. The one a person works in
+   * (.neoffice-work, on its DialogContent) takes the whole screen under the bar of the menu (design system, 6.18). */
+  [data-slot="dialog-content"],
+  [data-slot="alert-dialog-content"] {
+    width: calc(100% - 2rem);
+    min-width: 0;
+    max-width: none;
+    padding: 1rem;
+  }
+
+  [data-slot="dialog-content"].neoffice-work {
+    inset: var(--neoffice-bar, 0px) 0 0;
+    translate: none;
+    width: 100%;
+    height: auto;
+    max-height: none;
+    border-radius: 0;
+    align-content: start;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* The fields of a window under each other. A field that took several columns of a grid takes the one there is. */
+  [data-slot="dialog-content"] .grid[class*="grid-cols-"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  [data-slot="dialog-content"] .grid[class*="grid-cols-"] > * {
+    grid-column: auto;
+  }
+
+  /* A finger, not a pointer: the fields and the buttons of a window, and of the line one deals with, are 40px high. And a field
+   * whose text is under 16px makes an iPhone zoom the page when one enters it. */
+  :is([data-slot="dialog-content"], .neoffice-line) :is([data-slot="button"][data-size="md"], [data-slot="input"], [data-slot="input-group"], [data-slot="select-trigger"]) {
+    height: 2.5rem;
+    min-width: 2.5rem;
+  }
+
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+  }
+
+  /* The settings: the names of the pages on a line that scrolls, over the page. */
+  [data-slot="settings-dialog"] {
+    flex-direction: column;
+    height: calc(100dvh - var(--neoffice-bar, 0px));
+  }
+
+  [data-slot="settings-tabs"] {
+    flex-direction: row;
+    width: auto;
+    margin: 0;
+    padding: 0.5rem 3rem 0.5rem 0.5rem;
+    border-radius: 0;
+    overflow-x: auto;
+  }
+
+  [data-slot="settings-tab-group"] {
+    display: flex;
+    flex-shrink: 0;
+  }
+
+  [data-slot="settings-tab-group"] > nav {
+    display: flex;
+    gap: 0.25rem;
+  }
+
+  [data-slot="settings-tab-group"] > div {
+    display: none;
+  }
+
+  [data-slot="settings-tab-item"] {
+    width: auto;
+    white-space: nowrap;
+  }
+
+  /* A table one types in (.neoffice-rows, on its Table): each row is a block, its fields under each other with their names. The
+   * names are there on a computer too, for a screen reader (hideLabel); a value that is only read carries its name in
+   * data-label. */
+  .neoffice-rows,
+  .neoffice-rows > tbody,
+  .neoffice-rows > tbody > tr {
+    display: block;
+    min-width: 0;
+  }
+
+  .neoffice-rows > thead {
+    display: none;
+  }
+
+  .neoffice-rows > tbody > tr {
+    padding: 0.5rem;
+  }
+
+  .neoffice-rows > tbody > tr > td {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.25rem;
+    width: auto;
+    max-width: none;
+    padding: 0.25rem;
+    text-align: start;
+    white-space: normal;
+  }
+
+  .neoffice-rows > tbody > tr > td:empty,
+  .neoffice-rows > tbody > tr > td[data-empty] {
+    display: none;
+  }
+
+  .neoffice-rows > tbody > tr > td[data-label] {
+    flex-direction: row;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+
+  .neoffice-rows > tbody > tr > td[data-label]::before {
+    content: attr(data-label);
+    color: var(--ink-gray-5);
+  }
+
+  .neoffice-rows [data-slot="form-label"].sr-only {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0;
+    overflow: visible;
+    clip-path: none;
+    white-space: normal;
+  }
+}
+
 /* The browser's own parts (a scroll bar, a date field) follow the mode. A frame whose scheme is not the one of the page around
  * it is given an opaque white sheet by the browser: a dark desk showed light words on white. */
 html.light {

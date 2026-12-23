@@ -481,7 +481,7 @@ const ConfigureAccountsModal = ({ open, onClose }: { open: boolean, onClose: () 
         open={open}
         onOpenChange={onClose}
     >
-        <DialogContent className='min-w-[95vw]'>
+        <DialogContent className='neoffice-work min-w-[95vw]'>{/* //// Neoffice — the whole screen of a phone (neoffice.css) */}
             <ConfigureAccountsModalContent />
         </DialogContent>
     </Dialog>

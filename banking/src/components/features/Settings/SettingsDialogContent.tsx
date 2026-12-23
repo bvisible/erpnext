@@ -35,6 +35,7 @@ const SettingsDialogContent = ({ onClose }: { onClose: () => void }) => {
 					<SettingsTabItem
 						icon={<KeyboardIcon />}
 						label={_("Keyboard Shortcuts")}
+						className="max-md:hidden" // //// Neoffice — a phone has no keyboard to press them on
 						value="keyboard-shortcuts"
 					/>
 				</SettingsTabGroup>

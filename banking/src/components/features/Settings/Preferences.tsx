@@ -53,7 +53,8 @@ export const Preferences = () => {
 
                     <ThemeSwitcher />
 
-                    <div className="flex justify-between items-center gap-8 py-3">
+                    {/* //// Neoffice — max-md: the choice under its text, which had 100px on a phone */}
+                    <div className="flex justify-between items-center gap-8 py-3 max-md:flex-col max-md:items-stretch max-md:gap-2">
                         <div className="flex flex-col">
                             <Label htmlFor="transfer_match_days" className="text-p-base text-ink-gray-6">{_("Number of days to match transfers")}</Label>
                             <p className="text-p-sm text-ink-gray-5">
@@ -61,7 +62,7 @@ export const Preferences = () => {
                             </p>
                         </div>
                         {/* //// Neoffice — was min-w-40: « Dans un délai de 3 jours » was cut */}
-                        <div className="min-w-52 flex justify-end">
+                        <div className="min-w-52 flex justify-end max-md:justify-start">
                             <Select disabled={isLoading} onValueChange={(value) => onUpdate("transfer_match_days", Number(value))} value={accountsSettings?.transfer_match_days?.toString()}>
                                 <SelectTrigger id="transfer_match_days" className="min-w-32">
                                     <SelectValue placeholder={_("Select number of days")} />

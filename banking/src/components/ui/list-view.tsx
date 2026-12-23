@@ -21,6 +21,23 @@ import { cn } from "@/lib/utils"
 import { useDirection } from "./direction"
 //// Neoffice — added: the words of this file go through the dictionary
 import _ from "@/lib/translate"
+//// Neoffice — added: the columns fitted to the place they have, and the rows as cards on a phone
+import { useIsMobile } from "@/hooks/use-mobile"
+import { ListCards } from "./list-cards"
+import { fitColumns, isTextColumn } from "./list-fit"
+
+//// Neoffice — added: what a row becomes on a phone (list-cards.tsx)
+export type PhonePlace = "lead" | "title" | "amount" | "detail" | "foot"
+
+//// Neoffice — added: a cell drawn by hand is told when the table is short of place (list-fit.ts)
+declare module "@tanstack/react-table" {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    interface TableMeta<TData> {
+        compact?: boolean
+    }
+}
+
+const DEFAULT_COLUMN_SIZE = 150 //// Neoffice — named: list-fit.ts counts with it
 
 /** Optional per-column layout hints for `ListView`. */
 export type ListViewColumnMeta = {
@@ -41,6 +58,10 @@ export type ListViewColumnMeta = {
      * `false` skips single-line truncation for cells with custom layouts (e.g. action buttons). Default `true`.
      */
     truncate?: boolean
+    //// Neoffice — two hints added: the width the column takes when the table is short of place (its cell then reads
+    //// `table.options.meta.compact`), and its place on the card of a phone when the order of the columns does not give it
+    compactSize?: number
+    phone?: PhonePlace
 }
 
 function alignClass(meta: ListViewColumnMeta | undefined) {
@@ -87,11 +108,13 @@ function ListViewCellBody<TData>({
     cell,
     row,
     meta,
+    twoLines, //// Neoffice — see TableMeta
     children,
 }: {
     cell: Cell<TData, unknown>
     row: Row<TData>
     meta: ListViewColumnMeta | undefined
+    twoLines?: boolean //// Neoffice — added
     children: React.ReactNode
 }) {
     const ref = React.useRef<HTMLDivElement>(null)
@@ -104,7 +127,7 @@ function ListViewCellBody<TData>({
     const measure = React.useCallback(() => {
         const el = ref.current
         if (!el) return
-        setOverflowing(el.scrollWidth > el.clientWidth + 1)
+        setOverflowing(el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1) //// Neoffice — or cut after two lines
     }, [])
 
     React.useLayoutEffect(() => {
@@ -127,7 +150,9 @@ function ListViewCellBody<TData>({
         <div
             ref={ref}
             className={cn(
-                "min-h-0 min-w-0 flex-1 truncate",
+                "min-h-0 min-w-0 flex-1",
+                //// Neoffice — a text on two lines rather than cut, when the table is short of place
+                twoLines ? "line-clamp-2 text-xs leading-4 wrap-anywhere" : "truncate",
             )}
         >
             {children}
@@ -218,9 +243,27 @@ function ListViewInner<TData>({
     onRowClick,
 }: ListViewProps<TData>) {
     const parentRef = React.useRef<HTMLDivElement>(null)
+    //// Neoffice — added: the width of the box, read when the list appears and each time it changes
+    const [boxWidth, setBoxWidth] = React.useState(0)
+    const boxRef = React.useCallback((box: HTMLDivElement | null) => {
+        parentRef.current = box
+        if (!box) return
+        const measure = () => setBoxWidth(box.clientWidth)
+        measure()
+        const observer = new ResizeObserver(measure)
+        observer.observe(box)
+        return () => {
+            observer.disconnect()
+            parentRef.current = null
+        }
+    }, [])
+    const isPhone = useIsMobile()
 
     const [internalColumnSizing, setInternalColumnSizing] = React.useState<ColumnSizingState>({})
-    const columnSizing = controlledColumnSizing ?? internalColumnSizing
+    //// Neoffice — the widths the person set by hand win over the fitted ones
+    const ownColumnSizing = controlledColumnSizing ?? internalColumnSizing
+    const fit = React.useMemo(() => fitColumns(userColumns, boxWidth - (enableRowSelection ? 36 + 16 : 0), DEFAULT_COLUMN_SIZE), [userColumns, boxWidth, enableRowSelection])
+    const columnSizing = React.useMemo(() => ({ ...fit.sizing, ...ownColumnSizing }), [fit, ownColumnSizing])
 
     const [internalRowSelection, setInternalRowSelection] = React.useState<RowSelectionState>({})
     const rowSelection = controlledRowSelection ?? internalRowSelection
@@ -308,8 +351,9 @@ function ListViewInner<TData>({
         columns,
         defaultColumn: {
             minSize: 50,
-            size: 150,
+            size: DEFAULT_COLUMN_SIZE, //// Neoffice — named, above
         },
+        meta: { compact: fit.compact && !isPhone }, //// Neoffice — added
         columnResizeMode: "onChange",
         columnResizeDirection: direction,
         enableColumnResizing,
@@ -354,6 +398,11 @@ function ListViewInner<TData>({
         )
     }
 
+    //// Neoffice — added: on a phone each row is a card
+    if (isPhone) {
+        return <ListCards rows={rows} className={className} scrollAreaClassName={scrollAreaClassName} maxHeight={maxHeightStyle} onRowClick={onRowClick} />
+    }
+
     /** Tracks + column gaps + horizontal padding (`px-2` × 2) so header and body share one scroll width. */
     const colCount = headerGroup?.headers.length ?? 0
     const minTableOuterWidth =
@@ -364,7 +413,7 @@ function ListViewInner<TData>({
     return (
         <div className={cn("flex min-w-0 flex-col", className)} role="grid">
             <div
-                ref={parentRef}
+                ref={boxRef} //// Neoffice — parentRef, and its width
                 className={cn("min-h-0 overflow-auto", scrollAreaClassName)}
                 style={{ maxHeight: maxHeightStyle }}
             >
@@ -486,7 +535,7 @@ function ListViewInner<TData>({
                                                 tabularNumsClass(meta),
                                             )}
                                         >
-                                            <ListViewCellBody cell={cell} row={row} meta={meta}>
+                                            <ListViewCellBody cell={cell} row={row} meta={meta} twoLines={fit.compact && isTextColumn(meta)}>{/* //// Neoffice — twoLines */}
                                                 {flexRender(cell.column.columnDef.cell, cell.getContext())}
                                             </ListViewCellBody>
                                         </div>

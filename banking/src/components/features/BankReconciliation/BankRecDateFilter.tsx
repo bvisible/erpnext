@@ -4,7 +4,8 @@ import { useMemo, useState } from 'react'
 import { AVAILABLE_TIME_PERIODS, formatDate, getDatesForTimePeriod, TimePeriod } from '@/lib/date'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { ChevronDownIcon, ChevronLeftIcon, ChevronRight } from 'lucide-react'
+import { CalendarIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRight } from 'lucide-react' //// Neoffice — CalendarIcon: on a phone
+import { useIsMobile } from '@/hooks/use-mobile' //// Neoffice — idem
 import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { parse } from "chrono-node"
 import { Calendar } from '@/components/ui/calendar'
@@ -202,6 +203,10 @@ const BankRecDateFilter = () => {
     }, [bankRecDate.fromDate, bankRecDate.toDate])
 
     const direction = useDirection()
+    //// Neoffice — on a phone the two buttons are the period and a calendar: a period without a name says its dates
+    const isPhone = useIsMobile()
+    const periodName = allOptions.find((period) => period.label === timePeriod)?.translatedLabel
+    const shortDates = `${formatDate(bankRecDate.fromDate, 'DD.MM.YY')} – ${formatDate(bankRecDate.toDate, 'DD.MM.YY')}`
 
     const RangeArrow = direction === 'ltr'
         ? <ChevronRight className='text-[12px] text-ink-gray-5/70' />
@@ -216,7 +221,7 @@ const BankRecDateFilter = () => {
                     size='md'
                     className='rounded-e-none border-e-0'
                     role="combobox">
-                    {allOptions.find((period) => period.label === timePeriod)?.translatedLabel ?? _(timePeriod)}
+                    {periodName ?? (isPhone ? shortDates : _(timePeriod))}{/* //// Neoffice — a phone has no room for the dates in full */}
 
                     <ChevronDownIcon />
                 </Button>
@@ -275,8 +280,8 @@ const BankRecDateFilter = () => {
 
         <Popover>
             <PopoverTrigger asChild>
-                <Button variant={'outline'} className='rounded-s-none' size='md'>
-                    {formatDate(bankRecDate.fromDate)} - {formatDate(bankRecDate.toDate)}
+                <Button variant={'outline'} className='rounded-s-none' size='md' aria-label={`${formatDate(bankRecDate.fromDate)} - ${formatDate(bankRecDate.toDate)}`}>{/* //// Neoffice — a phone shows an icon alone: its name is said */}
+                    {isPhone ? <CalendarIcon /> : <>{formatDate(bankRecDate.fromDate)} - {formatDate(bankRecDate.toDate)}</>}
                 </Button>
             </PopoverTrigger>
             <PopoverContent className='w-auto overflow-hidden p-0' align='end'>
@@ -287,7 +292,7 @@ const BankRecDateFilter = () => {
                         from: dateObj.from,
                         to: dateObj.to
                     }}
-                    numberOfMonths={2}
+                    numberOfMonths={isPhone ? 1 : 2} //// Neoffice — two months do not fit
                     defaultMonth={dateObj.from}
                     onSelect={(date) => {
                         if (date) {

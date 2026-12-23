@@ -74,8 +74,9 @@ const BankStatementImporter = () => {
     }
 
     return (
-        <div className="flex px-4">
-            <div className="w-[52%]">
+        //// Neoffice — one column on a phone
+        <div className="flex px-4 max-md:flex-col max-md:gap-6 max-md:pb-6">
+            <div className="w-[52%] max-md:w-full">
                 {error && <ErrorBanner error={error} />}
                 {createError && <ErrorBanner error={createError} />}
                 {updateError && <ErrorBanner error={updateError} />}
@@ -93,7 +94,7 @@ const BankStatementImporter = () => {
                         </div>
                     </div>
                     }
-                    {selectedBankAccount && <div className="flex flex-col gap-4 pe-4">
+                    {selectedBankAccount && <div className="flex flex-col gap-4 pe-4 max-md:pe-0">{/* //// Neoffice — max-md: a phone */}
                         <div className="flex justify-between">
                             <div className="flex flex-col gap-2">
                                 <Label>{_("Bank Statement")}<span className="text-ink-red-3">*</span></Label>
@@ -139,7 +140,7 @@ const BankStatementImporter = () => {
                             </p>
                         </div>}
                     </div>}
-                    <div className="flex justify-end px-4">
+                    <div className="flex justify-end px-4 max-md:px-0">{/* //// Neoffice — max-md: a phone */}
                         <Button
                             onClick={onUpload}
                             size='md'
@@ -150,7 +151,7 @@ const BankStatementImporter = () => {
                     </div>
                 </div>
             </div>
-            <div className="w-[48%] border-s border-outline-gray-2 ps-4">
+            <div className="w-[48%] border-s border-outline-gray-2 ps-4 max-md:w-full max-md:border-s-0 max-md:ps-0">{/* //// Neoffice — max-md: a phone */}
                 {selectedBankAccount && <StatementImportLog />}
             </div>
 
@@ -163,14 +164,14 @@ const StatementInstructions = () => {
         <DialogTrigger asChild>
             <Button variant='outline' size='sm'>{_("View Instructions")}</Button>
         </DialogTrigger>
-        <DialogContent className="min-w-7xl">
+        <DialogContent className="neoffice-work min-w-7xl">{/* //// Neoffice — the whole screen of a phone (neoffice.css) */}
             <DialogHeader>
                 <DialogTitle>{_("Statement Import Instructions")}</DialogTitle>
                 <DialogDescription>{_("We support uploading CSV, XLSX, XLS and PDF files. Please make sure the file contains the correct columns.")}</DialogDescription>
             </DialogHeader>
             <Paragraph className="text-sm">{_("The file should contain the following columns with a distinct header row. You can upload most bank statements as is without changing the columns.")}</Paragraph>
             <Paragraph className="text-sm text-ink-gray-6">{_("For PDF statements, we auto-detect the tables on each page. You can then confirm each detected table, map its columns, and exclude anything that is not transactions (e.g. ads or summaries). Password-protected PDFs are supported - the password is saved on the bank account and reused.")}</Paragraph>
-            <Table>
+            <Table className="neoffice-rows">{/* //// Neoffice — each row is a block on a phone (neoffice.css) */}
                 <TableHeader>
                     <TableRow>
                         <TableHead>{_("Column Name")}</TableHead>

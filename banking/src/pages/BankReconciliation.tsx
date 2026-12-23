@@ -17,9 +17,7 @@ import { TooltipProvider } from "@/components/ui/tooltip"
 import _ from "@/lib/translate"
 //// Neoffice — useEffect: the tab the page is asked to open on. The icons of the reports and the breadcrumb are gone with them (below)
 import { lazy, Suspense, useEffect } from "react"
-import { FileInputIcon, LandmarkIcon, ListIcon, Loader2Icon, ShuffleIcon } from "lucide-react"
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
-import { Button } from "@/components/ui/button"
+import { FileInputIcon, ListIcon, Loader2Icon, ShuffleIcon } from "lucide-react" //// Neoffice — the page upstream shows on a phone, and its icon, are gone
 import { useAtom, useAtomValue } from "jotai" //// Neoffice — the tab is an atom
 import { bankRecTabAtom, selectedBankAccountAtom } from "@/components/features/BankReconciliation/bankRecAtoms" //// Neoffice — idem
 //// Neoffice — added: framed in a tab of the desk, the tab already says where the person is
@@ -50,52 +48,35 @@ const BankReconciliation = ({ initialTab }: { initialTab?: string }) => {
         <div>
             {/* The page owns the viewport height and the tabs/lists below fill what's left, so
                 the virtualizers size themselves from layout instead of a measured pixel value. */}
-            <div className="px-2 pt-1 flex-col gap-4 md:flex hidden h-dvh">
+            {/* //// Neoffice — on a phone too: upstream hides the page there and says it is not supported. Its head is on two lines (the bank
+                and the tools, then the company and the period), and the list has the rest of the screen. */}
+            <div className="flex h-dvh flex-col gap-4 px-2 pt-1 max-md:gap-2 max-md:px-4">
                 {/* //// Neoffice — the head: the bank at the left of the tools, the figures under it. No breadcrumb and no title: the page is named
                     by the tab of the desk or by the menu (Daniel, 11.11: « dans la vue agrandie, enlève le titre »). The rules are in the
                     settings of ERPNext's screen, so they have no button of their own any more. */}
                 <div className="flex shrink-0 flex-col gap-3 pt-1">
                     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-                        <BankSelect />
-                        <div className="ms-auto flex flex-wrap items-center justify-end gap-2">
-                            {!EMBEDDED && <FavoriteStar />}
-                            <TooltipProvider>
-                                <Settings />
-                                <ActionLog />
-                            </TooltipProvider>
-                            <CompanySelector />{/* //// Neoffice — no divider */}
-                            <BankRecDateFilter />
-                            <FullPageButton />{/* //// Neoffice — added */}
+                        <BankSelect className="max-md:max-w-none max-md:min-w-0 max-md:flex-1" />
+                        <div className="ms-auto flex flex-wrap items-center justify-end gap-2 max-md:contents">
+                            <div className="flex items-center gap-2">
+                                {!EMBEDDED && <span className="flex max-md:hidden"><FavoriteStar /></span>}
+                                <TooltipProvider>
+                                    <Settings />
+                                    <ActionLog />
+                                </TooltipProvider>
+                            </div>
+                            <div className="flex items-center gap-2 max-md:w-full">
+                                <CompanySelector />{/* //// Neoffice — no divider */}
+                                <BankRecDateFilter />
+                                <FullPageButton />{/* //// Neoffice — added */}
+                            </div>
                         </div>
                     </div>
                     <BalanceStrip />{/* //// Neoffice — added */}
                 </div>
                 <BankRecWorkspace />
                 <BankTransactionUnreconcileModal />
-            </div>
-            <div className="md:hidden flex h-screen items-center justify-between">
-                <Empty>
-                    <EmptyMedia>
-                        <LandmarkIcon />
-                    </EmptyMedia>
-                    <EmptyHeader>
-                        <EmptyTitle>
-                            {_("Banking")}
-                        </EmptyTitle>
-                        <EmptyDescription>
-                            {_("This screen is not supported on mobile devices.")}
-                        </EmptyDescription>
-                    </EmptyHeader>
-                    <EmptyContent>
-                        <Button asChild>
-                            <a href="/desk">
-                                {_("Go to Desktop")}
-                            </a>
-                        </Button>
-                    </EmptyContent>
-                </Empty>
-
-            </div>
+            </div>{/* //// Neoffice — upstream answers a phone « not supported » here, and hides the screen */}
         </div>
     )
 }
@@ -110,7 +91,7 @@ const BankRecWorkspace = () => {
     return <Tabs value={tab} onValueChange={setTab} className="min-h-0 flex-1 gap-3">
         {/* //// Neoffice — added: the page says what is missing instead of staying blank */}
         {!selectedBankAccount && <NoBankSelected />}
-        {selectedBankAccount && <TabsList className="shrink-0">
+        {selectedBankAccount && <TabsList className="shrink-0 max-md:no-scrollbar max-md:scroll-fade-x max-md:gap-5 max-md:overflow-x-auto max-md:overflow-y-hidden max-md:*:shrink-0 max-md:[&_svg:first-child]:hidden">{/* //// Neoffice — on a phone the strip scrolls, without its icons */}
             <TabsTrigger value="Match and Reconcile"><ShuffleIcon /> {_("Match and Reconcile")}</TabsTrigger>
             <TabsTrigger value="Bank Files"><FileInputIcon /> {_("Bank Files")}</TabsTrigger>
             <TabsTrigger value="Bank Transactions"><ListIcon />{_("Transactions")}</TabsTrigger>

@@ -2,6 +2,9 @@ import * as React from "react"
 import { Tabs as TabsPrimitive, Dialog as DialogPrimitive } from "radix-ui"
 import { cn } from "@/lib/utils"
 import { DialogContent } from "./dialog"
+//// Neoffice — added: the cross of the phone (see SettingsDialog)
+import { X } from "lucide-react"
+import _ from "@/lib/translate"
 
 /**
  * Sample Usage:
@@ -63,7 +66,7 @@ function SettingsDialog({
     const contextValue = React.useMemo(() => ({ onClose }), [onClose])
 
     return (
-        <DialogContent className={cn("min-w-5xl max-lg:min-w-[98vw] p-0 overflow-y-hidden", contentClassName)} showCloseButton={false}>
+        <DialogContent className={cn("neoffice-work min-w-5xl max-lg:min-w-[98vw] p-0 overflow-y-hidden", contentClassName)} showCloseButton={false}>{/* //// Neoffice — neoffice-work: the whole screen of a phone (neoffice.css) */}
             <SettingsDialogContext.Provider value={contextValue}>
                 <TabsPrimitive.Root
                     data-slot="settings-dialog"
@@ -76,6 +79,10 @@ function SettingsDialog({
                 >
                     {children}
                 </TabsPrimitive.Root>
+                {/* //// Neoffice — added: on a phone the window is the whole screen, so nothing is left to touch beside it to close it */}
+                <DialogPrimitive.Close aria-label={_("Close")} className="absolute end-3 top-3 flex size-10 items-center justify-center rounded text-ink-gray-6 md:hidden">
+                    <X className="size-4" />
+                </DialogPrimitive.Close>
             </SettingsDialogContext.Provider>
         </DialogContent>
     )
@@ -186,7 +193,8 @@ function SettingsPanel({
     return (
         <TabsPrimitive.Content
             data-slot="settings-panel"
-            className={cn("flex flex-col h-full w-full text-ink-gray-8 py-8 px-6 gap-6", className)}
+            className={cn("flex flex-col h-full w-full text-ink-gray-8 py-8 px-6 gap-6 max-md:px-2 max-md:py-4", className)}
+            // //// Neoffice — max-md: the margins of a phone
             {...props}
         />
     )
@@ -211,7 +219,8 @@ function SettingsPanelHeader({
     return (
         <div
             data-slot="dialog-header"
-            className={cn("flex justify-between items-start px-2 text-ink-gray-7", className)}
+            // //// Neoffice — max-md: the buttons under the title, which had half of a phone and ran over its own description
+            className={cn("flex justify-between items-start px-2 text-ink-gray-7 max-md:flex-col max-md:gap-3", className)}
             {...props}
         >
             <div className="flex flex-col gap-1 w-full">
@@ -231,7 +240,7 @@ function SettingsPanelTitle({
     return (
         <DialogPrimitive.Title
             data-slot="dialog-title"
-            className={cn("flex gap-2 text-xl font-semibold leading-none h-5", className)}
+            className={cn("flex gap-2 text-xl font-semibold leading-none h-5 max-md:h-auto max-md:pe-10 max-md:leading-tight", className)} //// Neoffice — max-md: a title on two lines, clear of the cross
             {...props}
         />
     )

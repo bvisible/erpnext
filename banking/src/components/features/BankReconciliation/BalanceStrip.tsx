@@ -1,10 +1,10 @@
 //// Neoffice — added file (no upstream equivalent). The figures of the bank on ONE line under its selector (Daniel, 05.11 and 11.11:
 //// « il faut optimiser la place au sommet »), in place of ERPNext's panel of six rows (BankBalance.tsx, whose form to type the balance
 //// of the statement is opened from here). Each figure says behind its lightbulb where it comes from; the block on the right says what is
-//// left to deal with, in and out apart.
+//// left to deal with, in and out apart. On a phone what is left and the difference stay, the other figures unfold under them.
 import { useAtomValue, useSetAtom } from "jotai"
 import { useFrappeGetDocCount } from "frappe-react-sdk"
-import { Edit } from "lucide-react"
+import { ChevronDown, Edit } from "lucide-react"
 import { useMemo, useState, type ReactNode } from "react"
 import InfoHint, { MANUAL } from "@/components/features/StatementImports/InfoHint"
 import { Dialog, DialogContent } from "@/components/ui/dialog"
@@ -38,17 +38,30 @@ const Figure = ({ label, title, info, loading, children, className }: { label: s
 
 const BalanceStrip = () => {
     const bankAccount = useAtomValue(selectedBankAccountAtom)
+    const [unfolded, setUnfolded] = useState(false)
     if (!bankAccount) return null
     return (
-        <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-2">
-            <div className="flex min-w-0 flex-1 flex-wrap items-start gap-x-8 gap-y-2">
+        <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-2 max-md:gap-x-4">
+            <div className={cn("flex min-w-0 flex-1 flex-wrap items-start gap-x-8 gap-y-2 max-md:order-last max-md:grid max-md:basis-full max-md:grid-cols-2 max-md:gap-x-4", !unfolded && "max-md:hidden")}>
                 <Opening />
                 <ClosingSystem />
                 <ClosingStatement />
-                <Difference />
+                <span className="contents max-md:hidden"><Difference /></span>
             </div>
             <LeftToDo />
+            <Unfold open={unfolded} onClick={() => setUnfolded((current) => !current)} />
         </div>
+    )
+}
+
+/** On a phone: the difference, which shows the figures it comes from. */
+const Unfold = ({ open, onClick }: { open: boolean, onClick: VoidFunction }) => {
+    const { difference, currency } = useDifference()
+    return (
+        <button type="button" aria-expanded={open} onClick={onClick} className="flex flex-col items-end gap-1 text-end md:hidden">
+            <span className="flex items-center gap-1 text-xs text-ink-gray-6">{_("Difference")}<ChevronDown className={cn("size-3.5 transition-transform", open && "rotate-180")} /></span>
+            <span className={cn(VALUE, difference !== 0 && "text-ink-red-3")}>{formatCurrency(difference, currency)}</span>
+        </button>
     )
 }
 
@@ -109,11 +122,11 @@ const ClosingStatement = () => {
                 : statement?.source === "typed"
                     ? _("Typed by hand.")
                     : _("Not known yet: click the figure to enter it.")}</span>}>
-            <span className="flex items-baseline gap-2">
+            <span className="flex items-baseline gap-2 max-md:flex-wrap">
                 <Tooltip>
                     <TooltipTrigger asChild>
                         <button type="button" onClick={() => setIsOpen(true)}
-                            className={cn(VALUE, "flex cursor-pointer items-center gap-2 p-0 underline decoration-outline-gray-5 decoration-dashed underline-offset-4 hover:decoration-ink-gray-8")}>
+                            className={cn(VALUE, "flex cursor-pointer items-center gap-2 whitespace-nowrap p-0 underline decoration-outline-gray-5 decoration-dashed underline-offset-4 hover:decoration-ink-gray-8")}>
                             {statement?.date ? formatCurrency(flt(statement.balance, 2), currency) : _("Set")}
                             <Edit className="size-3.5 text-ink-gray-5" />
                         </button>
@@ -131,12 +144,16 @@ const ClosingStatement = () => {
     )
 }
 
-const Difference = () => {
+const useDifference = () => {
     const bankAccount = useAtomValue(selectedBankAccountAtom)
     const currency = useCurrency()
     const { data, isLoading } = useGetAccountClosingBalance()
     const value = useAtomValue(bankRecClosingBalanceAtom(bankAccount?.name ?? ''))
-    const difference = flt(value.value - (data?.message ?? 0), 2)
+    return { difference: flt(value.value - (data?.message ?? 0), 2), currency, isLoading }
+}
+
+const Difference = () => {
+    const { difference, currency, isLoading } = useDifference()
     return (
         <Figure label={_("Difference")} info={<span>{_("Statement minus system.")}</span>} loading={isLoading}>
             <span className={cn(VALUE, difference !== 0 && "text-ink-red-3")}>{formatCurrency(difference, currency)}</span>
@@ -171,13 +188,13 @@ const LeftToDo = () => {
 
     const reconciled = (total ?? 0) - (unreconciled?.message?.length ?? 0)
     return (
-        <div className="flex min-w-60 flex-col gap-1">
+        <div className="flex min-w-60 flex-col gap-1 max-md:min-w-0 max-md:flex-1">
             <div className="flex items-baseline justify-between gap-3">
                 <span className="text-xs text-ink-gray-6">{_("Still to deal with")}</span>
                 <span className="whitespace-nowrap text-xs text-ink-gray-5">{reconciled} / {total ?? 0} {_("reconciled")}</span>
             </div>
-            <span className="whitespace-nowrap font-numeric text-sm font-semibold tabular-nums text-ink-gray-8">
-                +{formatCurrency(deposits, currency)} <span className="text-ink-gray-5">·</span> −{formatCurrency(withdrawals, currency)}
+            <span className="font-numeric text-sm font-semibold tabular-nums text-ink-gray-8 *:whitespace-nowrap">
+                <span>+{formatCurrency(deposits, currency)}</span> <span className="text-ink-gray-5">·</span> <span>−{formatCurrency(withdrawals, currency)}</span>
             </span>
             <Progress value={(total ? reconciled / total : 0) * 100} max={100} size="sm" />
         </div>

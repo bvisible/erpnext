@@ -14,7 +14,7 @@ const ActionLogDialogFallback = () => (
 
 const ActionLogDialog = ({ onClose }: { onClose: () => void }) => {
 	return (
-		<DialogContent className='min-w-[90vw]'>
+		<DialogContent className='neoffice-work min-w-[90vw]'>{/* //// Neoffice — the whole screen of a phone (neoffice.css) */}
 			<DialogHeader>
 				<DialogTitle>{_("Reconciliation History")}</DialogTitle>
 				<DialogDescription>{_("View all reconciliation actions taken in this session.")}</DialogDescription>

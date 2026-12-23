@@ -63,11 +63,11 @@ const CompanySelector = ({ onChange }: { onChange?: (company: string) => void })
                 role="combobox"
                 size='md'
                 aria-expanded={open}
-                className="justify-between"
+                className="justify-between max-md:min-w-0 max-md:shrink max-md:grow" //// Neoffice — a long name beside the period, on a phone
             >
-                <div className="flex items-center gap-2">
+                <div className="flex min-w-0 items-center gap-2">
                     <Building2 />
-                    {selectedCompany}
+                    <span className="truncate">{selectedCompany}</span>{/* //// Neoffice — a long name is cut, not pushed out */}
                 </div>
                 <ChevronDown className="text-ink-gray-4" />
             </Button>

@@ -147,29 +147,33 @@ const BankTransactionListView = () => {
                 header: _("Actions"),
                 size: 200,
                 enableResizing: false,
-                meta: { truncate: false, truncateTooltip: false } satisfies ListViewColumnMeta,
-                cell: ({ row }) => (
+                //// Neoffice — compactSize: the two buttons without their words when the table is short of place, so that nothing is off the screen
+                meta: { truncate: false, truncateTooltip: false, compactSize: 80 } satisfies ListViewColumnMeta,
+                cell: ({ row, table }) => (
                     <div className="flex gap-2 ps-0.5 items-center">
-                        <Button variant="ghost" asChild size='sm'>
+                        <Button variant="ghost" asChild size='sm' isIconButton={table.options.meta?.compact}>{/* //// Neoffice — the icon alone where the list is narrow (list-fit.ts) */}
                             <a
+                                title={_("View")} //// Neoffice — added, for the button without its word
                                 href={`/desk/bank-transaction/${row.original.name}`}
                                 target="_blank"
 
                                 rel="noreferrer"
                             // className="text-ink-gray-8 underline underline-offset-4 inline-flex gap-2"
                             >
-                                {_("View")} <ExternalLink className="w-4 h-4" />
+                                {!table.options.meta?.compact && _("View")} <ExternalLink className="w-4 h-4" />{/* //// Neoffice — idem */}
                             </a>
                         </Button>
                         {row.original.allocated_amount && row.original.allocated_amount > 0 ? (
                             <Button
                                 variant="ghost"
                                 onClick={() => onUndo(row.original)}
+                                title={_("Undo")} //// Neoffice — idem
+                                isIconButton={table.options.meta?.compact}
                                 size="sm"
                                 theme='red'
                             >
                                 <Undo2 />
-                                {_("Undo")}
+                                {!table.options.meta?.compact && _("Undo")}{/* //// Neoffice — idem */}
                             </Button>
                         ) : null}
                     </div>
@@ -248,7 +252,7 @@ const BankTransactionListView = () => {
     return <div className="flex min-h-0 flex-1 flex-col space-y-2 py-2">
 
         <div className="flex shrink-0 gap-2 justify-between items-center">
-            <span className="text-p-sm">
+            <span className="text-p-sm max-md:hidden">{/* //// Neoffice — not on a phone: the bank and the period are just above */}
                 <MarkdownRenderer content={content} />
             </span>
 
@@ -334,8 +338,9 @@ const Filters = ({
     const groupSeparator = formatInfo.group_sep || ","
     const decimalSeparator = formatInfo.decimal_str || "."
 
-    return <div className="flex py-2 w-full gap-2">
-        <InputGroup variant='outline'>
+    //// Neoffice — on a phone the search has its own line, and the three filters share the next one
+    return <div className="flex py-2 w-full gap-2 max-md:flex-wrap max-md:py-0">
+        <InputGroup variant='outline' className="max-md:basis-full">
             <label className="sr-only">{_("Search transactions")}</label>
             <InputGroupAddon>
                 <Search className="w-4 h-4 text-ink-gray-5" />
@@ -348,7 +353,7 @@ const Filters = ({
             </InputGroupAddon>
         </InputGroup>
 
-        <div className="w-[25%]">
+        <div className="w-[25%] max-md:min-w-0 max-md:flex-1">{/* //// Neoffice — max-md: a phone */}
             <label className="sr-only">{_("Filter by amount")}</label>
             <CurrencyInput
                 groupSeparator={groupSeparator}
@@ -376,10 +381,10 @@ const Filters = ({
                 customInput={Input}
             />
         </div>
-        <div className="w-[25%]">
+        <div className="w-[25%] max-md:min-w-0 max-md:flex-1">{/* //// Neoffice — max-md: a phone */}
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                    <Button variant="outline" size='md' className="min-w-32 w-full text-start justify-between">
+                    <Button variant="outline" size='md' className="min-w-32 w-full text-start justify-between max-md:min-w-0">{/* //// Neoffice — max-md: a phone */}
                         <div className="flex gap-2 items-center">
                             {typeFilter === 'All' ? <DollarSign className="w-4 h-4 text-ink-gray-5" /> : typeFilter === 'Debits' ? <ArrowUpRight className="w-4 h-4 text-ink-red-3" /> : <ArrowDownRight className="w-4 h-4 text-ink-green-3" />}
                             {_(typeFilter)}
@@ -394,10 +399,10 @@ const Filters = ({
                 </DropdownMenuContent>
             </DropdownMenu>
         </div>
-        <div className="w-[25%]">
+        <div className="w-[25%] max-md:min-w-0 max-md:flex-1">{/* //// Neoffice — max-md: a phone */}
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                    <Button variant="outline" size='md' className="min-w-32 w-full text-start justify-between">
+                    <Button variant="outline" size='md' className="min-w-32 w-full text-start justify-between max-md:min-w-0">{/* //// Neoffice — max-md: a phone */}
                         <div className="flex gap-2 items-center">
                             {status === 'All' ? <ListIcon className="w-4 h-4 text-ink-gray-5" /> :
                                 status === 'Reconciled' ? <CheckCircle2 className="w-4 h-4 text-ink-green-3" /> :

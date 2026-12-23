@@ -297,7 +297,7 @@ const ConflictingTransactions = ({ transactions }: { transactions: GetStatementD
                                 <span>{transactions.length > 1 ? _("View transactions") : _("View transaction")}</span>
                             </Button>
                         </DialogTrigger>
-                        <DialogContent className='min-w-7xl'>
+                        <DialogContent className='neoffice-work min-w-7xl'>{/* //// Neoffice — the whole screen of a phone (neoffice.css) */}
                             <DialogHeader>
                                 <DialogTitle>{_("Conflicting Transactions")}</DialogTitle>
                                 <DialogDescription>
