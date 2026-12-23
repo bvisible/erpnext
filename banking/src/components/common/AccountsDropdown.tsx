@@ -131,10 +131,10 @@ const AccountsDropdown = ({ root_type, report_type, account_type, value, onChang
                         disabled={disabled || readOnly}
                         aria-readonly={readOnly}
                         aria-expanded={open}
-                        className={cn("w-full justify-between font-normal",
+                        className={cn("w-full min-w-0 justify-between font-normal", //// Neoffice — min-w-0: a long name pushed the field out of its cell
                             readOnly ? "bg-surface-gray-1 pointer-events-none" : ""
                             , buttonClassName)}>
-                        {value || _('Select Account')}
+                        <span className="truncate text-start">{value || _('Select Account')}</span>{/* //// Neoffice — cut: « 1020 - Banque … » pushed the button out of its window */}
 
                         <ChevronDownIcon className="ms-2 h-4 w-4 shrink-0 opacity-50" />
                     </Button>
@@ -147,10 +147,10 @@ const AccountsDropdown = ({ root_type, report_type, account_type, value, onChang
                         ref={buttonRef}
                         disabled={disabled}
                         aria-expanded={open}
-                        className={cn("w-full justify-between font-normal",
+                        className={cn("w-full min-w-0 justify-between font-normal", //// Neoffice — min-w-0: a long name pushed the field out of its cell
                             readOnly ? "bg-surface-gray-1" : ""
                         )}>
-                        {value || _('Select Account')}
+                        <span className="truncate text-start">{value || _('Select Account')}</span>{/* //// Neoffice — cut: « 1020 - Banque … » pushed the button out of its window */}
 
                         <ChevronDownIcon className="ms-2 h-4 w-4 shrink-0 opacity-50" />
                     </Button>}

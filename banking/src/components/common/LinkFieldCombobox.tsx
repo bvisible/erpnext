@@ -233,7 +233,7 @@ const LinkFieldCombobox = ({
         disabled: disabled || readOnly,
         "aria-expanded": open,
         "aria-readonly": readOnly,
-        className: cn("w-full justify-between font-normal group border border-transparent outline-none",
+        className: cn("w-full min-w-0 justify-between font-normal group border border-transparent outline-none", //// Neoffice — min-w-0: a long name pushed the field out of its cell
             "data-[state=open]:bg-surface-white data-[state=open]:border-outline-gray-4 data-[state=open]:shadow-sm",
             readOnly ? "bg-surface-gray-1" : "",
             // Placeholder and value styling
@@ -246,9 +246,9 @@ const LinkFieldCombobox = ({
             <PopoverTrigger asChild>
                 {useInForm ? <FormControl>
                     <Button {...buttonProps}>
-                        {linkTitle || placeholder}
+                        <span className="truncate text-start">{linkTitle || placeholder}</span>{/* //// Neoffice — cut, not widening the button out of its window */}
 
-                        <div className="flex items-center gap-1">
+                        <div className="flex shrink-0 items-center gap-1">
                             {value && <a href={`/desk/${slug(doctype)}/${value}`} target="_blank" className="group-hover:block hidden">
                                 <ExternalLink className="size-4 shrink-0 opacity-50" />
                             </a>}
@@ -257,8 +257,8 @@ const LinkFieldCombobox = ({
                     </Button>
                 </FormControl>
                     : <Button {...buttonProps}>
-                        {linkTitle || placeholder}
-                        <div className="flex items-center gap-1">
+                        <span className="truncate text-start">{linkTitle || placeholder}</span>{/* //// Neoffice — cut, not widening the button out of its window */}
+                        <div className="flex shrink-0 items-center gap-1">
                             {value && <a href={`/desk/${slug(doctype)}/${value}`} target="_blank" className="group-hover:block hidden">
                                 <ExternalLink className="size-4 shrink-0 opacity-50" />
                             </a>}

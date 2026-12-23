@@ -13,6 +13,10 @@ export interface SelectedBank extends Pick<BankAccount, 'name' | 'bank' | 'is_cr
     logoDark?: string,
     darkModeInvert?: boolean,
     logoClassName?: string,
+    //// Neoffice — added: the symbol of a bank that has no full logo (BCGE), and the BIC and the IBAN's IID that name a Swiss bank
+    logo_mark?: string,
+    bic?: string | null,
+    bank_iid?: string | null,
     account_currency?: string
 }
 export const selectedBankAccountAtom = atomWithStorage<SelectedBank | null>('bank-rec-selected-bank', null, undefined, {
@@ -37,6 +41,24 @@ export const bankRecSelectedTransactionAtom = atomFamily((_id: string) => {
     return atom<UnreconciledTransaction[]>([])
 })
 
+//// Neoffice — added: the tab of the page that is shown. An atom, not the state of the page, so that a card of the bank files
+//// (« Process the lines that wait ») can take the person to the reconciliation tab.
+export const bankRecTabAtom = atom<string>("Match and Reconcile")
+//// Neoffice — added: the lines of ONE bank file that still wait, when the person comes from « Process the N that wait » of the bank
+//// files tab. The list of unreconciled lines then shows those lines only, under a chip that names the file; the chip's cross (or
+//// « Clear filters ») brings the whole list back. `label` is the file's date as the person reads it, `lines` the bank transactions.
+export const bankRecImportFilterAtom = atom<{ label: string, lines: string[] } | null>(null)
+//// Neoffice — added: what the payment form opens on when a card that knows it asks for the form (« See the detail » of the gap card):
+//// the customer or supplier of the invoice, the invoice allocated, and the rows the card was about to book, to be changed before one
+//// validation. The form reads it once, when it opens, and clears it when it closes.
+export interface RecordPaymentPrefill {
+    party_type: string
+    party: string
+    invoice?: { doctype: string, name: string }
+    deductions?: { account: string, amount: number, description?: string | null, cost_center?: string | null, _is_vat_line?: boolean, _is_base_for_vat?: boolean, _source_account?: string | null }[]
+}
+export const bankRecRecordPaymentPrefillAtom = atom<RecordPaymentPrefill | null>(null)
+
 /** Action Modals */
 export const bankRecTransferModalAtom = atom(false)
 export const bankRecRecordPaymentModalAtom = atom(false)
@@ -45,6 +67,13 @@ export const bankRecRecordJournalEntryModalAtom = atom(false)
 export const bankRecUnreconcileModalAtom = atom<string>('')
 
 export const bankRecMatchFilters = atomWithStorage<string[]>('bank-rec-match-filters', ['payment_entry', 'journal_entry'])
+
+//// Neoffice — added: draft Journal Entries (the entry made from a scanned ticket) are proposed too. ERPNext matches submitted vouchers only.
+/** Include draft Journal Entries in matching - default true */
+export const bankRecIncludeDraftJE = atomWithStorage<boolean>('bank-rec-include-draft-je', true)
+//// Neoffice — added: the draft Journal Entry (name) the bank entry window reconciles, with or without a difference to the bank line.
+//// null: a plain new bank entry.
+export const bankRecDraftCompletionAtom = atom<string | null>(null)
 
 export const bankRecSearchText = atom<string>('')
 export const bankRecAmountFilter = atom<{ value: number, stringValue?: string | number }>({

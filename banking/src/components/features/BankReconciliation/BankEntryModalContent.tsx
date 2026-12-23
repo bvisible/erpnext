@@ -1,12 +1,12 @@
 import { useAtomValue, useSetAtom } from "jotai"
-import { bankRecRecordJournalEntryModalAtom, bankRecSelectedTransactionAtom, bankRecUnreconcileModalAtom, selectedBankAccountAtom } from "./bankRecAtoms"
+import { bankRecDraftCompletionAtom, bankRecRecordJournalEntryModalAtom, bankRecSelectedTransactionAtom, bankRecUnreconcileModalAtom, selectedBankAccountAtom } from "./bankRecAtoms" //// Neoffice — bankRecDraftCompletionAtom: a draft entry to complete
 import { DialogFooter, DialogClose } from "@/components/ui/dialog"
 import _ from "@/lib/translate"
 import { UnreconciledTransaction, useGetRuleForTransaction, useRefreshUnreconciledTransactions, useUpdateActionLog } from "./utils"
 import { useFieldArray, useForm, useFormContext, useWatch } from "react-hook-form"
 import { JournalEntry } from "@/types/Accounts/JournalEntry"
 import { getCompanyCostCenter, getCompanyCurrency } from "@/lib/company"
-import { FrappeConfig, FrappeContext, useFrappePostCall } from "frappe-react-sdk"
+import { FrappeConfig, FrappeContext, useFrappeGetCall, useFrappePostCall } from "frappe-react-sdk" //// Neoffice — useFrappeGetCall: the draft entry is read
 import { toast } from "sonner"
 import ErrorBanner from "@/components/ui/error-banner"
 import { Button } from "@/components/ui/button"
@@ -30,16 +30,48 @@ import { Label } from "@/components/ui/label"
 import { FileDropzone } from "@/components/ui/file-dropzone"
 import { useGetAccounts } from "@/components/common/AccountsDropdown"
 import { useHotkeys } from "react-hotkeys-hook"
+//// Neoffice — the entry is shown before it is booked, with its VAT; the draft entry of a ticket is completed in this same table
+import { neofficeApi } from "@/lib/neofficeApi"
+import JournalEntryPreview, { JournalEntryPreviewData } from "./JournalEntryPreview"
+import { DraftAttachments, DraftCompletion, DraftCompletionNotice } from "./DraftCompletion"
+
+//// Neoffice — what our server answers: the name of the entry (what it always answered) and the entry itself, for the history
+interface BookedEntry {
+    transaction: BankTransaction
+    journal_entry: string
+    journal_entry_doc: JournalEntry
+}
+
 const RecordBankEntryModalContent = () => {
 
     const selectedBankAccount = useAtomValue(selectedBankAccountAtom)
 
     const selectedTransaction = useAtomValue(bankRecSelectedTransactionAtom(selectedBankAccount?.name ?? ''))
 
+    //// Neoffice — the draft entry being completed: its rows and the difference with the bank line come from the server
+    const completing = useAtomValue(bankRecDraftCompletionAtom)
+    //// Neoffice — read again at every opening (never while the form is being filled): the ticket may have been corrected since
+    const { data: draft, error: draftError, isValidating: readingDraft } = useFrappeGetCall<{ message: DraftCompletion }>(
+        neofficeApi('bank_reconciliation.get_draft_je_difference'),
+        { bank_transaction_name: selectedTransaction?.[0]?.name, journal_entry_name: completing },
+        completing && selectedTransaction?.length === 1 ? undefined : null,
+        { revalidateOnFocus: false, revalidateOnReconnect: false, dedupingInterval: 0 }
+    )
+
     if (!selectedTransaction || !selectedBankAccount || selectedTransaction.length === 0) {
         return <div className='p-4'>
             <span className='text-center'>{_("No transaction selected")}</span>
         </div>
+    }
+
+    //// Neoffice — added: the form filled with the rows of the ticket
+    if (completing && selectedTransaction.length === 1) {
+        if (draftError) return <ErrorBanner error={draftError} />
+        if (readingDraft || !draft?.message) return <div className='p-4 text-ink-gray-5'>{_("Loading...")}</div>
+        return <BankEntryForm
+            key={completing}
+            selectedTransaction={selectedTransaction[0]}
+            draft={{ ...draft.message, journal_entry: completing }} />
     }
 
     if (selectedTransaction.length === 1) {
@@ -63,7 +95,8 @@ const BulkBankEntryForm = ({ selectedTransactions }: { selectedTransactions: Unr
         }
     })
 
-    const { call, loading, error } = useFrappePostCall<{ message: { transaction: BankTransaction, journal_entry: JournalEntry }[] }>('erpnext.accounts.doctype.bank_reconciliation_tool.bank_reconciliation_tool.create_bulk_bank_entry_and_reconcile')
+    //// Neoffice — our method: the VAT of each line is taken out as the rule of the account says. ERPNext's books the whole amount.
+    const { call, loading, error } = useFrappePostCall<{ message: BookedEntry[] }>(neofficeApi('bank_reconciliation.create_bulk_bank_entry_and_reconcile'))
 
     const onReconcile = useRefreshUnreconciledTransactions()
     const addToActionLog = useUpdateActionLog()
@@ -75,7 +108,9 @@ const BulkBankEntryForm = ({ selectedTransactions }: { selectedTransactions: Unr
         call({
             bank_transactions: selectedTransactions.map(transaction => transaction.name),
             account: data.account
-        }).then(({ message }) => {
+        }).then(({ message: booked }) => {
+            //// Neoffice — our server answers the name of the entry and the entry apart
+            const message = booked.map((item) => ({ transaction: item.transaction, journal_entry: item.journal_entry_doc }))
 
             addToActionLog({
                 type: 'bank_entry',
@@ -140,16 +175,20 @@ interface BankEntryFormData extends Pick<JournalEntry, 'voucher_type' | 'cheque_
 }
 
 
-const BankEntryForm = ({ selectedTransaction }: { selectedTransaction: UnreconciledTransaction }) => {
+//// Neoffice — `draft`: the entry of a scanned ticket that this bank line pays
+const BankEntryForm = ({ selectedTransaction, draft }: { selectedTransaction: UnreconciledTransaction, draft?: DraftCompletion }) => {
 
     const selectedBankAccount = useAtomValue(selectedBankAccountAtom)
 
     const { data: rule } = useGetRuleForTransaction(selectedTransaction)
 
     const setIsOpen = useSetAtom(bankRecRecordJournalEntryModalAtom)
+    //// Neoffice — added: the window closed from here forgets the draft entry too
+    const setCompleting = useSetAtom(bankRecDraftCompletionAtom)
 
     const onClose = () => {
         setIsOpen(false)
+        setCompleting(null) //// Neoffice — see above
     }
 
     const isWithdrawal = (selectedTransaction.withdrawal && selectedTransaction.withdrawal > 0) ? true : false
@@ -242,20 +281,36 @@ const BankEntryForm = ({ selectedTransaction }: { selectedTransaction: Unreconci
 
     }, [rule, selectedTransaction, selectedBankAccount])
 
+    //// Neoffice — added: for a ticket, the bank row, the rows of its entry and the row of the difference
+    const draftAccounts = useMemo(() => draft
+        // a row without a party comes with null, which would leave the list of party types without its placeholder
+        ? [defaultAccounts[0], ...draft.entries, ...(draft.difference_entry ? [draft.difference_entry] : [])].map(row => ({ ...row, party_type: row.party_type ?? '' }))
+        : null, [draft, defaultAccounts])
+
     const form = useForm<BankEntryFormData>({
         defaultValues: {
-            voucher_type: selectedBankAccount?.is_credit_card ? 'Credit Card Entry' : 'Bank Entry',
-            cheque_date: selectedTransaction.date,
+            //// Neoffice — a ticket keeps its own type, reference, remark and date (as the reference date); the entry takes the date
+            //// of the bank line, the value date: a card is debited one or two days after the ticket.
+            voucher_type: (draft?.voucher_type as JournalEntry['voucher_type'] | undefined) ?? (selectedBankAccount?.is_credit_card ? 'Credit Card Entry' : 'Bank Entry'),
+            cheque_date: draft?.cheque_date || selectedTransaction.date,
             posting_date: selectedTransaction.date,
-            cheque_no: (selectedTransaction.reference_number || selectedTransaction.description || '').slice(0, 140),
-            user_remark: selectedTransaction.description,
-            entries: defaultAccounts,
+            cheque_no: (draft?.cheque_no || selectedTransaction.reference_number || selectedTransaction.description || '').slice(0, 140), //// Neoffice — idem
+            user_remark: draft ? (draft.user_remark ?? '') : selectedTransaction.description, //// Neoffice — idem
+            entries: (draftAccounts ?? defaultAccounts) as JournalEntry['accounts'], //// Neoffice — idem
         }
     })
 
     const onReconcile = useRefreshUnreconciledTransactions()
 
-    const { call: createBankEntry, loading, error, isCompleted } = useFrappePostCall<{ message: { transaction: BankTransaction, journal_entry: JournalEntry } }>('erpnext.accounts.doctype.bank_reconciliation_tool.bank_reconciliation_tool.create_bank_entry_and_reconcile')
+    //// Neoffice — our methods: the entry is shown first (nothing saved) with the VAT taken out of each amount, then booked. The
+    //// entry of a ticket is not made anew: the SAME one is rewritten and submitted, so it stays linked to its scan.
+    const [preview, setPreview] = useState<JournalEntryPreviewData | null>(null)
+    const [vatDisabled, setVatDisabled] = useState(false)
+    const [keepOpen, setKeepOpen] = useState(false)
+    const { call: previewBankEntry, loading: previewLoading, error: previewError } = useFrappePostCall<{ message: JournalEntryPreviewData }>(neofficeApi('bank_reconciliation.preview_bank_entry_with_vat'))
+    const { call: createBankEntry, loading: submitLoading, error: submitError, isCompleted, reset: resetSubmit } = useFrappePostCall<{ message: BookedEntry }>(
+        neofficeApi(draft ? 'bank_reconciliation.complete_draft_je_and_reconcile' : 'bank_reconciliation.create_bank_entry_and_reconcile'))
+    const loading = previewLoading || submitLoading
 
     const setBankRecUnreconcileModalAtom = useSetAtom(bankRecUnreconcileModalAtom)
     const addToActionLog = useUpdateActionLog()
@@ -267,12 +322,58 @@ const BankEntryForm = ({ selectedTransaction }: { selectedTransaction: Unreconci
 
     const [files, setFiles] = useState<File[]>([])
 
+    //// Neoffice — added: the form asks what will be booked; the switch of the VAT asks again at once, a stale answer would be
+    //// worse than none. The amounts are always read as gross (VAT included).
+    const onPreview = (data: BankEntryFormData, withoutVat = vatDisabled) => {
+        if (loading) return
+        previewBankEntry({
+            bank_transaction_name: selectedTransaction.name,
+            ...data,
+            is_vat_excluded: false,
+            disable_vat_calculation: withoutVat,
+            ...(draft ? { keep_open: keepOpen } : {}),
+        }).then(({ message }) => setPreview(message)).catch(console.error)
+    }
+
+    const onVatToggle = () => {
+        setVatDisabled(!vatDisabled)
+        onPreview(form.getValues(), !vatDisabled)
+    }
+
+    const onEdit = () => {
+        setPreview(null)
+        resetSubmit()
+    }
+
+    //// Neoffice — added: "leave the rest open" takes the row of the difference away (the bank row then follows the rest), and
+    //// puts it back when it is unticked.
+    const onKeepOpenChange = (keep: boolean) => {
+        setKeepOpen(keep)
+        if (!draft?.difference_entry) return
+        const rows = form.getValues('entries')
+        const last = draft.entries.length + 1
+        if (keep && rows.length > last) {
+            form.setValue('entries', rows.slice(0, last))
+        } else if (!keep && rows.length <= last) {
+            form.setValue('entries', [...rows, draft.difference_entry as JournalEntryAccount])
+        }
+    }
+
     const onSubmit = (data: BankEntryFormData) => {
+
+        //// Neoffice — the key can be pressed twice: one entry for one confirmation
+        if (loading) return
 
         createBankEntry({
             bank_transaction_name: selectedTransaction.name,
-            ...data
-        }).then(async ({ message }) => {
+            ...data,
+            //// Neoffice — what the preview was asked with; the draft entry to rewrite, when there is one
+            is_vat_excluded: false,
+            disable_vat_calculation: vatDisabled,
+            ...(draft ? { journal_entry_name: draft.journal_entry, keep_open: keepOpen } : {}),
+        }).then(async ({ message: booked }) => {
+            //// Neoffice — our server answers the name of the entry and the entry apart
+            const message = { transaction: booked.transaction, journal_entry: booked.journal_entry_doc }
 
             addToActionLog({
                 type: 'bank_entry',
@@ -336,12 +437,18 @@ const BankEntryForm = ({ selectedTransaction }: { selectedTransaction: Unreconci
         }).then(() => {
             onReconcile(selectedTransaction)
             onClose()
-        })
+        //// Neoffice — a refusal is shown in the preview by its banner; it was an unhandled rejection
+        }).catch(console.error)
     }
 
 
     useHotkeys('meta+s', () => {
-        form.handleSubmit(onSubmit)()
+        //// Neoffice — the form asks for the preview, the preview books
+        if (preview) {
+            if (preview.is_balanced) onSubmit(form.getValues())
+        } else if (!draft || draft.can_complete) {
+            form.handleSubmit((data) => onPreview(data))()
+        }
     }, {
         enabled: true,
         preventDefault: true,
@@ -352,10 +459,24 @@ const BankEntryForm = ({ selectedTransaction }: { selectedTransaction: Unreconci
         return <FileUploadBanner uploadProgress={uploadProgress} />
     }
 
+    //// Neoffice — added: what will be booked, before it is
+    if (preview) {
+        return <JournalEntryPreview
+            preview={preview}
+            files={files}
+            vatDisabled={vatDisabled}
+            loading={loading}
+            error={submitError ?? previewError}
+            onVatToggle={onVatToggle}
+            onEdit={onEdit}
+            onConfirm={() => onSubmit(form.getValues())} />
+    }
+
     return <Form {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit)}>
+        {/* //// Neoffice — the form is sent to the preview, which books */}
+        <form onSubmit={form.handleSubmit((data) => onPreview(data))}>
             <div className='flex flex-col gap-4'>
-                {error && <ErrorBanner error={error} />}
+                {previewError && <ErrorBanner error={previewError} />}
                 <div className='grid grid-cols-2 gap-4'>
                     <SelectedTransactionDetails transaction={selectedTransaction} />
 
@@ -384,6 +505,9 @@ const BankEntryForm = ({ selectedTransaction }: { selectedTransaction: Unreconci
                     </div>
                 </div>
 
+                {/* //// Neoffice — added: the bank against the ticket, in one line */}
+                {draft && <DraftCompletionNotice draft={draft} bankDate={selectedTransaction.date} keepOpen={keepOpen} onKeepOpenChange={onKeepOpenChange} />}
+
                 <div>
                     <Entries company={selectedTransaction.company ?? ''} isWithdrawal={isWithdrawal} currency={selectedTransaction.currency ?? getCompanyCurrency(selectedTransaction.company ?? '')} />
                 </div>
@@ -398,6 +522,8 @@ const BankEntryForm = ({ selectedTransaction }: { selectedTransaction: Unreconci
                             className="flex flex-col gap-2"
                         >
                             <Label>{_("Attachments")}</Label>
+                            {/* //// Neoffice — added: the documents the ticket already carries */}
+                            {draft && <DraftAttachments draft={draft} />}
                             <FileDropzone files={files} setFiles={setFiles} />
                         </div>
                     </div>
@@ -407,7 +533,8 @@ const BankEntryForm = ({ selectedTransaction }: { selectedTransaction: Unreconci
                     <DialogClose asChild>
                         <Button size='md' variant={'outline'} disabled={loading}>{_("Cancel")}</Button>
                     </DialogClose>
-                    <Button size='md' type='submit' disabled={loading}>{_("Submit")}</Button>
+                    {/* //// Neoffice — "Preview", not "Submit": nothing is booked by this button */}
+                    <Button size='md' type='submit' disabled={loading || (!!draft && !draft.can_complete)}>{loading ? _("Loading...") : _("Preview")}</Button>
                 </DialogFooter>
             </div>
         </form>
@@ -553,21 +680,24 @@ const Entries = ({ company, isWithdrawal, currency }: { company: string, isWithd
 
 
     return <div className="flex flex-col gap-2">
-        <Table>
+        {/* //// Neoffice — fixed columns: with automatic ones a long account name pushed the debit and the credit out of the
+            //// window. The widths below add up to the table, and each control fills its cell. */}
+        <Table className="table-fixed min-w-[900px]">
             <TableHeader>
                 <TableRow>
-                    <TableHead><Checkbox
+                    {/* //// Neoffice — w-10: a width of ours */}
+                    <TableHead className="w-10"><Checkbox
                         disabled={fields.length === 0}
                         // Make this accessible to screen readers
                         aria-label={_("Select all")}
                         checked={selectedRows.length > 0 && selectedRows.length === fields.length}
                         onCheckedChange={onSelectAll} /></TableHead>
-                    <TableHead>{_("Party")}</TableHead>
-                    <TableHead>{_("Account")}</TableHead>
-                    <TableHead>{_("Cost Center")}</TableHead>
-                    <TableHead>{_("Remarks")}</TableHead>
-                    <TableHead className="text-end">{_("Debit")}</TableHead>
-                    <TableHead className="text-end">{_("Credit")}</TableHead>
+                    <TableHead className="w-[24%]">{_("Party")}</TableHead>{/* //// Neoffice — widths of ours */}
+                    <TableHead className="w-[20%]">{_("Account")}</TableHead>
+                    <TableHead className="w-[14%]">{_("Cost Center")}</TableHead>
+                    <TableHead className="w-[14%]">{_("Remarks")}</TableHead>
+                    <TableHead className="w-[14%] text-end">{_("Debit")}</TableHead>
+                    <TableHead className="w-[14%] text-end">{_("Credit")}</TableHead>
                 </TableRow>
             </TableHeader>
             <TableBody>
@@ -613,7 +743,7 @@ const Entries = ({ company, isWithdrawal, currency }: { company: string, isWithd
                                         onAccountChange(event.target.value, index)
                                     }
                                 }}
-                                buttonClassName="min-w-64"
+                                buttonClassName="w-full" //// Neoffice — the control fills its cell
                                 readOnly={index === 0}
                                 isRequired
                                 hideLabel
@@ -625,7 +755,7 @@ const Entries = ({ company, isWithdrawal, currency }: { company: string, isWithd
                                 name={`entries.${index}.cost_center`}
                                 label={_("Cost Center")}
                                 filters={[["company", "=", company], ["is_group", "=", 0], ["disabled", "=", 0]]}
-                                buttonClassName="min-w-48"
+                                buttonClassName="w-full" //// Neoffice — the control fills its cell
                                 readOnly={index === 0}
                                 hideLabel
                             />
@@ -637,7 +767,7 @@ const Entries = ({ company, isWithdrawal, currency }: { company: string, isWithd
                                 readOnly={index === 0}
                                 inputProps={{
                                     placeholder: _("e.g. Bank Charges"),
-                                    className: 'min-w-64',
+                                    className: 'w-full', //// Neoffice — the control fills its cell
                                     readOnly: index === 0
                                 }}
                                 hideLabel
@@ -712,7 +842,7 @@ const PartyField = ({ index, onChange, readOnly }: { index: number, onChange: (v
             isRequired
             inputProps={{
                 disabled: true,
-                className: 'rounded-s-none border-s-0 min-w-64'
+                className: 'rounded-s-none border-s-0 w-full' //// Neoffice — w-full: the control fills its cell
             }}
             hideLabel
         />
@@ -728,7 +858,7 @@ const PartyField = ({ index, onChange, readOnly }: { index: number, onChange: (v
         }}
         hideLabel
         readOnly={readOnly}
-        buttonClassName="rounded-s-none border-s-0 min-w-64"
+        buttonClassName="rounded-s-none border-s-0 w-full" //// Neoffice — w-full: the control fills its cell
         doctype={party_type}
 
     />

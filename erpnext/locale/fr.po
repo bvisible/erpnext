@@ -91688,3 +91688,7 @@ msgstr "Facteur de conversion manquant"
 #: banking/src/components/features/BankReconciliation/BankTransactionUnreconcileModalBody.tsx
 msgid "The following documents will be cancelled:"
 msgstr "Les documents suivants seront annulés :"
+
+#: banking/src/components/features/StatementImports/StatementImportsPanel.tsx
+msgid "Import a CSV or Excel file"
+msgstr "Importer un fichier CSV ou Excel"

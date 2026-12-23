@@ -3,14 +3,15 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import _ from '@/lib/translate'
 import { FilterIcon } from 'lucide-react'
-import { bankRecMatchFilters } from './bankRecAtoms'
-import { useAtom } from 'jotai'
+//// Neoffice — added: the switch for the draft Journal Entries (useAtomValue, bankRecIncludeDraftJE)
+import { bankRecIncludeDraftJE, bankRecMatchFilters } from './bankRecAtoms'
+import { useAtom, useAtomValue } from 'jotai'
 import { Switch } from '@/components/ui/switch'
 import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
 import { useFrappeGetCall } from 'frappe-react-sdk'
 import { scrub } from '@/lib/frappe'
-import { useMemo } from 'react'
+import { Fragment, useMemo } from 'react' //// Neoffice — Fragment: the switch below a row
 
 const MatchFilters = () => {
     return (
@@ -65,10 +66,17 @@ const MatchFiltersContent = () => {
         }
     }, [data])
 
+    //// Neoffice — the drafts only make sense when Journal Entry is among the document types
+    const showDraftOption = useAtomValue(bankRecMatchFilters).includes('journal_entry')
+
     return (
         <div className="flex flex-col gap-4">
             {doctypes.map((doctype) => (
-                <ToggleSwitch key={doctype.id} label={doctype.label} id={doctype.id} />
+                //// Neoffice — the type of document in the language of the person (its raw name upstream), and Include Drafts under Journal Entry
+                <Fragment key={doctype.id}>
+                    <ToggleSwitch label={_(doctype.label)} id={doctype.id} />
+                    {doctype.id === 'journal_entry' && showDraftOption && <IncludeDraftToggle />}
+                </Fragment>
             ))}
         </div>
     )
@@ -87,6 +95,17 @@ const ToggleSwitch = ({ label, id }: { label: string, id: string }) => {
             }
         }} />
         <Label htmlFor={id}>{label}</Label>
+    </div>
+}
+
+//// Neoffice — added: drives bankRecIncludeDraftJE, which utils.ts passes to our get_linked_payments
+const IncludeDraftToggle = () => {
+
+    const [includeDraft, setIncludeDraft] = useAtom(bankRecIncludeDraftJE)
+
+    return <div className="flex items-center space-x-2 ps-4">
+        <Switch id="include_draft_je" checked={includeDraft} onCheckedChange={setIncludeDraft} />
+        <Label htmlFor="include_draft_je" className="text-ink-gray-5">{_("Include Drafts")}</Label>
     </div>
 }
 

@@ -3,7 +3,7 @@ import { GetStatementDetailsResponse } from '../import_utils'
 import { flt, formatCurrency } from '@/lib/numbers'
 import { formatDate } from '@/lib/date'
 import { bankRecDateAtom } from '../../BankReconciliation/bankRecAtoms'
-import { AlertCircleIcon, ChevronLeftIcon, ChevronRightIcon, ExternalLinkIcon, InfoIcon, Loader2Icon } from 'lucide-react'
+import { AlertCircleIcon, ChevronLeftIcon, ChevronRightIcon, ExternalLinkIcon, Loader2Icon } from 'lucide-react' //// Neoffice — InfoIcon is no longer used here
 import { H2, H3, Paragraph } from '@/components/ui/typography'
 import { FileTypeIcon } from '@/components/ui/file-dropzone'
 import { getFileExtension } from '@/lib/file'
@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useFrappeEventListener, useFrappePostCall } from 'frappe-react-sdk'
 import { toast } from 'sonner'
+import InfoHint, { MANUAL } from '@/components/features/StatementImports/InfoHint' //// Neoffice — in place of the bare « i »
 import ErrorBanner from '@/components/ui/error-banner'
 import { Link, useNavigate } from 'react-router'
 import { useMemo, useState } from 'react'
@@ -195,12 +196,10 @@ const StatementDetails = ({ data }: Props) => {
                         <TableRow>
                             <TableHead>
                                 <div className='flex items-center gap-2'>
-                                    {_("Detected Amount Format")} <Tooltip>
-                                        <TooltipTrigger><InfoIcon size={16} /></TooltipTrigger>
-                                        <TooltipContent>
-                                            {_("The amount format detected in the statement file. This is used to parse the deposit and withdrawal values from each row.")}
-                                        </TooltipContent>
-                                    </Tooltip>
+                                    {_("Detected Amount Format")} {/* //// Neoffice — the bare « i » is the lightbulb of the other screens, with the page of the manual (Daniel, 11.11) */}
+                                    <InfoHint small side="bottom" href={MANUAL.importStatement}>
+                                        {_("The amount format detected in the statement file. This is used to parse the deposit and withdrawal values from each row.")}
+                                    </InfoHint>
                                 </div>
                             </TableHead>
                             <TableCell>{data.doc.detected_amount_format}</TableCell>
@@ -209,17 +208,15 @@ const StatementDetails = ({ data }: Props) => {
                             <TableHead>
                                 <div className='flex items-center gap-2'>
                                     {_("Detected Date Format")}
-                                    <Tooltip>
-                                        <TooltipTrigger><InfoIcon size={16} /></TooltipTrigger>
-                                        <TooltipContent>
-                                            {_("The date format detected in the statement file. This is used to parse the date values.")}
-                                        </TooltipContent>
-                                    </Tooltip>
+                                    {/* //// Neoffice — the bare « i » is the lightbulb of the other screens, with the page of the manual (Daniel, 11.11) */}
+                                    <InfoHint small side="bottom" href={MANUAL.importStatement}>
+                                        {_("The date format detected in the statement file. This is used to parse the date values.")}
+                                    </InfoHint>
                                 </div>
                             </TableHead>
                             <TableCell>
-                                {dateFormat || data.date_format} (e.g.{" "}
-                                {formatDate(new Date(), dateFormat || "YYYY-MM-DD")})
+                                {/* //// Neoffice — « (e.g. » was written in English outside the dictionary upstream */}
+                                {_("{0} (e.g. {1})", [dateFormat || data.date_format, formatDate(new Date(), dateFormat || "YYYY-MM-DD")])}
                             </TableCell>
                         </TableRow>
                     </TableBody>

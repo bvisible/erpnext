@@ -1,5 +1,11 @@
-import BankAccountBalancePanel from "@/components/features/BankReconciliation/BankBalance"
-import BankPicker from "@/components/features/BankReconciliation/BankPicker"
+//// Neoffice — the head of the page is ours: the bank in one selector, the figures on one line under it (upstream: BankPicker, a row of
+//// cards, and BankAccountBalancePanel, six rows beside them). What matters is the list below (Daniel, 11.11).
+import BankSelect from "@/components/features/BankReconciliation/BankSelect"
+import NoBankSelected from "@/components/features/BankReconciliation/NoBankSelected"
+import BalanceStrip from "@/components/features/BankReconciliation/BalanceStrip"
+import FavoriteStar from "@/components/features/BankReconciliation/FavoriteStar"
+import FullPageButton, { FULL_PAGE_TAB_PARAM } from "@/components/features/BankReconciliation/FullPageButton"
+import ReportsMenu from "@/components/features/BankReconciliation/ReportsMenu"
 import BankRecDateFilter from "@/components/features/BankReconciliation/BankRecDateFilter"
 import BankTransactionUnreconcileModal from "@/components/features/BankReconciliation/BankTransactionUnreconcileModal"
 import CompanySelector from "@/components/features/BankReconciliation/CompanySelector"
@@ -9,13 +15,13 @@ import ActionLog from "@/components/features/ActionLog/ActionLog"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import _ from "@/lib/translate"
-import { lazy, Suspense } from "react"
-import { AlertTriangleIcon, CheckCircleIcon, HomeIcon, LandmarkIcon, ListIcon, Loader2Icon, ScrollTextIcon, ShuffleIcon } from "lucide-react"
-import { Breadcrumb, BreadcrumbItem, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb"
+//// Neoffice — useEffect: the tab the page is asked to open on. The icons of the reports and the breadcrumb are gone with them (below)
+import { lazy, Suspense, useEffect } from "react"
+import { FileInputIcon, LandmarkIcon, ListIcon, Loader2Icon, ShuffleIcon } from "lucide-react"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Button } from "@/components/ui/button"
-import { useAtomValue } from "jotai"
-import { selectedBankAccountAtom } from "@/components/features/BankReconciliation/bankRecAtoms"
+import { useAtom, useAtomValue } from "jotai" //// Neoffice — the tab is an atom
+import { bankRecTabAtom, selectedBankAccountAtom } from "@/components/features/BankReconciliation/bankRecAtoms" //// Neoffice — idem
 //// Neoffice — added: framed in a tab of the desk, the tab already says where the person is
 import { EMBEDDED } from "@/lib/embedded"
 
@@ -23,46 +29,46 @@ const BankReconciliationStatement = lazy(() => import('@/components/features/Ban
 const BankTransactions = lazy(() => import('@/components/features/BankReconciliation/BankTransactionList'))
 const BankClearanceSummary = lazy(() => import('@/components/features/BankReconciliation/BankClearanceSummary'))
 const IncorrectlyClearedEntries = lazy(() => import('@/components/features/BankReconciliation/IncorrectlyClearedEntries'))
+//// Neoffice — added: every bank file that came in, and what became of each of its lines
+const StatementImportsPanel = lazy(() => import('@/components/features/StatementImports/StatementImportsPanel'))
 
-const BankReconciliation = () => {
+//// Neoffice — added: the tabs of this page, which its address may name (/banking?tab=…, from the « whole page » icon)
+const TABS = ["Match and Reconcile", "Bank Files", "Bank Transactions", "Bank Reconciliation Statement", "Bank Clearance Summary", "Incorrectly Cleared Entries"]
+
+//// Neoffice — initialTab: /banking/statement-imports opens on the bank files. The tab is an atom, so that a card of the bank files can
+//// take the person to the reconciliation tab.
+const BankReconciliation = ({ initialTab }: { initialTab?: string }) => {
+
+    const [, setTab] = useAtom(bankRecTabAtom)
+    useEffect(() => {
+        const asked = new URLSearchParams(window.location.search).get(FULL_PAGE_TAB_PARAM)
+        const wanted = initialTab ?? (asked && TABS.includes(asked) ? asked : null)
+        if (wanted) setTab(wanted)
+    }, [initialTab, setTab])
 
     return (
         <div>
             {/* The page owns the viewport height and the tabs/lists below fill what's left, so
                 the virtualizers size themselves from layout instead of a measured pixel value. */}
             <div className="px-2 pt-1 flex-col gap-4 md:flex hidden h-dvh">
-                <div className="flex flex-col gap-4 shrink-0">
-                    <div className="flex justify-between shrink-0">
-                        <div className="flex items-center gap-6">
-                            {/* //// Neoffice — not in a frame (see the import) */}
-                            {!EMBEDDED && <Breadcrumb>
-                                <BreadcrumbList>
-                                    <BreadcrumbItem>
-                                        <a href="/desk" className="text-ink-gray-7">
-                                            <HomeIcon size={16} />
-                                        </a>
-                                    </BreadcrumbItem>
-                                    <BreadcrumbSeparator />
-                                    <BreadcrumbItem>
-                                        <BreadcrumbPage>
-                                            <div className="flex gap-1 items-center">
-                                                {_("Banking")}
-                                            </div>
-
-                                        </BreadcrumbPage>
-                                    </BreadcrumbItem>
-                                </BreadcrumbList>
-                            </Breadcrumb>}{/* //// Neoffice — not in a frame */}
-                            <CompanySelector />
-                        </div>
-                        <div className="flex items-center gap-2">
+                {/* //// Neoffice — the head: the bank at the left of the tools, the figures under it. No breadcrumb and no title: the page is named
+                    by the tab of the desk or by the menu (Daniel, 11.11: « dans la vue agrandie, enlève le titre »). The rules are in the
+                    settings of ERPNext's screen, so they have no button of their own any more. */}
+                <div className="flex shrink-0 flex-col gap-3 pt-1">
+                    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                        <BankSelect />
+                        <div className="ms-auto flex flex-wrap items-center justify-end gap-2">
+                            {!EMBEDDED && <FavoriteStar />}
                             <TooltipProvider>
                                 <Settings />
                                 <ActionLog />
                             </TooltipProvider>
+                            <CompanySelector />{/* //// Neoffice — no divider */}
                             <BankRecDateFilter />
+                            <FullPageButton />{/* //// Neoffice — added */}
                         </div>
                     </div>
+                    <BalanceStrip />{/* //// Neoffice — added */}
                 </div>
                 <BankRecWorkspace />
                 <BankTransactionUnreconcileModal />
@@ -97,30 +103,27 @@ const BankReconciliation = () => {
 const BankRecWorkspace = () => {
     const selectedBankAccount = useAtomValue(selectedBankAccountAtom)
 
-    return <Tabs defaultValue="Match and Reconcile" className="min-h-0 flex-1 gap-4">
-        {/* Picker + tab strip stack on the left, balance panel beside them - the tab strip
-            fills height the panel needs anyway, so it costs no row of its own. The picker
-            scrolls horizontally (`min-w-0` lets it shrink so its overflow-x engages) while
-            the panel stays put, so the figures never scroll away. */}
-        {/* No gap here: the panel's own `border-s ps-4` supplies the separation, and a gap
-            would leave dead space the picker's edge fade can't reach. */}
-        <div className="flex shrink-0 items-stretch">
-            {/* //// Neoffice — `@container` and the classes of TabsList: our menu takes 280px and the French names are longer
-                than the English ones, so the last tab was drawn over the balances. In a narrow room the icons go first, then the
-                gaps, then the row scrolls. */}
-            <div className="@container flex min-w-0 flex-1 flex-col justify-between gap-3">
-                <BankPicker />
-                {/* //// Neoffice — see above */}
-                {selectedBankAccount && <TabsList className="scroll-fade-x overflow-x-auto overflow-y-hidden @max-4xl:gap-5! @max-4xl:[&_svg]:hidden @max-[52rem]:gap-4! @max-[52rem]:*:text-sm!">
-                    <TabsTrigger value="Match and Reconcile"><ShuffleIcon /> {_("Match and Reconcile")}</TabsTrigger>
-                    <TabsTrigger value="Bank Reconciliation Statement"><ScrollTextIcon /> {_("Reconciliation Statement")}</TabsTrigger>
-                    <TabsTrigger value="Bank Transactions"><ListIcon />{_("Transactions")}</TabsTrigger>
-                    <TabsTrigger value="Bank Clearance Summary"><CheckCircleIcon />{_("Clearance Summary")}</TabsTrigger>
-                    <TabsTrigger value="Incorrectly Cleared Entries"><AlertTriangleIcon /> {_("Incorrectly Cleared")}</TabsTrigger>
-                </TabsList>}
-            </div>
-            {selectedBankAccount && <BankAccountBalancePanel />}
-        </div>
+    //// Neoffice — the tab is an atom (see above). One strip of tabs: the bank files are ours, and the three reports, read from time to time,
+    //// are behind one menu, so that the strip fits beside our menu (upstream: five tabs, over the picker and beside the balances).
+    const [tab, setTab] = useAtom(bankRecTabAtom)
+
+    return <Tabs value={tab} onValueChange={setTab} className="min-h-0 flex-1 gap-3">
+        {/* //// Neoffice — added: the page says what is missing instead of staying blank */}
+        {!selectedBankAccount && <NoBankSelected />}
+        {selectedBankAccount && <TabsList className="shrink-0">
+            <TabsTrigger value="Match and Reconcile"><ShuffleIcon /> {_("Match and Reconcile")}</TabsTrigger>
+            <TabsTrigger value="Bank Files"><FileInputIcon /> {_("Bank Files")}</TabsTrigger>
+            <TabsTrigger value="Bank Transactions"><ListIcon />{_("Transactions")}</TabsTrigger>
+            <ReportsMenu
+                reports={[
+                    { value: "Bank Reconciliation Statement", label: _("Reconciliation Statement") },
+                    { value: "Bank Clearance Summary", label: _("Clearance Summary") },
+                    { value: "Incorrectly Cleared Entries", label: _("Incorrectly Cleared") },
+                ]}
+                value={tab}
+                onSelect={setTab}
+            />
+        </TabsList>}
 
         {selectedBankAccount && <>
             <TabsContent value="Match and Reconcile" className="flex min-h-0 flex-col">
@@ -131,6 +134,10 @@ const BankRecWorkspace = () => {
                     <Loader2Icon className="size-6 animate-spin text-muted-foreground" />
                 </div>
             }>
+                {/* //// Neoffice — added */}
+                <TabsContent value="Bank Files" className="min-h-0 overflow-y-auto">
+                    <StatementImportsPanel />
+                </TabsContent>
                 <TabsContent value="Bank Reconciliation Statement" className="flex min-h-0 flex-col">
                     <BankReconciliationStatement />
                 </TabsContent>

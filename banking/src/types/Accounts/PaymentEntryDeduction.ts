@@ -20,4 +20,12 @@ export interface PaymentEntryDeduction{
 	is_exchange_gain_loss?: 0 | 1
 	/**	Description : Small Text	*/
 	description?: string
+	//// Neoffice — added: marks of the screen alone, never saved. calculate_deductions_with_vat (ours) says which row is the VAT it
+	//// took out and which row it was taken from.
+	/** This row is the VAT taken out of another one */
+	_is_vat_line?: boolean
+	/** The VAT of this row was taken out */
+	_is_base_for_vat?: boolean
+	/** The account whose row the VAT comes from */
+	_source_account?: string
 }

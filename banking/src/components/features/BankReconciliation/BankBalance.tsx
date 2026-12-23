@@ -295,7 +295,8 @@ const ReconciledRow = () => {
     </div>
 }
 
-const ClosingBalanceForm = ({ defaultBalance, date, bankAccount, onClose }: { defaultBalance: number, date: string, bankAccount: SelectedBank | null, onClose: VoidFunction }) => {
+//// Neoffice — exported: the strip of figures at the top of our page opens the same form (BalanceStrip.tsx)
+export const ClosingBalanceForm = ({ defaultBalance, date, bankAccount, onClose }: { defaultBalance: number, date: string, bankAccount: SelectedBank | null, onClose: VoidFunction }) => {
 
     const { mutate } = useSWRConfig()
 

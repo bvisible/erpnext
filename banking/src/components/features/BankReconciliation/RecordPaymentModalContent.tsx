@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button"
 import SelectedTransactionDetails from "./SelectedTransactionDetails"
 import { AccountFormField, CurrencyFormField, DataField, DateField, LinkFormField, PartyTypeFormField, SmallTextField } from "@/components/ui/form-elements"
 import { Form } from "@/components/ui/form"
-import { ChangeEvent, useCallback, useContext, useEffect, useMemo, useState } from "react"
+import { ChangeEvent, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react" //// Neoffice — the hooks of our deductions added
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Checkbox } from "@/components/ui/checkbox"
 import { AlertCircleIcon, Plus, Trash2 } from "lucide-react"
@@ -37,6 +37,10 @@ import { FileDropzone } from "@/components/ui/file-dropzone"
 import { BankTransaction } from "@/types/Accounts/BankTransaction"
 import FileUploadBanner from "@/components/common/FileUploadBanner"
 import { useHotkeys } from "react-hotkeys-hook"
+//// Neoffice — the window opened from a payment gap, and the VAT of the charges
+import { usePaymentPrefill, usePrefill } from "./usePaymentPrefill"
+import { useDeductionVat, VatDeductionRow } from "./deductionVat"
+
 const RecordPaymentModalContent = () => {
 
     const selectedBankAccount = useAtomValue(selectedBankAccountAtom)
@@ -261,6 +265,9 @@ const PaymentEntryForm = ({ selectedTransaction, selectedBankAccount }: { select
 
     const { data: rule } = useGetRuleForTransaction(selectedTransaction)
 
+    //// Neoffice — added: the party (and the invoice) of the card this window was opened from
+    const prefill = usePrefill()
+
     const isWithdrawal = (selectedTransaction.withdrawal && selectedTransaction.withdrawal > 0) ? true : false
 
     const form = useForm<PaymentEntry>({
@@ -269,8 +276,9 @@ const PaymentEntryForm = ({ selectedTransaction, selectedBankAccount }: { select
             bank_account: selectedTransaction.bank_account,
             company: selectedTransaction?.company,
             // If the money is paid, it's usually to a supplier. If it's received, it's usually from a customer
-            party_type: rule?.party_type ?? (isWithdrawal ? 'Supplier' : 'Customer'),
-            party: rule?.party ?? '',
+            //// Neoffice — the party of the card first, when there is one
+            party_type: prefill?.party_type ?? rule?.party_type ?? (isWithdrawal ? 'Supplier' : 'Customer'),
+            party: prefill?.party ?? rule?.party ?? '',
             // If the transaction is a withdrawal, set the paid from to the selected bank account
             paid_from: isWithdrawal ? selectedBankAccount.account : (rule?.account ?? ''),
             // If the transaction is a deposit, set the paid to to the selected bank account
@@ -290,14 +298,30 @@ const PaymentEntryForm = ({ selectedTransaction, selectedBankAccount }: { select
 
     const onReconcile = useRefreshUnreconciledTransactions()
 
+    //// Neoffice — added: the card's invoice allocated, its rows booked as charges
+    usePaymentPrefill(form, prefill, isWithdrawal)
+
     const setUnpaidInvoiceOpen = useSetAtom(isUnpaidInvoicesButtonOpen)
 
     useEffect(() => {
-        if (rule && rule.party && rule.party_type && rule.account) {
+        //// Neoffice — not over a form a card has already filled
+        if (!prefill && rule && rule.party && rule.party_type && rule.account) {
             setUnpaidInvoiceOpen(true)
         }
 
-    }, [rule, setUnpaidInvoiceOpen])
+    }, [rule, setUnpaidInvoiceOpen, prefill])
+
+    //// Neoffice — added: the party is what the person comes to say, so its list opens with the window (not when it is known)
+    const partyRef = useRef<HTMLDivElement>(null)
+    useEffect(() => {
+        if (form.getValues('party')) return
+        const timer = setTimeout(() => {
+            const field = partyRef.current?.querySelector('button')
+            field?.focus()
+            field?.click()
+        }, 300)
+        return () => clearTimeout(timer)
+    }, [form])
 
     const { call: createPaymentEntry, loading, error, isCompleted } = useFrappePostCall<{ message: { transaction: BankTransaction, payment_entry: PaymentEntry } }>('erpnext.accounts.doctype.bank_reconciliation_tool.bank_reconciliation_tool.create_payment_entry_and_reconcile')
 
@@ -399,14 +423,36 @@ const PaymentEntryForm = ({ selectedTransaction, selectedBankAccount }: { select
             <div className='flex flex-col gap-4'>
                 {error && <ErrorBanner error={error} />}
                 <div className='grid grid-cols-2 gap-4 items-start'>
-                    <SelectedTransactionDetails transaction={selectedTransaction} />
+                    {/* //// Neoffice — the reference and the two dates come up here, beside the bank line they are read on (they are
+                        //// at the bottom upstream): the same fields, in the order a Swiss statement is read. */}
+                    <div className='flex flex-col gap-3'>
+                        <SelectedTransactionDetails transaction={selectedTransaction} />
+                        <DataField name='reference_no' label={_("Reference")} isRequired inputProps={{ autoFocus: false }} />
+                    </div>
                     <div className='flex flex-col gap-2'>
-                        <H4 className="text-base">{isWithdrawal ? _("Paid to") : _("Received from")}</H4>
                         <div className='grid grid-cols-4 gap-4'>
-                            <div className="col-span-1">
+                            {/* //// Neoffice — the two dates, moved up here; no title above, it is in the label of the party */}
+                            <div className="col-span-2">
+                                <DateField
+                                    name='posting_date'
+                                    label={_("Posting Date")}
+                                    isRequired
+                                    inputProps={{ autoFocus: false }}
+                                />
+                            </div>
+                            <div className="col-span-2">
+                                <DateField
+                                    name='reference_date'
+                                    label={_("Reference Date")}
+                                    isRequired
+                                    inputProps={{ autoFocus: false }}
+                                />
+                            </div>
+                            <div className="col-span-2">
                                 <PartyTypeFormField
                                     name='party_type'
-                                    label={_("Party Type")}
+                                    //// Neoffice — the title of this block upstream, said in the label
+                                    label={isWithdrawal ? _("Paid to (Party Type)") : _("Received from (Party Type)")}
                                     isRequired
                                     inputProps={{
                                         triggerProps: {
@@ -419,7 +465,8 @@ const PaymentEntryForm = ({ selectedTransaction, selectedBankAccount }: { select
                                     }}
                                 />
                             </div>
-                            <div className="col-span-3">
+                            {/* //// Neoffice — ref: the field takes the cursor when no party is known */}
+                            <div className="col-span-2" ref={partyRef}>
                                 <PartyField />
                             </div>
 
@@ -450,39 +497,21 @@ const PaymentEntryForm = ({ selectedTransaction, selectedBankAccount }: { select
 
                 <Separator />
 
+                {/* //// Neoffice — the dates and the reference went up, beside the bank line */}
                 <div className="grid grid-cols-2 gap-4">
-                    <div className="flex flex-col gap-4">
-
-                        <div className="grid grid-cols-2 gap-4">
-                            <DateField
-                                name='posting_date'
-                                label={_("Posting Date")}
-                                isRequired
-                                inputProps={{ autoFocus: false }}
-                            />
-                            <DateField
-                                name='reference_date'
-                                label={_("Reference Date")}
-                                isRequired
-                                inputProps={{ autoFocus: false }}
-                            />
-                        </div>
-                        <DataField name='reference_no' label={_("Reference")} isRequired inputProps={{ autoFocus: false }} />
-                        <div
-                            data-slot="form-item"
-                            className="flex flex-col gap-2"
-                        >
-                            <Label>{_("Attachments")}</Label>
-                            <FileDropzone files={files} setFiles={setFiles} />
-                        </div>
-                    </div>
                     <SmallTextField
                         name='remarks'
                         label={_("Custom Remarks")}
                         //// Neoffice — written in English outside the dictionary upstream
                         formDescription={_("This will be auto-populated if not set.")}
                     />
-
+                    <div
+                        data-slot="form-item"
+                        className="flex flex-col gap-2"
+                    >
+                        <Label>{_("Attachments")}</Label>
+                        <FileDropzone files={files} setFiles={setFiles} />
+                    </div>
                 </div>
                 <DialogFooter>
                     <DialogClose asChild>
@@ -705,7 +734,7 @@ const InvoicesSection = ({ currency }: { currency: string }) => {
                             <a
                                 target="_blank"
                                 className="underline underline-offset-2"
-                                href={`/desk/${slug(field.reference_doctype)}/${field.reference_name}`}>{field.reference_doctype}: {field.reference_name}</a>
+                                href={`/desk/${slug(field.reference_doctype)}/${field.reference_name}`}>{/* //// Neoffice — the name of the document in the language of the person */}{_(field.reference_doctype)}: {field.reference_name}</a>
                         </TableCell>
                         <TableCell>
                             {field.bill_no ?? "-"}
@@ -903,7 +932,8 @@ const GetUnpaidInvoicesButton = ({ currency }: { currency: string }) => {
             {partyType && party && <DialogTrigger asChild>
                 <Button variant='outline' size='sm' type='button'>{/* //// Neoffice — written in English outside the dictionary upstream (as everywhere in this window) */}{_("Get Unpaid Invoices")}</Button>
             </DialogTrigger>}
-            <DialogContent className="min-w-[75vw]">
+            {/* //// Neoffice — bounded, like the window it opens over */}
+            <DialogContent className="w-[min(80vw,1000px)] sm:max-w-[min(80vw,1000px)]">
                 <DialogHeader>
                     <DialogTitle>{/* //// Neoffice — through the dictionary */}{_("Select Invoices")}</DialogTitle>
                     <DialogDescription>{_("Unpaid invoices from {0} for {1}.", [String(partyName ?? ""), String(formatCurrency(amount, currency) ?? "")])}</DialogDescription>
@@ -1072,7 +1102,7 @@ const FetchInvoicesModal = ({ currency, onClose }: { currency: string, onClose: 
                             />
                         </TableCell>
                         <TableCell>
-                            {ref.voucher_type}
+                            {/* //// Neoffice — the name of the document in the language of the person */}{_(ref.voucher_type)}
                         </TableCell>
                         <TableCell>
                             <a
@@ -1119,11 +1149,13 @@ const OtherChargesSection = ({ currency }: { currency: string }) => {
     const { setTotalAllocatedAmount } = usePaymentEntryCalculations()
     const { getValues, control } = useFormContext<PaymentEntry>()
 
-    const { fields, append, remove } = useFieldArray({
+    //// Neoffice — `replace`, not `remove`: a charge and its VAT are two rows that come and go together
+    const { fields, append, replace } = useFieldArray({
         control: control,
         name: 'deductions'
     })
-
+    const { isCalculating, onAccountChange, onAmountFocus, onAmountBlur, removeVat, removeRows } = useDeductionVat(replace, setTotalAllocatedAmount) //// Neoffice — the VAT of a charge (deductionVat.tsx)
+    const tableRef = useRef<HTMLDivElement>(null) //// Neoffice — the row just added is shown
 
     const [selectedRows, setSelectedRows] = useState<number[]>([])
 
@@ -1146,10 +1178,10 @@ const OtherChargesSection = ({ currency }: { currency: string }) => {
     }, [fields])
 
     const onRemove = useCallback(() => {
-        remove(selectedRows)
+        //// Neoffice — each row goes with its VAT
+        removeRows(selectedRows)
         setSelectedRows([])
-        setTotalAllocatedAmount()
-    }, [remove, selectedRows, setTotalAllocatedAmount])
+    }, [removeRows, selectedRows])
 
     const onAdd = () => {
 
@@ -1160,13 +1192,22 @@ const OtherChargesSection = ({ currency }: { currency: string }) => {
             amount: 0
         } as PaymentEntryDeduction)
 
-
+        //// Neoffice — added: the account is what is chosen next, its list opens
+        setTimeout(() => {
+            const accounts = tableRef.current?.querySelectorAll<HTMLButtonElement>('[data-deduction-account] button')
+            const last = accounts?.[accounts.length - 1]
+            last?.focus()
+            last?.click()
+        }, 100)
     }
 
-    return <div className="flex flex-col gap-2">
+    //// Neoffice — ref: see tableRef
+    return <div className="flex flex-col gap-2" ref={tableRef}>
         <div className="flex gap-2 items-center">
             <H4 className="text-base">{/* //// Neoffice — through the dictionary */}{_("Other Charges / Deductions")}</H4>
             <TotalDeductions currency={currency} />
+            {/* //// Neoffice — added: the VAT is cut by the server */}
+            {isCalculating && <span className="text-xs text-ink-gray-5" role="status">{_("Calculating VAT...")}</span>}
         </div>
         <Table>
             <TableHeader>
@@ -1184,7 +1225,10 @@ const OtherChargesSection = ({ currency }: { currency: string }) => {
                 </TableRow>
             </TableHeader>
             <TableBody>
-                {fields.map((field, index) => (
+                {/* //// Neoffice — the VAT cut out of a charge is the row under it, read and never typed */}
+                {fields.map((field, index) => field._is_vat_line ? (
+                    <VatDeductionRow key={field.id} row={field} currency={currency} onRemove={() => removeVat(index)} />
+                ) : (
                     <TableRow key={field.id}>
                         <TableCell>
                             <Checkbox
@@ -1195,12 +1239,14 @@ const OtherChargesSection = ({ currency }: { currency: string }) => {
                             />
                         </TableCell>
 
-                        <TableCell className="align-top">
+                        <TableCell className="align-top" data-deduction-account>{/* //// Neoffice — found by its attribute when a row is added */}
                             <AccountFormField
                                 name={`deductions.${index}.account`}
                                 label={_("Account")}
                                 rules={{
                                     required: _("Account is required"),
+                                    //// Neoffice — the VAT is cut by the rule of the account
+                                    onChange: () => onAccountChange(index)
                                 }}
                                 buttonClassName="min-w-64"
                                 isRequired
@@ -1238,7 +1284,8 @@ const OtherChargesSection = ({ currency }: { currency: string }) => {
                                 hideLabel
                             />
                         </TableCell>
-                        <TableCell className="text-end align-top">
+                        {/* //// Neoffice — the amount the field is entered with: see deductionVat */}
+                        <TableCell className="text-end align-top" onFocusCapture={() => onAmountFocus(index)}>
                             <CurrencyFormField
                                 name={`deductions.${index}.amount`}
                                 label={_("Amount")}
@@ -1246,9 +1293,9 @@ const OtherChargesSection = ({ currency }: { currency: string }) => {
                                 hideLabel
                                 currency={currency}
                                 rules={{
-                                    onChange: () => {
-                                        setTotalAllocatedAmount()
-                                    }
+                                    //// Neoffice — what is typed is gross: its VAT is cut when the field is left
+                                    onChange: () => setTotalAllocatedAmount(),
+                                    onBlur: () => onAmountBlur(index)
                                 }}
                             />
                         </TableCell>

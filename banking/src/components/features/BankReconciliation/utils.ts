@@ -1,4 +1,4 @@
-import { ActionLog, bankRecActionLog, bankRecAmountFilter, bankRecDateAtom, bankRecMatchFilters, bankRecSearchText, bankRecSelectedTransactionAtom, bankRecTransactionTypeFilter, bankRecUnreconcileModalAtom, SelectedBank, selectedBankAccountAtom } from './bankRecAtoms'
+import { ActionLog, bankRecActionLog, bankRecAmountFilter, bankRecDateAtom, bankRecImportFilterAtom, bankRecIncludeDraftJE, bankRecMatchFilters, bankRecSearchText, bankRecSelectedTransactionAtom, bankRecTransactionTypeFilter, bankRecUnreconcileModalAtom, SelectedBank, selectedBankAccountAtom } from './bankRecAtoms' //// Neoffice — the filters of ours added
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { useMemo } from 'react'
 import { SWRConfiguration, useFrappeGetCall, useFrappeGetDoc, useFrappePostCall, useSWRConfig } from 'frappe-react-sdk'
@@ -7,6 +7,9 @@ import { BankAccount } from '@/types/Accounts/BankAccount'
 import dayjs from 'dayjs'
 import { toast } from 'sonner'
 import { BANK_LOGOS } from './logos'
+//// Neoffice — added: the Swiss banks (by BIC, IBAN, then name), and the server methods only we have
+import { findSwissBank } from './swissBanks'
+import { neofficeApi } from '@/lib/neofficeApi'
 import { getErrorMessage } from '@/lib/frappe'
 import { useCurrentCompany } from '@/hooks/useCurrentCompany'
 import _ from '@/lib/translate'
@@ -72,7 +75,9 @@ export const useGetAccountClosingBalanceAsPerStatement = (swrConfig: SWRConfigur
     const dates = useAtomValue(bankRecDateAtom)
     const bankAccount = useAtomValue(selectedBankAccountAtom)
 
-    return useFrappeGetCall<{ message: { balance: number, date?: string } }>("erpnext.accounts.doctype.bank_account.bank_account.get_closing_balance_as_per_statement", {
+    //// Neoffice — ours: the file the bank sent carries its closing balance, so it is known before anybody types it. The answer also
+    //// names its source. The balance typed on this screen is still saved by ERPNext's own method.
+    return useFrappeGetCall<{ message: { balance: number, date?: string, source?: "file" | "typed" | null, statement_import?: string } }>(neofficeApi("bank_account.get_closing_balance_as_per_statement"), {
         bank_account: bankAccount?.name,
         date: dates.toDate
     }, `bank-reconciliation-account-closing-balance-as-per-statement-${bankAccount?.name}-${dates.toDate}`, {
@@ -107,7 +112,10 @@ export interface LinkedPayment {
     posting_date: string,
     party_type?: string,
     party?: string,
-    currency: string
+    currency: string,
+    //// Neoffice — two fields added: our get_linked_payments also returns DRAFT Journal Entries
+    is_draft?: number,  // 1 if draft Journal Entry, undefined otherwise
+    user_remark?: string  // what a draft shows instead of a reference number
 }
 
 export const useGetBankTransactions = () => {
@@ -122,19 +130,27 @@ export const useGetBankTransactions = () => {
 }
 
 
+//// Neoffice — added: one key for the list of vouchers, read by the list and refreshed after a partial reconciliation
+const vouchersKey = (transaction: string, dates: { fromDate: string, toDate: string }, matchFilters: string[], includeDraftJE: boolean) =>
+    `bank-reconciliation-vouchers-${transaction}-${dates.fromDate}-${dates.toDate}-${matchFilters.join(',')}-draft-${includeDraftJE}`
+
 export const useGetVouchersForTransaction = (transaction: UnreconciledTransaction) => {
 
     const dates = useAtomValue(bankRecDateAtom)
 
     const matchFilters = useAtomValue(bankRecMatchFilters)
+    //// Neoffice — added: the Include Drafts switch
+    const includeDraftJE = useAtomValue(bankRecIncludeDraftJE)
 
-    return useFrappeGetCall<{ message: LinkedPayment[] }>('erpnext.accounts.doctype.bank_reconciliation_tool.bank_reconciliation_tool.get_linked_payments', {
+    //// Neoffice — ours: it calls ERPNext's get_linked_payments and adds the draft Journal Entries. Same arguments, plus one.
+    return useFrappeGetCall<{ message: LinkedPayment[] }>(neofficeApi('bank_reconciliation.get_linked_payments'), {
         bank_transaction_name: transaction.name,
         document_types: matchFilters ?? ['payment_entry', 'journal_entry'],
         from_date: dates.fromDate,
         to_date: dates.toDate,
-        filter_by_reference_date: 0
-    }, `bank-reconciliation-vouchers-${transaction.name}-${dates.fromDate}-${dates.toDate}-${matchFilters.join(',')}`, {
+        filter_by_reference_date: 0,
+        include_draft_je: includeDraftJE ? 1 : 0 //// Neoffice — added, here and in the key below (else the switch served the previous answer)
+    }, vouchersKey(transaction.name, dates, matchFilters, includeDraftJE), {
         revalidateOnFocus: false
     })
 }
@@ -155,6 +171,9 @@ export const useRefreshUnreconciledTransactions = () => {
     const searchString = useAtomValue(bankRecSearchText)
     const typeFilter = useAtomValue(bankRecTransactionTypeFilter)
     const amountFilter = useAtomValue(bankRecAmountFilter)
+    //// Neoffice — added: the file the person comes from (the next line is the next one OF THIS FILE), and the drafts of the voucher list
+    const importFilter = useAtomValue(bankRecImportFilterAtom)
+    const includeDraftJE = useAtomValue(bankRecIncludeDraftJE)
 
     const { data: unreconciledTransactions } = useGetUnreconciledTransactions()
 
@@ -170,7 +189,7 @@ export const useRefreshUnreconciledTransactions = () => {
             mutate(`bank-reconciliation-unreconciled-transactions-${selectedBank?.name}-${dates.fromDate}-${dates.toDate}`)
             mutate(`bank-reconciliation-account-closing-balance-${selectedBank?.name}-${dates.toDate}`)
             // Update the matching vouchers for the selected transaction
-            mutate(`bank-reconciliation-vouchers-${transaction.name}-${dates.fromDate}-${dates.toDate}-${matchFilters.join(',')}`)
+            mutate(vouchersKey(transaction.name, dates, matchFilters, includeDraftJE)) //// Neoffice — the shared key
             return
         }
 
@@ -182,7 +201,9 @@ export const useRefreshUnreconciledTransactions = () => {
             includeScore: true
         }) : null
 
-        const results = getSearchResults(searchIndex, searchString, typeFilter, amountFilter.value, unreconciledTransactions?.message)
+        //// Neoffice — only the lines of the file, when the person comes from one
+        const found = getSearchResults(searchIndex, searchString, typeFilter, amountFilter.value, unreconciledTransactions?.message)
+        const results = importFilter ? found.filter((t) => importFilter.lines.includes(t.name)) : found
 
         const currentIndex = results.findIndex(t => t.name === transaction.name)
         let nextTransaction = null
@@ -280,8 +301,11 @@ export const useReconcileTransaction = () => {
 
 }
 
-interface BankAccountWithCurrency extends Pick<BankAccount, 'name' | 'bank' | 'account_name' | 'is_credit_card' | 'company' | 'account' | 'account_type' | 'account_subtype' | 'bank_account_no' | 'last_integration_date'> {
+interface BankAccountWithCurrency extends Pick<BankAccount, 'name' | 'bank' | 'account_name' | 'is_credit_card' | 'company' | 'account' | 'account_type' | 'account_subtype' | 'bank_account_no' | 'last_integration_date' | 'is_default'> { //// Neoffice — is_default added: the server sends it, BankSelect.tsx reads it
     account_currency?: string
+    //// Neoffice — added: they name a Swiss bank (swissBanks.ts)
+    bic?: string | null
+    bank_iid?: string | null
 }
 
 type BankLogoEntry = (typeof BANK_LOGOS)[number]
@@ -309,7 +333,8 @@ export const useGetBankAccounts = (onSuccess?: (data?: Omit<SelectedBank, 'logo'
 
     const company = useCurrentCompany()
 
-    const { data, isLoading, error } = useFrappeGetCall<{ message: BankAccountWithCurrency[] }>('erpnext.accounts.doctype.bank_account.bank_account.get_list', {
+    //// Neoffice — ours: ERPNext's list plus the BIC of the bank and the IID of the IBAN
+    const { data, isLoading, error } = useFrappeGetCall<{ message: BankAccountWithCurrency[] }>(neofficeApi('bank_account.get_list'), {
         company: company
     }, undefined, {
         revalidateOnFocus: false,
@@ -322,13 +347,16 @@ export const useGetBankAccounts = (onSuccess?: (data?: Omit<SelectedBank, 'logo'
     const banks = useMemo(() => {
         // Match the bank account to the logo
         const banksWithLogos = data?.message.map((bank) => {
-            const logo = findBankLogoForName(bank.bank)
+            //// Neoffice — a Swiss bank first; a symbol alone (`mark`) is no logo, it stands beside the name of the bank
+            const swiss = findSwissBank(bank)
+            const logo: BankLogoEntry | undefined = swiss ? (swiss.mark ? undefined : swiss) : findBankLogoForName(bank.bank)
             return {
                 ...bank,
                 logo: logo?.logo,
                 logoDark: logo?.logoDark,
                 darkModeInvert: logo?.darkModeInvert,
-                logoClassName: logo?.logoClassName
+                logoClassName: logo?.logoClassName,
+                logo_mark: swiss?.mark ? swiss.logo : undefined //// Neoffice — see above
             }
         }) ?? []
 

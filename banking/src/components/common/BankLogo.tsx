@@ -15,7 +15,10 @@ const BankLogo = ({ bank, className, imageClassName, iconSize = '18px', iconClas
                 'dark:invert dark:brightness-0': bank.darkModeInvert
             }, bank.logoClassName)}
         /> : <>
-            <Landmark size={iconSize} className={iconClassName} />
+            {/* //// Neoffice — the symbol of the bank in place of the generic icon, when it has no full logo */}
+            {bank?.logo_mark
+                ? <img src={`/assets/erpnext/images/bank-logos/${bank.logo_mark}`} alt="" className={cn("size-4.5 shrink-0", iconClassName)} />
+                : <Landmark size={iconSize} className={iconClassName} />}
             <H4 className={cn("text-xs -mb-0.5", {
             })}>{bank?.bank ?? ''}</H4>
         </>

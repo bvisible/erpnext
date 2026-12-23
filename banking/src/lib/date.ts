@@ -24,7 +24,7 @@ dayjs.extend(customParseFormat);
 const FRAPPE_DATE_FORMAT = "YYYY-MM-DD"
 
 //// Neoffice — added (see the imports). A language dayjs does not have keeps its English.
-const userLanguage = (): string => window?.frappe?.boot?.lang || 'en'
+export const userLanguage = (): string => window?.frappe?.boot?.lang || 'en'
 
 export const getUserDateFormat = () => {
 

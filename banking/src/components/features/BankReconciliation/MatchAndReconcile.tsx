@@ -1,7 +1,7 @@
 import { useAtom, useAtomValue, useSetAtom } from "jotai"
-import { bankRecAmountFilter, bankRecDateAtom, bankRecRecordJournalEntryModalAtom, bankRecRecordPaymentModalAtom, bankRecSelectedTransactionAtom, bankRecTransactionTypeFilter, bankRecTransferModalAtom, selectedBankAccountAtom } from "./bankRecAtoms"
+import { bankRecAmountFilter, bankRecDateAtom, bankRecDraftCompletionAtom, bankRecImportFilterAtom, bankRecTabAtom, bankRecRecordJournalEntryModalAtom, bankRecRecordPaymentModalAtom, bankRecSelectedTransactionAtom, bankRecTransactionTypeFilter, bankRecTransferModalAtom, selectedBankAccountAtom } from "./bankRecAtoms" //// Neoffice — the atoms of our cards added
 import { H4 } from "@/components/ui/typography"
-import { useMemo, useRef } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react" //// Neoffice — the hooks of our list added
 import { getCompanyCurrency } from "@/lib/company"
 import ErrorBanner from "@/components/ui/error-banner"
 import { Separator } from "@/components/ui/separator"
@@ -33,6 +33,15 @@ import { KeyboardMetaKeyIcon } from "@/components/ui/keyboard-keys"
 import { Kbd, KbdGroup } from "@/components/ui/kbd"
 import { useFrappeGetCall } from "frappe-react-sdk"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
+//// Neoffice — added: what a line left by an import needs from a person (the gap, the invoices it settles), the drafts, the bank file
+//// the lines come from, and the deposit of a statement (XML or PDF)
+import { FileEditIcon, XIcon } from "lucide-react"
+import { depositStatement } from "@/components/features/StatementImports/depositStatement"
+import GapDecisionCard from "@/components/features/StatementImports/GapDecisionCard"
+import LineInvoicesCard from "@/components/features/StatementImports/LineInvoicesCard"
+import { VOUCHERS_ANCHOR } from "@/components/features/StatementImports/MatchingVouchersHint"
+import { useLinesToDecide } from "@/components/features/StatementImports/useLinesToDecide"
+import { kindLabel } from "@/components/features/StatementImports/utils"
 import { Link } from "react-router"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { InputGroup, InputGroupAddon, InputGroupText } from "@/components/ui/input-group"
@@ -53,12 +62,14 @@ const MatchAndReconcile = () => {
 
     return <>
         <div className="flex min-h-0 flex-1 items-stretch space-x-2" >
-            <div className="flex min-h-0 flex-1 flex-col">
+            {/* //// Neoffice — min-w-0: a long reference widened this column and squeezed the other one */}
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
                 <H4 className="shrink-0 text-sm font-medium">{_("Unreconciled Transactions")}</H4>
                 <UnreconciledTransactions />
             </div>
             <Separator orientation="vertical" className="self-stretch" />
-            <div className="flex min-h-0 flex-1 flex-col px-1">
+            {/* //// Neoffice — @container and min-w-0: the three buttons at the top of this column fit its width (OptionsForSingleTransaction) */}
+            <div className="@container flex min-h-0 min-w-0 flex-1 flex-col px-1">
                 <H4 className="shrink-0 text-sm font-medium">{_("Match or Create")}</H4>
                 <VouchersSection />
             </div>
@@ -125,6 +136,55 @@ function VirtualizedListBody<T>({
     )
 }
 
+//// Neoffice — added: the same list inside a box that scrolls with what stands above it (the cards of the line). The rows are placed
+//// from the top of the list, not of the box, and the distance between the two is measured again when a card opens or grows.
+function VirtualizedListInScroller<T>({ items, getItemKey, children, estimateSize, scroller }: {
+    items: T[]
+    getItemKey: (item: T, index: number) => string | number
+    children: (item: T, index: number) => React.ReactNode
+    estimateSize: number
+    scroller: RefObject<HTMLDivElement | null>
+}) {
+    const listRef = useRef<HTMLDivElement>(null)
+    const [above, setAbove] = useState(0)
+
+    useLayoutEffect(() => {
+        const box = scroller.current
+        const list = listRef.current
+        if (!box || !list) return
+        const measure = () => setAbove(Math.round(list.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop))
+        measure()
+        const observer = new ResizeObserver(measure)
+        for (const child of Array.from(box.children)) observer.observe(child)
+        return () => observer.disconnect()
+    }, [scroller])
+
+    const rowVirtualizer = useVirtualizer({
+        count: items.length,
+        getScrollElement: () => scroller.current,
+        estimateSize: () => estimateSize,
+        overscan: 8,
+        scrollMargin: above,
+        getItemKey: (index) => String(getItemKey(items[index], index)),
+    })
+
+    return (
+        <div ref={listRef} className="relative w-full" style={{ height: rowVirtualizer.getTotalSize() }}>
+            {rowVirtualizer.getVirtualItems().map((virtualRow) => (
+                <div
+                    key={virtualRow.key}
+                    data-index={virtualRow.index}
+                    ref={rowVirtualizer.measureElement}
+                    className="absolute top-0 left-0 w-full"
+                    style={{ transform: `translateY(${virtualRow.start - above}px)` }}
+                >
+                    {children(items[virtualRow.index], virtualRow.index)}
+                </div>
+            ))}
+        </div>
+    )
+}
+
 const UnreconciledTransactions = () => {
     const bankAccount = useAtomValue(selectedBankAccountAtom)
 
@@ -143,6 +203,27 @@ const UnreconciledTransactions = () => {
 
     const [search, setSearch] = useTransactionSearch()
 
+    //// Neoffice — added: the filter « To decide », the lines of an import whose invoice was recognised but whose sum left a gap. It is
+    //// dropped with the last gap decided (nothing left to show, and its button is gone).
+    const [toDecideOnly, setToDecideOnly] = useState(false)
+    const { lines: toDecide, byBankLine: gapByBankLine } = useLinesToDecide(bankAccount?.name)
+    useEffect(() => {
+        if (toDecideOnly && toDecide.length === 0) setToDecideOnly(false)
+    }, [toDecideOnly, toDecide.length])
+
+    //// Neoffice — added: the file the person comes from (« Process the N that wait » of the bank files tab): only its lines that wait,
+    //// until the chip is cleared. Another bank account is another page, so its file is dropped (not on mount: the card sets the
+    //// filter just before this tab opens).
+    const [importFilter, setImportFilter] = useAtom(bankRecImportFilterAtom)
+    const setTab = useSetAtom(bankRecTabAtom)
+    const shownAccount = useRef(bankAccount?.name)
+    useEffect(() => {
+        if (shownAccount.current !== bankAccount?.name) {
+            shownAccount.current = bankAccount?.name
+            setImportFilter(null)
+        }
+    }, [bankAccount?.name, setImportFilter])
+
     const searchIndex = useMemo(() => {
 
         if (!unreconciledTransactions) {
@@ -158,11 +239,23 @@ const UnreconciledTransactions = () => {
 
     const results = useMemo(() => {
 
-        return getSearchResults(searchIndex, search, typeFilter, amountFilter.value, unreconciledTransactions?.message)
+        //// Neoffice — then only the lines of the file, and only the ones that wait for a decision, when these filters are on
+        const found = getSearchResults(searchIndex, search, typeFilter, amountFilter.value, unreconciledTransactions?.message)
+        const inFile = importFilter ? found.filter((transaction) => importFilter.lines.includes(transaction.name)) : found
+        return toDecideOnly ? inFile.filter((transaction) => gapByBankLine.has(transaction.name)) : inFile
 
-    }, [searchIndex, search, typeFilter, amountFilter.value, unreconciledTransactions?.message])
+    }, [searchIndex, search, typeFilter, amountFilter.value, unreconciledTransactions?.message, toDecideOnly, gapByBankLine, importFilter]) //// Neoffice — our two filters added
 
     const setSelectedTransaction = useSetAtom(bankRecSelectedTransactionAtom(bankAccount?.name || ''))
+
+    //// Neoffice — added: coming from a file, its first line is open on the right (once per file)
+    const openedFor = useRef<object | null>(null)
+    useEffect(() => {
+        if (importFilter && openedFor.current !== importFilter && results.length > 0) {
+            openedFor.current = importFilter
+            setSelectedTransaction([results[0]])
+        }
+    }, [importFilter, results, setSelectedTransaction])
 
     const onFilterChange = () => {
         setSelectedTransaction([])
@@ -185,10 +278,16 @@ const UnreconciledTransactions = () => {
         }
         setTypeFilter('All')
         setAmountFilter({ value: 0, stringValue: '' })
+        //// Neoffice — and the two filters of ours
+        setToDecideOnly(false)
+        setImportFilter(null)
         onFilterChange()
     }
 
-    const hasFilters = search !== '' || typeFilter !== 'All' || amountFilter.value !== 0
+    //// Neoffice — our two filters count as filters. `fileDone`: the list is empty because the lines of the file are all dealt with.
+    const ownFilters = search !== '' || typeFilter !== 'All' || amountFilter.value !== 0 || toDecideOnly
+    const hasFilters = ownFilters || importFilter !== null
+    const fileDone = importFilter !== null && results.length === 0 && !ownFilters
 
     if (isLoading) {
         return <UnreconciledTransactionsLoadingState />
@@ -214,7 +313,8 @@ const UnreconciledTransactions = () => {
                     <InputGroupText>{results?.length} {_(results?.length === 1 ? "result" : "results")}</InputGroupText>
                 </InputGroupAddon>
             </InputGroup>
-            <div>
+            {/* //// Neoffice — a width: beside « To decide » the field was cut at « CHF0.0 » */}
+            <div className="w-24 shrink-0">
                 <label className="sr-only">{_("Filter by amount")}</label>
                 <CurrencyInput
                     groupSeparator={groupSeparator}
@@ -266,16 +366,45 @@ const UnreconciledTransactions = () => {
                     </DropdownMenuContent>
                 </DropdownMenu>
             </div>
+            {/* //// Neoffice — added: the filter « To decide », shown when a line waits for a decision */}
+            {toDecide.length > 0 && (
+                <Button
+                    variant="outline"
+                    size="md"
+                    className={cn(toDecideOnly && "border-outline-amber-3 bg-surface-amber-1 text-ink-amber-4 hover:bg-surface-amber-2")}
+                    aria-pressed={toDecideOnly}
+                    onClick={() => { setToDecideOnly((current) => !current); onFilterChange() }}>
+                    {_("To decide")}
+                    <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-surface-amber-2 px-1.5 text-xs font-semibold text-ink-amber-4">{toDecide.length}</span>
+                </Button>
+            )}
         </div>
+
+        {/* //// Neoffice — added: the file the lines come from, and the way back to the bank files */}
+        {importFilter && (
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-md border border-outline-amber-2 bg-surface-amber-1 px-3 py-1.5 text-sm text-ink-amber-4">
+                <span className="inline-flex items-center gap-2">
+                    {_("Lines of the file of {0} that wait", [importFilter.label])}
+                    <button type="button" aria-label={_("Clear Filters")} className="rounded-sm p-0.5 hover:bg-surface-amber-2" onClick={() => { setImportFilter(null); onFilterChange() }}>
+                        <XIcon className="size-3.5" />
+                    </button>
+                </span>
+                <Button size="sm" variant="outline" onClick={() => { setImportFilter(null); setTab("Bank Files") }}>
+                    {_("Back to bank files")}
+                </Button>
+            </div>
+        )}
 
         {error && <ErrorBanner error={error} />}
 
-        <OlderUnreconciledTransactionsBanner />
+        {/* //// Neoffice — not while the list is the lines of one file: the older lines are not the person's business there */}
+        {!importFilter && <OlderUnreconciledTransactionsBanner />}
 
         {results.length === 0 && <NoTransactionsFoundBanner
             onClearFilters={hasFilters ? onClearFilters : undefined}
-            text={hasFilters ? _("No transactions found for the given filters.") : _("No unreconciled transactions found")}
-            description={hasFilters ? _("Try adjusting your search or filter criteria.") : _("Import your bank statement to get started.")} />}
+            //// Neoffice — the lines of the file are all dealt with: that is good news, not an empty search
+            text={fileDone ? _("Everything is dealt with") : hasFilters ? _("No transactions found for the given filters.") : _("No unreconciled transactions found")}
+            description={fileDone ? undefined : hasFilters ? _("Try adjusting your search or filter criteria.") : _("Import your bank statement to get started.")} />}
 
         <VirtualizedListBody
             items={results}
@@ -289,6 +418,7 @@ const UnreconciledTransactions = () => {
 }
 
 const NoTransactionsFoundBanner = ({ text, description, onClearFilters }: { text: string, description?: string, onClearFilters?: () => void }) => {
+    const bankAccount = useAtomValue(selectedBankAccountAtom) //// Neoffice — for the deposit of a statement below
 
     return <Empty>
         <EmptyMedia>
@@ -300,11 +430,17 @@ const NoTransactionsFoundBanner = ({ text, description, onClearFilters }: { text
         </EmptyHeader>
         <EmptyContent>
             {onClearFilters ? <Button type='button' size='sm' variant='subtle' onClick={onClearFilters}>{/* //// Neoffice — written in English outside the dictionary upstream */}{_("Clear Filters")}</Button> :
-                <Button type='button' asChild size='sm' variant='subtle'>
-                    <Link to="/statement-importer">
-                        {_("Import Bank Statement")}
-                    </Link>
-                </Button>}
+                //// Neoffice — a statement of a Swiss bank first (camt.053 in XML, or PDF: our import); ERPNext's own importer after it
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                    <Button type='button' size='sm' variant='subtle' onClick={() => depositStatement(bankAccount?.name)}>
+                        {_("Import a bank statement (XML or PDF)")}
+                    </Button>
+                    <Button type='button' asChild size='sm' variant='ghost'>
+                        <Link to="/statement-importer">
+                            {_("Import a CSV or Excel file")}
+                        </Link>
+                    </Button>
+                </div>}
         </EmptyContent>
     </Empty>
 }
@@ -334,6 +470,9 @@ const UnreconciledTransactionItem = ({ transaction }: { transaction: Unreconcile
     const isSelected = selectedTransaction?.some((t) => t.name === transaction.name)
 
     const currency = transaction.currency ?? selectedBank?.account_currency ?? getCompanyCurrency(selectedBank?.company ?? '')
+
+    //// Neoffice — added: the gap this line left on its invoice, when it came from an import and nobody has decided yet
+    const gap = useLinesToDecide(selectedBank?.name).byBankLine.get(transaction.name)
 
     const handleSelectTransaction = (event: React.MouseEvent<HTMLDivElement>) => {
         // If the user is pressing the shift key, add/remove the transaction from the selected transactions
@@ -369,6 +508,8 @@ const UnreconciledTransactionItem = ({ transaction }: { transaction: Unreconcile
                             <ZapIcon className="w-4 h-4" /> {transaction.matched_transaction_rule}</Badge>}
                     </div>
                     <span className="text-sm wrap-anywhere" title={transaction.description}>{transaction.description}</span>
+                    {/* //// Neoffice — added: the gap, amber like the state « To decide » of the bank files. Closed up: the parent keeps every space */}
+                    {gap && <div><span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-surface-amber-2 px-2.5 py-0.5 text-xs font-medium text-ink-amber-4"><span className="size-1.5 rounded-full bg-current" />{_("Difference of {0}: {1}", [formatCurrency(Math.abs(gap.gap), currency), kindLabel(gap.kind)])}</span></div>}
                 </div>
                 <div className="gap-1 flex flex-col items-end min-w-36 h-full text-end">
                     {isWithdrawal ? <ArrowUpRight className="size-5 text-ink-red-3" /> : <ArrowDownRight className="size-5 text-ink-green-3" />}
@@ -538,11 +679,15 @@ const OptionsForMultipleTransactions = ({ transactions }: { transactions: Unreco
 const OptionsForSingleTransaction = ({ transaction }: { transaction: UnreconciledTransaction }) => {
 
     const { setTransferModalOpen, setRecordPaymentModalOpen, setRecordJournalEntryModalOpen } = useKeyboardShortcuts()
+    const scroller = useRef<HTMLDivElement>(null) //// Neoffice — the box of the cards and the vouchers (below)
 
     return <div className="flex min-h-0 flex-1 flex-col gap-3">
         <TooltipProvider>
-            <div className="flex items-center justify-between pt-2">
-                <div className="flex gap-4 justify-center">
+            {/* //// Neoffice — the three buttons and the filters stay on ONE line whatever the width of the column (Daniel, 11.11): the icons
+                go below 40rem, the text is a size smaller below 29rem, and only under 26rem do they wrap rather than being cut. Upstream:
+                gap-4 and no wrapping, the third button was cut in a narrow column. */}
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-1.5 @[26rem]:flex-nowrap">
+                <div className="flex min-w-0 flex-wrap gap-1.5 @[26rem]:flex-nowrap @max-[29rem]:*:text-sm @max-[40rem]:[&_svg]:hidden">
                     <Tooltip>
                         <TooltipTrigger asChild>
                             <Button
@@ -601,8 +746,17 @@ const OptionsForSingleTransaction = ({ transaction }: { transaction: Unreconcile
                 <MatchFilters />
             </div>
         </TooltipProvider>
-        {transaction.matched_transaction_rule && <RuleAction transaction={transaction} />}
-        <VouchersForTransaction transaction={transaction} />
+        {/* //// Neoffice — one box scrolls under the buttons: the cards of the line (the gap to decide, the invoices it settles), the rule,
+            then the vouchers. Upstream: the vouchers alone scroll, and a card above them left them no height. The foot of the gap card
+            sticks to the bottom of this box. */}
+        <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto">
+            <div className="flex flex-col gap-3">
+                <GapDecisionCard key={transaction.name} transaction={transaction} />
+                <LineInvoicesCard key={`${transaction.name}-invoices`} transaction={transaction} />
+                {transaction.matched_transaction_rule && <RuleAction transaction={transaction} />}
+                <VouchersForTransaction transaction={transaction} scroller={scroller} />
+            </div>
+        </div>
     </div>
 }
 
@@ -722,7 +876,7 @@ const RuleAction = ({ transaction }: { transaction: UnreconciledTransaction }) =
                     <div className="flex items-center gap-0.5">
                         <Badge size='lg'
                             theme={rule.classify_as === "Bank Entry" ? "blue" : rule.classify_as === "Payment Entry" ? "green" : rule.classify_as === "Transfer" ? "violet" : "orange"}>
-                            {rule.classify_as}
+                            {_(rule.classify_as)}{/* //// Neoffice — a value of a Select, in the language of the person */}
                         </Badge>
                     </div>
                 </CardTitle>
@@ -763,7 +917,7 @@ const RuleAction = ({ transaction }: { transaction: UnreconciledTransaction }) =
                         size="md"
                     >
                         {getActionIcon()}
-                        <span>{_("Create")} {rule.classify_as}</span>
+                        <span>{_("Create")} {_(rule.classify_as)}</span>{/* //// Neoffice — the button read « Créer Bank Entry » */}
                     </Button>
                     <p className="text-sm text-ink-gray-5 mt-2 text-center leading-relaxed">
                         {getActionDescription()}
@@ -774,7 +928,8 @@ const RuleAction = ({ transaction }: { transaction: UnreconciledTransaction }) =
     )
 }
 
-const VouchersForTransaction = ({ transaction }: { transaction: UnreconciledTransaction }) => {
+//// Neoffice — scroller: the box this list scrolls in, with the cards above it (OptionsForSingleTransaction)
+const VouchersForTransaction = ({ transaction, scroller }: { transaction: UnreconciledTransaction, scroller: RefObject<HTMLDivElement | null> }) => {
 
     const { data: vouchers, isLoading, error } = useGetVouchersForTransaction(transaction)
 
@@ -785,7 +940,8 @@ const VouchersForTransaction = ({ transaction }: { transaction: UnreconciledTran
     }
 
     if (isLoading) {
-        return <div className="flex flex-col gap-2">
+        //// Neoffice — the id is where the line « N vouchers could match » of the cards takes the person (MatchingVouchersHint)
+        return <div id={VOUCHERS_ANCHOR} className="flex flex-col gap-2">
             <div className="flex items-center gap-2 text-sm text-ink-gray-5">
                 <Separator className="flex-1" />
                 <span>{/* //// Neoffice — written in English outside the dictionary upstream */}{_("or")}</span>
@@ -800,7 +956,8 @@ const VouchersForTransaction = ({ transaction }: { transaction: UnreconciledTran
         </div>
     }
 
-    return <div className="relative flex min-h-0 flex-1 flex-col space-y-2">
+    //// Neoffice — the id: see above. No height of its own any more: the list takes the place its rows need in the box that scrolls
+    return <div id={VOUCHERS_ANCHOR} className="relative flex flex-col space-y-2">
         <div className="flex shrink-0 items-center gap-2 text-sm text-ink-gray-5">
             <Separator className="flex-1" />
             <span>{/* //// Neoffice — written in English outside the dictionary upstream */}{_("or")}</span>
@@ -815,13 +972,15 @@ const VouchersForTransaction = ({ transaction }: { transaction: UnreconciledTran
                 <EmptyTitle>{_("No vouchers found for this transaction")}</EmptyTitle>
             </EmptyHeader>
         </Empty>}
-        <VirtualizedListBody
+        {/* //// Neoffice — VirtualizedListBody upstream, which scrolls by itself */}
+        <VirtualizedListInScroller
             items={voucherList}
             estimateSize={121}
             getItemKey={(voucher) => voucher.name}
+            scroller={scroller} //// Neoffice — the column that scrolls
         >
             {(voucher, index) => <VoucherItem voucher={voucher} index={index} />}
-        </VirtualizedListBody>
+        </VirtualizedListInScroller>{/* //// Neoffice — closes ours */}
     </div >
 }
 
@@ -829,6 +988,10 @@ const VoucherItem = ({ voucher, index }: { voucher: LinkedPayment, index: number
 
     const selectedBank = useAtomValue(selectedBankAccountAtom)
     const selectedTransaction = useAtomValue(bankRecSelectedTransactionAtom(selectedBank?.name || ''))
+
+    //// Neoffice — added: a draft Journal Entry is reconciled in the bank entry window, opened on it
+    const setDraftCompletion = useSetAtom(bankRecDraftCompletionAtom)
+    const setRecordEntryOpen = useSetAtom(bankRecRecordJournalEntryModalAtom)
 
     const { amountMatches, postingDateMatches, referenceDateMatches, referenceMatchesFull, referenceMatchesPartial, isSuggested } = useMemo(() => {
 
@@ -845,9 +1008,11 @@ const VoucherItem = ({ voucher, index }: { voucher: LinkedPayment, index: number
             flt(voucher.paid_amount, precision) === flt(transaction.unallocated_amount, precision)
         const postingDateMatches = voucher.posting_date === transaction?.date
         const referenceDateMatches = voucher.reference_date === transaction?.date
-        const referenceMatchesFull = voucher.reference_no === transaction?.reference_number || voucher.reference_no === transaction?.description
+        //// Neoffice — guarded, twice: a voucher without a reference matched every line without one, and `includes(undefined)` below
+        //// lit « Partial Match » (and the suggestion) on the wrong rows
+        const referenceMatchesFull = !!voucher.reference_no && (voucher.reference_no === transaction?.reference_number || voucher.reference_no === transaction?.description)
 
-        const referenceMatchesPartial = transaction?.reference_number?.includes(voucher.reference_no) || transaction?.description?.includes(voucher.reference_no)
+        const referenceMatchesPartial = !!voucher.reference_no && (transaction?.reference_number?.includes(voucher.reference_no) || transaction?.description?.includes(voucher.reference_no))
 
 
         const isSuggested = amountMatches && (postingDateMatches || referenceDateMatches || referenceMatchesPartial) && index === 0
@@ -860,6 +1025,13 @@ const VoucherItem = ({ voucher, index }: { voucher: LinkedPayment, index: number
 
     const onClick = () => {
         if (!selectedTransaction) {
+            return
+        }
+        //// Neoffice — added: ERPNext reconciles a clicked voucher straight away; a DRAFT Journal Entry cannot be, so the bank entry
+        //// window opens on it (dates, difference with the bank line, rows). Only our get_linked_payments returns drafts.
+        if (voucher.is_draft === 1 && voucher.doctype === 'Journal Entry' && selectedTransaction.length === 1) {
+            setDraftCompletion(voucher.name)
+            setRecordEntryOpen(true)
             return
         }
         reconcileTransaction(selectedTransaction[0], voucher)
@@ -876,6 +1048,8 @@ const VoucherItem = ({ voucher, index }: { voucher: LinkedPayment, index: number
                 <div className="flex flex-col gap-2">
                     <div className="flex items-center gap-2">
                         <Badge size='md'>{_(voucher.doctype)}</Badge>
+                        {/* //// Neoffice — added: the rows that are draft Journal Entries */}
+                        {voucher.is_draft === 1 && <Badge size='md' variant='outline' theme='orange'><FileEditIcon />{_("Draft")}</Badge>}
                         <a target="_blank"
                             href={`/desk/${slug(voucher.doctype)}/${voucher.name}`}
                             className="underline underline-offset-2 text-base"

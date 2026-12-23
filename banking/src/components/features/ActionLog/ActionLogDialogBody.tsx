@@ -9,6 +9,7 @@ import { useGetBankAccounts } from '../BankReconciliation/utils'
 import { getCompanyCurrency } from '@/lib/company'
 import { formatCurrency } from '@/lib/numbers'
 import dayjs from 'dayjs'
+import { userLanguage } from '@/lib/date' //// Neoffice — « a few seconds ago » in the language of the person
 import { cn } from '@/lib/utils'
 import { formatDate } from '@/lib/date'
 import { Separator } from '@/components/ui/separator'
@@ -100,7 +101,7 @@ const ActionGroupHeader = ({ action }: { action: ActionLogType }) => {
         {action.type === 'transfer' && <ArrowRightLeftIcon className='w-4 h-4' />}
         {action.type === 'bank_entry' && <LandmarkIcon className='w-4 h-4' />}
         <span className='flex items-center gap-2 text-sm'>
-            {label} - {dayjs(action.timestamp).fromNow()}
+            {label} - {dayjs(action.timestamp).locale(userLanguage()).fromNow() /* //// Neoffice — in the language of the person */}
         </span>
     </div>
 }
@@ -152,7 +153,8 @@ const Row = ({ item, index, isLast, action }: { item: ActionLogItem, index: numb
                             href={`/desk/${slug(item.voucher.reference_doctype)}/${item.voucher.reference_name}`}
                             target='_blank'
                             className='underline underline-offset-4 text-base'>
-                            {["Payment Entry", "Journal Entry"].includes(item.voucher.reference_doctype) ? "" : _("{} :", [item.voucher.reference_doctype])} {item.voucher.reference_name}
+                            {/* //// Neoffice — the name of the document through the dictionary */}
+                            {["Payment Entry", "Journal Entry"].includes(item.voucher.reference_doctype) ? "" : _("{} :", [_(item.voucher.reference_doctype)])} {item.voucher.reference_name}
                         </a>
                         {item.voucher.reference_doctype === "Payment Entry" && item.voucher.doc && <PaymentEntryDetails item={item} />}
                         {item.voucher.reference_doctype === "Journal Entry" && <JournalEntryDetails item={item} bank={bank} />}
@@ -178,7 +180,8 @@ const JournalEntryAccountsTable = ({ item, bank }: { item: ActionLogItem, bank?:
 
     const accounts = useMemo(() => {
 
-        const allAccounts = (item.voucher.doc as JournalEntry).accounts
+        //// Neoffice — an entry of the history kept without its rows (written before this version) closed the whole window
+        const allAccounts = (item.voucher.doc as JournalEntry | undefined)?.accounts ?? []
 
         return allAccounts.filter((acc) => bank ? acc.account !== bank.account : true)
 
@@ -375,7 +378,8 @@ const CancelActionLogItem = ({ item, type, timestamp, bank }: { item: ActionLogI
         </Tooltip>
         <AlertDialogContent className='min-w-3xl'>
             <AlertDialogHeader>
-                <AlertDialogTitle>{type === 'match' ? _("Unmatch Transaction?") : _("Undo {}?", [item.voucher.reference_doctype])}</AlertDialogTitle>
+                {/* //// Neoffice — idem */}
+                <AlertDialogTitle>{type === 'match' ? _("Unmatch Transaction?") : _("Undo {}?", [_(item.voucher.reference_doctype)])}</AlertDialogTitle>
                 <AlertDialogDescription>{type === 'match' ? _("Are you sure you want to unmatch the voucher from this transaction?") : _("Are you sure you want to cancel this {} {}?", [_(item.voucher.reference_doctype), item.voucher.reference_name])}</AlertDialogDescription>
             </AlertDialogHeader>
             {error && <ErrorBanner error={error} />}

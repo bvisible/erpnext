@@ -1,4 +1,8 @@
-function _(txt: string, replace?: string[], context = null) {
+//// Neoffice — words that have another meaning on this screen than elsewhere: the dictionary holds both, told apart by a context
+//// (« Transfer » is « Transférer » for stock and assets, « Virement » for a bank). Said once here, not at each of the places it is written.
+const BANK_WORDS: Record<string, string> = { "Transfer": "Bank transfer" }
+
+function _(txt: string, replace?: string[], context: string | null = null) {
     if (!txt) return txt;
     if (typeof txt != "string") return txt;
 
@@ -6,8 +10,9 @@ function _(txt: string, replace?: string[], context = null) {
 
     const key = txt; // txt.replace(/\n/g, "");
     if (window.frappe) {
-        if (context) {
-            translated_text = window.frappe._messages[`${key}:${context}`];
+        const said = context ?? BANK_WORDS[key] //// Neoffice — see BANK_WORDS
+        if (said) {
+            translated_text = window.frappe._messages?.[`${key}:${said}`];
         }
 
         if (!translated_text) {

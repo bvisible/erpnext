@@ -1,4 +1,4 @@
-import { lazy, useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react' //// Neoffice — Suspense: our page below
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { FrappeProvider } from 'frappe-react-sdk'
 import { Toaster } from '@/components/ui/sonner'
@@ -14,6 +14,8 @@ import { outerWindow } from './lib/embedded'
 
 const BankStatementImporter = lazy(() => import('@/pages/BankStatementImporter'))
 const ViewBankStatementImportLog = lazy(() => import('@/pages/ViewBankStatementImportLog'))
+//// Neoffice — added: the reconciliation of the payments of ONE customer or supplier with its invoices
+const PartyReconciliation = lazy(() => import('@/pages/PartyReconciliation'))
 
 function App() {
 	useEffect(() => {
@@ -58,6 +60,9 @@ function App() {
 										<Route index element={<BankStatementImporter />} />
 										<Route path=":id" element={<ViewBankStatementImportLog />} />
 									</Route>
+									{/* //// Neoffice — added: the bank files (a tab of the first page) and the reconciliation by party, each at its own address */}
+									<Route path="/statement-imports" element={<BankReconciliation initialTab="Bank Files" />} />
+									<Route path="/party-reconciliation" element={<Suspense><PartyReconciliation /></Suspense>} />
 									<Route path="*" element={<Navigate to="/" />} />
 								</Routes>
 								</NeofficeScreen>{/* //// Neoffice — closes the one above */}

@@ -1,0 +1,187 @@
+//// Neoffice — added file (no upstream equivalent). The figures of the bank on ONE line under its selector (Daniel, 05.11 and 11.11:
+//// « il faut optimiser la place au sommet »), in place of ERPNext's panel of six rows (BankBalance.tsx, whose form to type the balance
+//// of the statement is opened from here). Each figure says behind its lightbulb where it comes from; the block on the right says what is
+//// left to deal with, in and out apart.
+import { useAtomValue, useSetAtom } from "jotai"
+import { useFrappeGetDocCount } from "frappe-react-sdk"
+import { Edit } from "lucide-react"
+import { useMemo, useState, type ReactNode } from "react"
+import InfoHint, { MANUAL } from "@/components/features/StatementImports/InfoHint"
+import { Dialog, DialogContent } from "@/components/ui/dialog"
+import { Progress } from "@/components/ui/progress"
+import { Skeleton } from "@/components/ui/skeleton"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { getCompanyCurrency } from "@/lib/company"
+import { formatDate } from "@/lib/date"
+import { flt, formatCurrency } from "@/lib/numbers"
+import _ from "@/lib/translate"
+import { cn } from "@/lib/utils"
+import { BankTransaction } from "@/types/Accounts/BankTransaction"
+import { ClosingBalanceForm } from "./BankBalance"
+import { bankRecClosingBalanceAtom, bankRecDateAtom, selectedBankAccountAtom } from "./bankRecAtoms"
+import { useGetAccountClosingBalance, useGetAccountClosingBalanceAsPerStatement, useGetAccountOpeningBalance, useGetUnreconciledTransactions } from "./utils"
+
+const VALUE = "font-numeric text-base font-semibold tabular-nums text-ink-gray-8"
+
+const Figure = ({ label, title, info, loading, children, className }: { label: string, title?: string, info: ReactNode, loading?: boolean, children: ReactNode, className?: string }) => (
+    <div className={cn("flex flex-col gap-1", className)}>
+        <div className="flex items-center gap-1">
+            <span className="whitespace-nowrap text-xs text-ink-gray-6">{label}</span>
+            <InfoHint small side="bottom" href={MANUAL.figures} width="w-96">
+                {title && <span className="text-base font-medium">{title}</span>}
+                {info}
+            </InfoHint>
+        </div>
+        {loading ? <Skeleton className="h-4 w-28 rounded-sm" /> : children}
+    </div>
+)
+
+const BalanceStrip = () => {
+    const bankAccount = useAtomValue(selectedBankAccountAtom)
+    if (!bankAccount) return null
+    return (
+        <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-2">
+            <div className="flex min-w-0 flex-1 flex-wrap items-start gap-x-8 gap-y-2">
+                <Opening />
+                <ClosingSystem />
+                <ClosingStatement />
+                <Difference />
+            </div>
+            <LeftToDo />
+        </div>
+    )
+}
+
+const useCurrency = () => {
+    const bankAccount = useAtomValue(selectedBankAccountAtom)
+    return bankAccount?.account_currency ?? getCompanyCurrency(bankAccount?.company ?? '')
+}
+
+const Opening = () => {
+    const currency = useCurrency()
+    const { data, isLoading } = useGetAccountOpeningBalance()
+    return (
+        <Figure label={_("Opening")} title={_("Opening Balance")} loading={isLoading}
+            info={<span>{_("Calculated the same way, the day before the period starts.")}</span>}>
+            <span className={VALUE}>{formatCurrency(flt(data?.message, 2), currency)}</span>
+        </Figure>
+    )
+}
+
+const ClosingSystem = () => {
+    const currency = useCurrency()
+    const { data, isLoading } = useGetAccountClosingBalance()
+    return (
+        <Figure label={`${_("Closing")} · ${_("System")}`} title={_("Closing balance as per system")} loading={isLoading}
+            info={<>
+                <span>{_("This is what the system expects the closing balance to be in your bank statement.")}</span>
+                <span>{_("It takes into account all the transactions that have been posted and subtracts the transactions that have not cleared yet.")}</span>
+                <span>{_("If your bank statement shows a different closing balance, it is because all transactions have not reconciled yet.")}</span>
+                <span>{_("For more information, open the {0} menu below, then {1}.", [_("Reports"), _("Reconciliation Statement")])}</span>
+            </>}>
+            <span className={VALUE}>{formatCurrency(flt(data?.message, 2), currency)}</span>
+        </Figure>
+    )
+}
+
+const ClosingStatement = () => {
+    const bankAccount = useAtomValue(selectedBankAccountAtom)
+    const currency = useCurrency()
+    const dates = useAtomValue(bankRecDateAtom)
+    const setValue = useSetAtom(bankRecClosingBalanceAtom(bankAccount?.name ?? ''))
+    const [isOpen, setIsOpen] = useState(false)
+
+    const { data, isLoading } = useGetAccountClosingBalanceAsPerStatement({
+        onSuccess: (answer) => {
+            if (answer?.message?.balance) {
+                setValue({ value: answer.message.balance, stringValue: answer.message.balance.toString() })
+            }
+        }
+    })
+    const statement = data?.message
+    // formatted apart: a string literal inside the arguments of _() is read by the extractor as its CONTEXT
+    const statementDay = formatDate(statement?.date ?? '', 'Do MMM YYYY')
+
+    return (
+        <Figure label={`${_("Closing")} · ${_("Statement")}`} title={_("Closing Balance as per statement")} loading={isLoading}
+            info={<span>{statement?.source === "file"
+                ? _("From the statement file imported, as of {0}.", [statementDay])
+                : statement?.source === "typed"
+                    ? _("Typed by hand.")
+                    : _("Not known yet: click the figure to enter it.")}</span>}>
+            <span className="flex items-baseline gap-2">
+                <Tooltip>
+                    <TooltipTrigger asChild>
+                        <button type="button" onClick={() => setIsOpen(true)}
+                            className={cn(VALUE, "flex cursor-pointer items-center gap-2 p-0 underline decoration-outline-gray-5 decoration-dashed underline-offset-4 hover:decoration-ink-gray-8")}>
+                            {statement?.date ? formatCurrency(flt(statement.balance, 2), currency) : _("Set")}
+                            <Edit className="size-3.5 text-ink-gray-5" />
+                        </button>
+                    </TooltipTrigger>
+                    <TooltipContent>{_("Click to set the closing balance as per statement")}</TooltipContent>
+                </Tooltip>
+                {statement?.date && statement.date !== dates.toDate && <span className="whitespace-nowrap text-xs font-medium text-ink-red-3">{_("As of {0}", [statementDay])}</span>}
+            </span>
+            <Dialog open={isOpen} onOpenChange={setIsOpen}>
+                <DialogContent className="min-w-xl">
+                    <ClosingBalanceForm defaultBalance={statement?.balance ?? 0} date={dates.toDate} bankAccount={bankAccount} onClose={() => setIsOpen(false)} />
+                </DialogContent>
+            </Dialog>
+        </Figure>
+    )
+}
+
+const Difference = () => {
+    const bankAccount = useAtomValue(selectedBankAccountAtom)
+    const currency = useCurrency()
+    const { data, isLoading } = useGetAccountClosingBalance()
+    const value = useAtomValue(bankRecClosingBalanceAtom(bankAccount?.name ?? ''))
+    const difference = flt(value.value - (data?.message ?? 0), 2)
+    return (
+        <Figure label={_("Difference")} info={<span>{_("Statement minus system.")}</span>} loading={isLoading}>
+            <span className={cn(VALUE, difference !== 0 && "text-ink-red-3")}>{formatCurrency(difference, currency)}</span>
+        </Figure>
+    )
+}
+
+/** What is left: the amounts in and out, how many lines are reconciled, and a thin bar under them. */
+const LeftToDo = () => {
+    const bankAccount = useAtomValue(selectedBankAccountAtom)
+    const currency = useCurrency()
+    const dates = useAtomValue(bankRecDateAtom)
+    const { data: total } = useFrappeGetDocCount<BankTransaction>('Bank Transaction', [
+        ["bank_account", "=", bankAccount?.name ?? ''],
+        ['docstatus', '=', 1],
+        ['date', '<=', dates?.toDate],
+        ['date', '>=', dates?.fromDate]
+    ], false, undefined, { revalidateOnFocus: false })
+    const { data: unreconciled } = useGetUnreconciledTransactions()
+
+    // the sum of the lines the list below shows, in and out apart
+    const { deposits, withdrawals } = useMemo(() => {
+        let deposits = 0
+        let withdrawals = 0
+        for (const line of unreconciled?.message ?? []) {
+            const left = flt(line.unallocated_amount ?? (line.deposit || line.withdrawal), 2)
+            if (flt(line.deposit) > 0) deposits += left
+            else withdrawals += left
+        }
+        return { deposits, withdrawals }
+    }, [unreconciled])
+
+    const reconciled = (total ?? 0) - (unreconciled?.message?.length ?? 0)
+    return (
+        <div className="flex min-w-60 flex-col gap-1">
+            <div className="flex items-baseline justify-between gap-3">
+                <span className="text-xs text-ink-gray-6">{_("Still to deal with")}</span>
+                <span className="whitespace-nowrap text-xs text-ink-gray-5">{reconciled} / {total ?? 0} {_("reconciled")}</span>
+            </div>
+            <span className="whitespace-nowrap font-numeric text-sm font-semibold tabular-nums text-ink-gray-8">
+                +{formatCurrency(deposits, currency)} <span className="text-ink-gray-5">·</span> −{formatCurrency(withdrawals, currency)}
+            </span>
+            <Progress value={(total ? reconciled / total : 0) * 100} max={100} size="sm" />
+        </div>
+    )
+}
+
+export default BalanceStrip
