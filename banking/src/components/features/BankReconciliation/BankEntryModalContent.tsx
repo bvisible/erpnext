@@ -524,7 +524,7 @@ const BankEntryForm = ({ selectedTransaction, draft }: { selectedTransaction: Un
                             <Label>{_("Attachments")}</Label>
                             {/* //// Neoffice — added: the documents the ticket already carries */}
                             {draft && <DraftAttachments draft={draft} />}
-                            <FileDropzone files={files} setFiles={setFiles} />
+                            <FileDropzone large files={files} setFiles={setFiles} className="border-2 rounded-xl bg-transparent" />{/* //// Neoffice — large (file-dropzone.tsx) */}
                         </div>
                     </div>
                 </div>

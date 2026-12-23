@@ -17,9 +17,10 @@ const SettingsPanelsFallback = () => (
 	</div>
 )
 
-const SettingsDialogContent = ({ onClose }: { onClose: () => void }) => {
+//// Neoffice — page: the one the window opens on (upstream: always the preferences)
+const SettingsDialogContent = ({ onClose, page = "preferences" }: { onClose: () => void, page?: string }) => {
 	return (
-		<SettingsDialog defaultValue="preferences" onClose={onClose}>
+		<SettingsDialog defaultValue={page} onClose={onClose}>{/* //// Neoffice — page */}
 			<SettingsTabs>
 				<SettingsTabGroup header={_("Settings")}>
 					<SettingsTabItem

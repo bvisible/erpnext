@@ -44,11 +44,11 @@ const PartyReconciliation = () => {
 
     return (
         <TooltipProvider>
-            <div className="@container p-4 flex flex-col gap-4">
+            <div className="neoffice-page @container p-4 flex flex-col gap-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                    {!EMBEDDED && <H1 className="text-sm font-medium">{_("Reconciliation")}</H1>}
+                    {!EMBEDDED && <H1 className="neoffice-page-title text-sm font-medium">{_("Reconciliation")}</H1>}
                     <Tabs value={partyType} onValueChange={(value) => setPartyType(value as PartyType)}>
-                        <TabsList>
+                        <TabsList variant="subtle">
                             <TabsTrigger value="Customer">{_("Customers")}</TabsTrigger>
                             <TabsTrigger value="Supplier">{_("Suppliers")}</TabsTrigger>
                         </TabsList>
@@ -70,7 +70,7 @@ const PartyReconciliation = () => {
                     {party ? (
                         <PartyDetail company={company} partyType={partyType} party={party} version={version} onReconciled={() => setVersion((current) => current + 1)} />
                     ) : (
-                        <div className="flex items-center justify-center rounded-lg border border-dashed p-12 text-ink-gray-5 text-center">
+                        <div className="flex items-center justify-center rounded-lg border p-12 text-ink-gray-5 text-center">
                             {partyType === "Customer" ? _("Choose a customer to reconcile its payments and credit notes with its invoices.") : _("Choose a supplier to reconcile its payments and debit notes with its invoices.")}
                         </div>
                     )}

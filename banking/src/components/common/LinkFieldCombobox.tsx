@@ -6,7 +6,7 @@ import { canCreateDocument } from "@/lib/permissions";
 import { useDebounceValue } from "usehooks-ts";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import { FormControl } from "../ui/form";
-import { ChevronDownIcon, ExternalLink } from "lucide-react";
+import { ChevronsUpDownIcon, ExternalLink } from "lucide-react"; //// Neoffice — the double arrow of a list one searches in (upstream: ChevronDownIcon)
 import { Button } from "../ui/button";
 import { cn } from "@/lib/utils";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "../ui/command";
@@ -252,7 +252,7 @@ const LinkFieldCombobox = ({
                             {value && <a href={`/desk/${slug(doctype)}/${value}`} target="_blank" className="group-hover:block hidden">
                                 <ExternalLink className="size-4 shrink-0 opacity-50" />
                             </a>}
-                            <ChevronDownIcon className="ms-2 size-4 shrink-0" />
+                            <ChevronsUpDownIcon className="ms-2 size-4 shrink-0 opacity-50" />{/* //// Neoffice — idem, the double arrow */}
                         </div>
                     </Button>
                 </FormControl>
@@ -262,7 +262,7 @@ const LinkFieldCombobox = ({
                             {value && <a href={`/desk/${slug(doctype)}/${value}`} target="_blank" className="group-hover:block hidden">
                                 <ExternalLink className="size-4 shrink-0 opacity-50" />
                             </a>}
-                            <ChevronDownIcon className="ms-2 size-4 shrink-0" />
+                            <ChevronsUpDownIcon className="ms-2 size-4 shrink-0 opacity-50" />{/* //// Neoffice — idem, the double arrow */}
                         </div>
                     </Button>}
             </PopoverTrigger>

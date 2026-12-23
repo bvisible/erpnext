@@ -532,4 +532,11 @@ stays in our app. This first step touches what every page shares; each change is
   (`LinkFieldCombobox.tsx`, `PartyTypeDropdown.tsx`, `banking/src/lib/date.ts`); `erpnext/locale/fr.po` gains the one sentence it lacked.
 - `banking/src/components/ui/theme-provider.tsx`, `dialog.tsx`, `banking/src/App.tsx`, `pages/BankReconciliation.tsx`, `Preferences.tsx`: light or
   dark is the desk's own setting, a window opened inside a frame takes the whole screen, the tabs and the lists hold French words.
+- Second step (2026-12-23), the measures of our former bank screen: `banking/src/neoffice.css` holds them all (buttons, fields, tabs, cards,
+  windows, the hand cursor, the two colours of money, dark and phone). It is not in a cascade layer, so it wins over upstream's
+  utility classes: a class added upstream that seems to do nothing is overruled there. A button or a field is aimed at by its
+  `data-variant` / `data-size`, never by its `data-slot`, which a trigger around it replaces.
+  Components changed in place: `AccountsDropdown.tsx`, `LinkFieldCombobox.tsx`, `BankEntryModalContent.tsx`, `BankTransactionList.tsx`,
+  `MatchAndReconcile.tsx`, `MatchFilters.tsx`, `Settings.tsx`, `SettingsDialogContent.tsx`, `ui/dialog.tsx`, `ui/file-dropzone.tsx`,
+  `pages/BankReconciliation.tsx`. Added: `banking/src/components/ui/scroll-cue.tsx`.
 - `package.json`, `yarn.lock` and the build are upstream's: the screen is built on the instance with the rest of the app.

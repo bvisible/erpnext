@@ -6,7 +6,7 @@ import _ from "@/lib/translate"
 import { cn } from "@/lib/utils"
 import { useFrappeGetDocList } from "frappe-react-sdk"
 import Fuse from "fuse.js"
-import { ChevronDownIcon } from "lucide-react"
+import { ChevronsUpDownIcon } from "lucide-react" //// Neoffice — the double arrow of a list one searches in (upstream: ChevronDownIcon)
 import { useLayoutEffect, useMemo, useRef, useState } from "react"
 import { FormControl } from "../ui/form"
 import useResetScrollOnSearch from "@/hooks/useResetScrollOnSearch"
@@ -136,7 +136,7 @@ const AccountsDropdown = ({ root_type, report_type, account_type, value, onChang
                             , buttonClassName)}>
                         <span className="truncate text-start">{value || _('Select Account')}</span>{/* //// Neoffice — cut: « 1020 - Banque … » pushed the button out of its window */}
 
-                        <ChevronDownIcon className="ms-2 h-4 w-4 shrink-0 opacity-50" />
+                        <ChevronsUpDownIcon className="ms-2 h-4 w-4 shrink-0 opacity-50" />
                     </Button>
                 </FormControl>
                     : <Button
@@ -152,7 +152,7 @@ const AccountsDropdown = ({ root_type, report_type, account_type, value, onChang
                         )}>
                         <span className="truncate text-start">{value || _('Select Account')}</span>{/* //// Neoffice — cut: « 1020 - Banque … » pushed the button out of its window */}
 
-                        <ChevronDownIcon className="ms-2 h-4 w-4 shrink-0 opacity-50" />
+                        <ChevronsUpDownIcon className="ms-2 h-4 w-4 shrink-0 opacity-50" />
                     </Button>}
             </PopoverTrigger>
             <PopoverContent className="p-0" style={{ minWidth: width }} align="start">

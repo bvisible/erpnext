@@ -4,6 +4,7 @@ import { Dialog as DialogPrimitive } from "radix-ui"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
+import { ScrollCue } from "@/components/ui/scroll-cue" //// Neoffice — added: more to read, above and below (scroll-cue.tsx)
 //// Neoffice — added: a dialog framed in the desk takes the whole window while it is open (lib/embedded.ts), and the label of
 //// its close button is said in the language of the person.
 import { expandFrame } from "@/lib/embedded"
@@ -88,7 +89,9 @@ function DialogContent({
         )}
         {...props}
       >
+        <ScrollCue direction="up" />{/* //// Neoffice — added */}
         {children}
+        <ScrollCue direction="down" />{/* //// Neoffice — added */}
         {showCloseButton && (
           <DialogPrimitive.Close
             data-slot="dialog-close"

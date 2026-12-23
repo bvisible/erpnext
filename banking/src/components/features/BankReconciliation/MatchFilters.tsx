@@ -2,7 +2,7 @@ import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import _ from '@/lib/translate'
-import { FilterIcon } from 'lucide-react'
+import { SettingsIcon } from 'lucide-react' //// Neoffice — the gear our clients know (upstream: FilterIcon)
 //// Neoffice — added: the switch for the draft Journal Entries (useAtomValue, bankRecIncludeDraftJE)
 import { bankRecIncludeDraftJE, bankRecMatchFilters } from './bankRecAtoms'
 import { useAtom, useAtomValue } from 'jotai'
@@ -20,7 +20,7 @@ const MatchFilters = () => {
                 <PopoverTrigger asChild>
                     <TooltipTrigger asChild>
                         <Button size='md' isIconButton variant='outline' aria-label={_("Configure match filters for vouchers")}>
-                            <FilterIcon />
+                            <SettingsIcon />{/* //// Neoffice — see the import */}
                         </Button>
                     </TooltipTrigger>
                 </PopoverTrigger>

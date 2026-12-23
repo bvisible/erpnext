@@ -61,6 +61,18 @@ const BankTransactionListView = () => {
         [bankAccount?.account_currency, bankAccount?.company],
     )
 
+    //// Neoffice — added: what the amounts, the type and the status really need, when the list is short of place. Their columns were as wide
+    //// for « CHF 95.80 » as for a million, and the description, which is what one reads, had what they left.
+    const narrow = useMemo(() => {
+        const lines = data?.message ?? []
+        const longest = Math.max(9, ...lines.flatMap((line) => [line.withdrawal, line.deposit, line.unallocated_amount].map((amount) => (formatCurrency(amount, accountCurrency) ?? "").length)))
+        return {
+            amount: Math.min(120, Math.ceil(longest * 7.5) + 2),
+            type: lines.some((line) => line.transaction_type) ? 112 : 44,
+            status: lines.some((line) => line.allocated_amount && line.unallocated_amount) ? 168 : 128,
+        }
+    }, [data, accountCurrency])
+
     const transactionColumns = useMemo<ColumnDef<BankTransaction, unknown>[]>(
         () => [
             {
@@ -87,27 +99,28 @@ const BankTransactionListView = () => {
                 accessorKey: "withdrawal",
                 header: _("Withdrawal"),
                 size: 120,
-                meta: { align: "right" } satisfies ListViewColumnMeta,
+                meta: { align: "right", compactSize: narrow.amount } satisfies ListViewColumnMeta, //// Neoffice — compactSize
                 cell: ({ row }) => <span className="font-numeric">{formatCurrency(row.original.withdrawal, accountCurrency)}</span>,
             },
             {
                 accessorKey: "deposit",
                 header: _("Deposit"),
                 size: 120,
-                meta: { align: "right" } satisfies ListViewColumnMeta,
+                meta: { align: "right", compactSize: narrow.amount } satisfies ListViewColumnMeta, //// Neoffice — compactSize
                 cell: ({ row }) => <span className="font-numeric">{formatCurrency(row.original.deposit, accountCurrency)}</span>,
             },
             {
                 accessorKey: "unallocated_amount",
                 header: _("Unallocated"),
                 size: 120,
-                meta: { align: "right" } satisfies ListViewColumnMeta,
+                meta: { align: "right", compactSize: narrow.amount } satisfies ListViewColumnMeta, //// Neoffice — compactSize
                 cell: ({ row }) => <span className="font-numeric">{formatCurrency(row.original.unallocated_amount, accountCurrency)}</span>,
             },
             {
                 accessorKey: "transaction_type",
                 header: _("Type"),
                 size: 112,
+                meta: { compactSize: narrow.type } satisfies ListViewColumnMeta, //// Neoffice — added
                 cell: ({ row }) =>
                     row.original.transaction_type ? <Badge>{row.original.transaction_type}</Badge> : null,
             },
@@ -115,7 +128,7 @@ const BankTransactionListView = () => {
                 id: "status",
                 header: _("Status"),
                 size: 168,
-                meta: { truncate: false, truncateTooltip: false } satisfies ListViewColumnMeta,
+                meta: { truncate: false, truncateTooltip: false, compactSize: narrow.status } satisfies ListViewColumnMeta, //// Neoffice — narrower in a narrow column
                 cell: ({ row }) => {
                     const tx = row.original
                     if (!tx.allocated_amount || (tx.allocated_amount && tx.allocated_amount === 0)) {
@@ -148,7 +161,7 @@ const BankTransactionListView = () => {
                 size: 200,
                 enableResizing: false,
                 //// Neoffice — compactSize: the two buttons without their words when the table is short of place, so that nothing is off the screen
-                meta: { truncate: false, truncateTooltip: false, compactSize: 80 } satisfies ListViewColumnMeta,
+                meta: { truncate: false, truncateTooltip: false, compactSize: 72 } satisfies ListViewColumnMeta,
                 cell: ({ row, table }) => (
                     <div className="flex gap-2 ps-0.5 items-center">
                         <Button variant="ghost" asChild size='sm' isIconButton={table.options.meta?.compact}>{/* //// Neoffice — the icon alone where the list is narrow (list-fit.ts) */}
@@ -180,7 +193,7 @@ const BankTransactionListView = () => {
                 ),
             },
         ],
-        [accountCurrency, onUndo],
+        [accountCurrency, onUndo, narrow], //// Neoffice — `narrow` added: the widths follow the place there is
     )
 
     const [search, setSearch] = useDebounceValue('', 250)
@@ -256,7 +269,7 @@ const BankTransactionListView = () => {
                 <MarkdownRenderer content={content} />
             </span>
 
-            <Button size='md' variant='subtle' asChild>
+            <Button size='sm' variant='outline' asChild>{/* //// Neoffice — upstream: md and subtle */}
                 <Link to="/statement-importer">
                     <ImportIcon />
                     {_("Import Bank Statement")}
@@ -282,6 +295,7 @@ const BankTransactionListView = () => {
             data={filteredResults}
             columns={transactionColumns}
             getRowId={(row) => row.name}
+            rowHeight={48} //// Neoffice — added (40 upstream)
             className="min-h-0 flex-1"
             maxHeight="none"
             scrollAreaClassName="flex-1"

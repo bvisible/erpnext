@@ -4,7 +4,7 @@ import { Accept, useDropzone } from 'react-dropzone'
 import { cn } from '@/lib/utils'
 import { formatBytes, getFileExtension } from '@/lib/file'
 import { Button } from './button'
-import { Trash2Icon } from 'lucide-react'
+import { Trash2Icon, UploadIcon } from 'lucide-react' //// Neoffice — UploadIcon added (large, below)
 
 type Props = {
     files: File[],
@@ -14,9 +14,11 @@ type Props = {
     onDrop?: (acceptedFiles: File[]) => void,
     onUpdate?: VoidFunction
     className?: string
+    /** //// Neoffice — added: an arrow and two lines in the middle of a taller zone */
+    large?: boolean
 }
 
-export const FileDropzone = ({ files, setFiles, accept, multiple = true, onDrop, className, onUpdate }: Props) => {
+export const FileDropzone = ({ files, setFiles, accept, multiple = true, onDrop, className, onUpdate, large }: Props) => { //// Neoffice — `large` added
 
     const onFileDrop = useCallback((acceptedFiles: File[]) => {
         // Do something with the files
@@ -33,7 +35,12 @@ export const FileDropzone = ({ files, setFiles, accept, multiple = true, onDrop,
     return (
         <div {...getRootProps()} className={cn('border border-outline-gray-2 border-dashed p-4 rounded bg-surface-gray-1 focus-within:bg-surface-gray-2 hover:bg-surface-gray-2 hover:border-outline-gray-3 focus-within:border-outline-gray-3 focus-within:outline-none', className)}>
             <input {...getInputProps()} />
-            {files.length === 0 ? <p className='text-sm text-ink-gray-5 text-center h-8 flex items-center justify-center'>{multiple ? _("Drop some files here, or click to select files") : _("Drop a file here, or click to select a file")}</p> : null}
+            {/* //// Neoffice — large, added: the arrow and the two lines our entry window always had */}
+            {files.length === 0 && large ? <div className='flex min-h-25 flex-col items-center justify-center gap-2 text-ink-gray-5'>
+                <UploadIcon className='size-8' />
+                <p className='text-sm'>{_("Drag and drop file here")}</p>
+                <p className='text-xs'>{_("or click to browse")}</p>
+            </div> : files.length === 0 ? <p className='text-sm text-ink-gray-5 text-center h-8 flex items-center justify-center'>{multiple ? _("Drop some files here, or click to select files") : _("Drop a file here, or click to select a file")}</p> : null}
             <div className='flex flex-col gap-4'>
                 {files.map(f => <div key={f.name} className='flex justify-between items-center'>
                     <div className='flex items-center gap-2'>

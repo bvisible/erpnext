@@ -314,7 +314,7 @@ const UnreconciledTransactions = () => {
                     ref={inputRef}
                 />
                 <InputGroupAddon align='inline-end'>
-                    <InputGroupText>{results?.length} {_(results?.length === 1 ? "result" : "results")}</InputGroupText>
+                    <InputGroupText>{results?.length} <span className="@max-[36rem]:sr-only">{_(results?.length === 1 ? "result" : "results")}</span></InputGroupText>{/* //// Neoffice — the number alone in a narrow column: the word left two letters to what one types */}
                 </InputGroupAddon>
             </InputGroup>
             {/* //// Neoffice — a width: beside « To decide » the field was cut at « CHF0.0 » */}
@@ -380,7 +380,8 @@ const UnreconciledTransactions = () => {
                     aria-pressed={toDecideOnly}
                     onClick={() => { setToDecideOnly((current) => !current); onFilterChange() }}>
                     {_("To decide")}
-                    <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-surface-amber-2 px-1.5 text-xs font-semibold text-ink-amber-4">{toDecide.length}</span>
+                    {/* //// Neoffice — the count is a small disk (neoffice.css) */}
+                    <span className="neoffice-count inline-flex h-4.5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-semibold">{toDecide.length}</span>
                 </Button>
             )}
         </div>
@@ -488,8 +489,9 @@ const UnreconciledTransactionItem = ({ transaction }: { transaction: Unreconcile
         }
     }
 
-    return <div className="py-1">
-        <div className={cn("border outline rounded-md p-2 mx-0.5 cursor-pointer transition-[color,box-shadow, bg] hover:bg-surface-gray-1",
+    return <div className="py-1.5">{/* //// Neoffice — py-1 upstream */}
+        <div data-chosen={isSelected || undefined} //// Neoffice — added, with neoffice-bank-line: the look of a line (neoffice.css)
+            className={cn("neoffice-bank-line border outline rounded-md p-2 mx-0.5 cursor-pointer transition-[color,box-shadow, bg] hover:bg-surface-gray-1",
             isSelected ? "bg-surface-gray-1 border-outline-gray-5 outline-outline-gray-5" : "border-outline-gray-2 outline-none"
         )}
             role='button'
@@ -504,7 +506,7 @@ const UnreconciledTransactionItem = ({ transaction }: { transaction: Unreconcile
                             <Badge theme="blue">{transaction.transaction_type}</Badge>}
                         {transaction.reference_number && <Badge
                             title={transaction.reference_number}
-                            className="max-w-[300px] text-ellipsis max-md:block max-md:max-w-full max-md:overflow-hidden max-md:whitespace-nowrap" //// Neoffice — max-md: a phone
+                            className="block min-w-0 max-w-[300px] shrink overflow-hidden text-ellipsis whitespace-nowrap max-md:max-w-full" //// Neoffice — a long reference ends with an ellipsis in a narrow column: it was cut (a flex box draws none)
                         >
                             {_("Ref")}: {transaction.reference_number}</Badge>}
 
@@ -1045,7 +1047,8 @@ const VoucherItem = ({ voucher, index }: { voucher: LinkedPayment, index: number
 
     return <div className="py-1 px-1">
         <div
-            className={cn("border outline overflow-hidden relative rounded-md p-2",
+            data-suggested={isSuggested || undefined} //// Neoffice — added, with neoffice-voucher: the look of a document (neoffice.css)
+            className={cn("neoffice-voucher border outline overflow-hidden relative rounded-md p-2",
                 isSuggested ? "border-outline-green-4 bg-surface-green-1/40 outline-outline-green-4" : "border-outline-gray-2 outline-transparent"
             )}
         >
@@ -1071,7 +1074,7 @@ const VoucherItem = ({ voucher, index }: { voucher: LinkedPayment, index: number
                         >{voucher.party}</a>
                     </div>}
                     <TooltipProvider>
-                        <div className="flex items-start gap-8 py-0.5 max-md:flex-wrap max-md:gap-x-4 max-md:gap-y-1.5">{/* //// Neoffice — on two lines on a phone */}
+                        <div className="neoffice-voucher-facts flex items-start gap-8 py-0.5 max-md:flex-wrap max-md:gap-x-4 max-md:gap-y-1.5">{/* //// Neoffice — on two lines on a phone; the class: the amount, then the dates (neoffice.css) */}
                             <div className="flex flex-col gap-1 min-w-24">
                                 <div className="text-xs text-ink-gray-6">{_("Amount")}</div>
                                 <div className="text-base font-medium flex items-center gap-1">{formatCurrency(voucher.paid_amount, voucher.currency)} {amountMatches ? <MatchBadge matchType="full" label={_("Amount matches the selected transaction")} /> : <MatchBadge matchType="none" label={_("Amount does not match the selected transaction")} />}</div>
@@ -1156,7 +1159,7 @@ const OlderUnreconciledTransactionsBanner = () => {
 
     if (data && data.message.count > 0) {
 
-        return <Alert theme='gray' variant='subtle'>
+        return <Alert theme='gray' variant='subtle' className="neoffice-warning">{/* //// Neoffice — the class: the look of a warning (neoffice.css) */}
             <AlertCircleIcon />
             {/* //// Neoffice — flex-wrap: the button goes under the text where both do not fit, it was drawn out of the box */}
             <div className="flex flex-wrap justify-between items-center gap-x-1.5 gap-y-2">

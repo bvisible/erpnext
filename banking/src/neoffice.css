@@ -3,7 +3,7 @@
  * Upstream draws everything from its own ramps (--gray-*, --blue-*, …), through semantic tokens (--ink-*, --surface-*,
  * --outline-*). This file gives those ramps the values of our design system (neoffice-design-system, tokens/colors.css) and
  * touches no component: an upstream merge keeps its components and this look, and the only line it can meet is the import in
- * index.css.
+ * index.css. Then it gives the components, by their data-slot, the shape they had on our own screen (below).
  *
  * Two rules of the design system that a plain exchange of ramps would break, hence the semantic tokens set below:
  * an action is ink, never the signal; the signal carries no light text, and as text it is its dark step.
@@ -28,11 +28,12 @@ html,
   font-feature-settings: "tnum", "lnum";
 }
 
-/* Upstream spaces the letters of Inter; Karla is drawn with its own. A `tracking-*` class still sets its own value. */
+/* The letters are spaced the same at every size, as on our screen (upstream: from 0.01 to 0.02em, by size). A `tracking-*` class still
+ * sets its own value. */
 *,
 ::before,
 ::after {
-  --tw-tracking: 0em;
+  --tw-tracking: 0.02em;
 }
 
 /* An import comes before the rules of the file that imports it: `html` in front gives these the weight to win over the
@@ -129,6 +130,740 @@ html.dark {
   --focus-shadow-blue: 0px 0px 0px 2px rgba(245, 93, 26, 0.65);
 }
 
+/* ---------------------------------------------------------------------------------------------------------------------------
+ * The look this screen had in Mint, up to version 15 (Jérémy, 23.12: « il faut que visuellement parlant, ce soit exactement la
+ * même chose »). ERPNext draws the same screen in the look of frappe-ui: underlined tabs, sand fields without a border, titles
+ * in the font of the text, tables in a box. What follows gives each component what it had at our clients, by its data-slot: no
+ * component is redrawn. The measures are those of the screen of version 15. The rules of a phone come after, and win.
+ * ------------------------------------------------------------------------------------------------------------------------- */
+@font-face {
+  font-family: Forum;
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/assets/neoffice_theme/fonts/webfonts/Forum-Regular.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Geist Mono";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/assets/neoffice_theme/fonts/webfonts/GeistMono-VariableFont_wght.woff2") format("woff2");
+}
+
+:root {
+  --bank-line: var(--outline-gray-2);
+  --bank-legend: var(--gray-700);
+  --bank-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  --bank-red: #FB2C36;
+  --bank-warning: #E17100;
+  --bank-focus: 0 0 0 3px rgb(245 93 26 / 0.5);
+  --bank-track: #F4F4F5;
+  --bank-out: #E7000B;
+  --bank-in: #00A63E;
+}
+
+html.dark {
+  --bank-line: rgb(255 255 255 / 0.12);
+  --bank-legend: var(--ink-gray-6);
+  --bank-warning: #FFB900;
+  --bank-track: #27272A;
+  --bank-out: #FF6467;
+  --bank-in: #00C950;
+  --ink-red-3: #FF6467;
+}
+
+/* An amount: figures of one width, as on a statement. */
+.font-numeric {
+  font-family: "Geist Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+
+/* Two lines of a small text are as far apart as they were (upstream: 1.15, drawn for one line in a control). */
+.text-xs {
+  line-height: 16px;
+}
+
+.text-sm {
+  line-height: 19.5px;
+}
+
+/* The text of the page and of a window, where nothing says its size. */
+:is(#root, [data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="sheet-content"], [data-slot="popover-content"]) {
+  font-size: 13px;
+  letter-spacing: 0.02em;
+}
+
+/* A title: Forum, in one weight. */
+:is(#root, [data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="sheet-content"]) :is(h1, h2, h3, h4),
+:is([data-slot="dialog-title"], [data-slot="alert-dialog-title"], [data-slot="sheet-title"]) {
+  font-family: "Forum", "Karla", serif;
+  font-weight: 400;
+}
+
+:is([data-slot="tabs-content"], [data-slot="dialog-content"]) h4:not(.text-xs),
+h1.neoffice-page-title {
+  font-size: 18px;
+  line-height: 24px;
+}
+
+/* The margins of the page: the whole page on the panel, and in a tab of the desk. */
+@media (min-width: 768px) {
+  .neoffice-page {
+    padding: 40px 52px 0;
+  }
+
+  html.neoffice-embedded .neoffice-page {
+    padding: 16px 16px 0;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1023.98px) {
+  html:not(.neoffice-embedded) .neoffice-page {
+    padding-inline: 24px;
+  }
+}
+
+/* The tabs: one bar across the page, each tab its equal part, the open one a white card. */
+[data-slot="tabs-list"][data-orientation="horizontal"] {
+  height: auto;
+  min-height: 36px;
+  gap: 0;
+  padding: 3px;
+  border: 0;
+  border-radius: 10px;
+  background-color: var(--bank-track);
+}
+
+[data-slot="tabs-list"][data-orientation="horizontal"] > [data-slot="tabs-trigger"] {
+  flex: 1 1 0;
+  bottom: auto;
+  height: 30px;
+  padding: 4px 8px;
+  border: 1px solid var(--bank-line);
+  border-radius: 8px;
+  color: var(--ink-gray-8);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+[data-slot="tabs-list"][data-orientation="horizontal"] > [data-slot="tabs-trigger"][data-state="active"] {
+  border-color: var(--bank-line);
+  background-color: #FFFFFF;
+  color: #18181B;
+  box-shadow: 0 1px 2px -1px rgb(0 0 0 / 0.10), 0 1px 3px 0 rgb(0 0 0 / 0.10);
+}
+
+html.dark [data-slot="tabs-list"][data-orientation="horizontal"] > [data-slot="tabs-trigger"] {
+  border-color: transparent;
+  color: var(--ink-gray-6);
+}
+
+html.dark [data-slot="tabs-list"][data-orientation="horizontal"] > [data-slot="tabs-trigger"][data-state="active"] {
+  background-color: #3F3F46;
+  color: #FAFAFA;
+}
+
+/* The buttons: 36px, the small ones 32px. A button is known by its size and its variant, not by its data-slot: the trigger of a menu, of
+ * a tooltip or of a field gives it its own. And its height is asked by the class ERPNext gives it (.h-8, .px-2\.5…): a button or a field
+ * whose code sets its own size no longer has that class, and keeps its own. */
+:is(button, a)[data-variant][data-size="md"] {
+  border-radius: 10px;
+  font-size: 13px;
+}
+
+:is(button, a)[data-variant][data-size="md"].h-8 {
+  height: 36px;
+}
+
+:is(button, a)[data-variant][data-size="md"].px-2\.5 {
+  padding-inline: 16px;
+}
+
+:is(button, a)[data-variant][data-size="md"] svg:not([class*="size-"]) {
+  width: 16px;
+  height: 16px;
+}
+
+:is(button, a)[data-variant][data-size="md"].size-8 {
+  width: 36px;
+  height: 36px;
+}
+
+:is(button, a)[data-variant][data-size="sm"] {
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+:is(button, a)[data-variant][data-size="sm"].h-7 {
+  height: 32px;
+}
+
+:is(button, a)[data-variant][data-size="sm"].px-2 {
+  padding-inline: 12px;
+}
+
+:is(button, a)[data-variant][data-size="sm"].size-7 {
+  width: 32px;
+  height: 32px;
+}
+
+:is(button, a)[data-variant="outline"][data-size] {
+  border-color: var(--bank-line);
+  box-shadow: var(--bank-shadow);
+}
+
+/* The fields: white, bordered, 36px, and the signal around the one a person is in. In a form their data-slot is the one of the form
+ * (form-control): they are known by what they are. */
+:is(input[data-input-size], textarea[data-variant], button[role="combobox"], [data-slot="input-group"]) {
+  border-color: var(--bank-line);
+  border-radius: 10px;
+  background-color: var(--surface-white);
+  box-shadow: var(--bank-shadow);
+  color: var(--ink-gray-7);
+}
+
+/* A choice is a button with a border here, not one on a ground. */
+button[role="combobox"] {
+  border-style: solid;
+  border-width: 1px;
+  font-size: 13px;
+}
+
+:is(input[data-input-size], button[role="combobox"], [data-slot="input-group"]).h-8 {
+  height: 36px;
+}
+
+/* A field that keeps room for its icon (ps-*, pe-*) keeps it. */
+:is(input[data-input-size], button[role="combobox"]).px-2\.5:not([class*="ps-"]) {
+  padding-inline-start: 13px;
+}
+
+:is(input[data-input-size], button[role="combobox"]).px-2\.5:not([class*="pe-"]) {
+  padding-inline-end: 13px;
+}
+
+[data-slot="input-group"] :is(input, textarea) {
+  height: 100%;
+  border-color: transparent;
+  background-color: transparent;
+  box-shadow: none;
+}
+
+textarea[data-variant] {
+  min-height: 64px;
+}
+
+:is(input[data-input-size], textarea[data-variant], button[role="combobox"]):focus-visible,
+[data-slot="input-group"]:has(:focus-visible) {
+  border-color: var(--blue-500);
+  box-shadow: var(--bank-focus);
+}
+
+[data-slot="input-group"] :is(input, textarea):focus-visible {
+  border-color: transparent;
+  box-shadow: none;
+}
+
+:is(input[data-input-size], textarea[data-variant], button[role="combobox"]):is(:disabled, [aria-readonly="true"]),
+[data-slot="input-group"]:has(:is(:disabled, [aria-readonly="true"])) {
+  background-color: var(--surface-gray-1);
+  color: var(--ink-gray-4);
+}
+
+:is(input[data-input-size], textarea[data-variant], button[role="combobox"])[aria-invalid="true"],
+[data-slot="input-group"]:has([aria-invalid="true"]) {
+  border-color: var(--bank-red);
+}
+
+/* Two controls joined in one. */
+:is(button, input).rounded-e-none {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+
+:is(button, input).rounded-s-none {
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+
+:is(button, input).border-s-0 {
+  border-inline-start-width: 0;
+}
+
+:is(button, input).border-e-0 {
+  border-inline-end-width: 0;
+}
+
+[data-slot="form-item"] {
+  gap: 10px;
+}
+
+[data-slot="form-label"],
+[data-slot="form-item"] > [data-slot="label"] {
+  color: var(--bank-legend);
+  font-size: 13px;
+}
+
+[data-slot="form-label"] .text-ink-red-2 {
+  color: var(--bank-red);
+}
+
+[data-slot="form-description"] {
+  font-size: 13px;
+}
+
+/* A box to tick is square. */
+[data-slot="checkbox"] {
+  border-radius: 0;
+}
+
+[data-slot="checkbox"]:not([data-state="checked"], [data-state="indeterminate"]) {
+  border-color: var(--bank-line);
+}
+
+/* The field one searches a list in: the head of the list, not a box in it. */
+[data-slot="command-input-wrapper"] {
+  height: 40px;
+  margin: 0;
+  border: 0;
+  border-bottom: 1px solid var(--bank-line);
+  border-radius: 0;
+  background-color: transparent;
+  box-shadow: none;
+}
+
+[data-slot="command-item"] {
+  font-size: 13px;
+}
+
+/* Nothing to show: a small sign in a disc, and one line of the page's text. */
+[data-slot="empty-icon"] {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  background-color: var(--surface-gray-2);
+}
+
+[data-slot="empty-icon"] svg:not([class*="size-"]) {
+  width: 16px;
+  height: 16px;
+  color: var(--ink-gray-9);
+}
+
+[data-slot="empty-title"] {
+  font-size: 13px;
+  line-height: 19.5px;
+}
+
+/* The switch of our desk: 32 by 18. */
+[data-slot="switch"] {
+  width: 32px;
+  height: 18px;
+}
+
+[data-slot="switch-thumb"] {
+  width: 14px;
+  height: 14px;
+}
+
+[data-slot="switch-thumb"][data-state="unchecked"]:dir(ltr) {
+  translate: 2px;
+}
+
+[data-slot="switch-thumb"][data-state="checked"]:dir(ltr) {
+  translate: 16px;
+}
+
+/* A switch that is on is the signal. */
+[data-slot="switch"][data-state="checked"] {
+  background-color: var(--blue-500);
+}
+
+/* What is left to do, on the light signal. */
+[data-slot="progress"] {
+  height: 8px;
+  background-color: var(--blue-200);
+}
+
+[data-slot="progress"][data-size="sm"] {
+  height: 3px;
+}
+
+[data-slot="progress-indicator"] {
+  background-color: var(--surface-gray-7);
+}
+
+html.dark [data-slot="progress"] {
+  background-color: rgb(245 93 26 / 0.3);
+}
+
+/* A word in a rounded box, always bordered. */
+[data-slot="badge"] {
+  height: 22px;
+  padding-inline: 8px;
+  border: 1px solid var(--bank-line);
+  border-radius: 10px;
+}
+
+[data-slot="badge"][data-variant="subtle"][data-theme="gray"] {
+  background-color: var(--surface-white);
+  color: var(--ink-gray-8);
+}
+
+/* A table: no box, no ground under the names of its columns, a line under each row. */
+[data-slot="table-container"] {
+  border: 0;
+  border-radius: 0;
+}
+
+[data-slot="table-head"] {
+  height: 40px;
+  background-color: transparent;
+  color: var(--ink-gray-8);
+  font-weight: 500;
+}
+
+[data-slot="table-cell"],
+[data-slot="table-cell"] input[data-input-size] {
+  font-size: 13px;
+}
+
+[role="grid"] [role="row"]:has(> [role="columnheader"]) {
+  min-height: 40px;
+  margin-bottom: 0;
+  border-bottom: 1px solid var(--bank-line);
+  border-radius: 0;
+  background-color: var(--surface-white);
+}
+
+[role="grid"] [role="columnheader"] {
+  color: var(--ink-gray-8);
+  font-weight: 500;
+}
+
+[role="grid"] [role="row"] {
+  border-radius: 0;
+}
+
+[role="grid"] [role="gridcell"],
+[role="grid"] [role="gridcell"] .font-numeric {
+  font-family: "Karla", ui-sans-serif, system-ui, sans-serif;
+}
+
+[role="grid"] [role="gridcell"] [data-slot="badge"] {
+  background-color: transparent;
+  color: var(--ink-gray-8);
+}
+
+[role="grid"] [role="gridcell"] [data-slot="badge"][data-theme="red"] svg {
+  color: var(--bank-red);
+}
+
+[role="grid"] [role="gridcell"] [data-slot="badge"][data-theme="green"] svg {
+  color: #00A63E;
+}
+
+[role="grid"] [role="gridcell"] [data-slot="badge"][data-theme="orange"] svg {
+  color: var(--bank-warning);
+}
+
+/* A window: its title in the middle, its buttons at the foot under a line, which stay in sight when it is long. */
+:is([data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"], [data-slot="sheet-overlay"]) {
+  background-color: rgb(0 0 0 / 0.5);
+}
+
+:is([data-slot="dialog-content"], [data-slot="alert-dialog-content"]) {
+  border: 1px solid var(--bank-line);
+  border-radius: 18px;
+}
+
+[data-slot="dialog-content"]:not(.p-0) [data-slot="dialog-header"] {
+  align-items: center;
+  gap: 20px;
+  padding-block: 0 8px;
+  text-align: center;
+}
+
+[data-slot="dialog-title"] {
+  font-size: 20px;
+  line-height: 26px;
+}
+
+[data-slot="dialog-content"]:not(.p-0) [data-slot="dialog-title"] {
+  font-size: 24px;
+  line-height: 30px;
+}
+
+[data-slot="dialog-description"] {
+  color: var(--ink-gray-5);
+  font-size: 13px;
+}
+
+@media (min-width: 768px) {
+  [data-slot="dialog-content"].neoffice-work [data-slot="dialog-footer"] {
+    position: sticky;
+    z-index: 10;
+    bottom: -24px;
+    margin: 0 -24px -24px;
+    padding: 14px 24px 24px;
+    border-top: 1px solid var(--bank-line);
+    background-color: var(--surface-modal);
+  }
+}
+
+/* A window that sets its own margins has no space between its pieces either (the settings): the scroll cues are pieces of it. */
+[data-slot="dialog-content"].p-0 {
+  gap: 0;
+}
+
+/* The bank line, at the head of a window: « Spent » and « Received » are a legend, the arrow alone has the colour. */
+[data-slot="dialog-content"] [data-slot="card"] .uppercase {
+  color: var(--bank-legend);
+  font-weight: 420;
+  letter-spacing: 0.4px;
+}
+
+[data-slot="dialog-content"] [data-slot="card"] {
+  border-color: var(--bank-line);
+  box-shadow: none;
+}
+
+/* How many lines wait for a decision. */
+.neoffice-count {
+  background-color: #FEE685;
+  color: #7B3306;
+}
+
+/* The legends of the figures, on the page and at the head of a report. */
+.neoffice-legend,
+[data-slot="tabs-content"] .uppercase.text-2xs {
+  color: var(--bank-legend);
+  font-size: 13px;
+  font-weight: 420;
+  line-height: 21px;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+}
+
+[data-slot="tabs-content"] .font-numeric.text-xl {
+  font-size: 17px;
+}
+
+/* A line of the bank. The chosen one: ink, with the signal around it. */
+.neoffice-bank-line {
+  padding: 8px;
+  border-color: var(--bank-line);
+  border-radius: 10px;
+  background-color: var(--surface-white);
+}
+
+.neoffice-bank-line:hover {
+  background-color: var(--surface-gray-1);
+}
+
+.neoffice-bank-line[data-chosen] {
+  border-color: var(--ink-gray-8);
+  outline: 1px solid var(--blue-500);
+  background-color: var(--surface-white);
+}
+
+.neoffice-bank-line .font-medium.text-sm {
+  font-weight: 600;
+}
+
+.neoffice-bank-line [data-slot="badge"] {
+  line-height: 20px;
+  background-color: var(--surface-white);
+  color: var(--ink-gray-8);
+}
+
+.neoffice-bank-line .font-numeric {
+  font-size: 15px;
+}
+
+:is(.neoffice-bank-line, [data-slot="dialog-content"]) svg.text-ink-red-3 {
+  color: var(--bank-out);
+}
+
+:is(.neoffice-bank-line, [data-slot="dialog-content"]) svg.text-ink-green-3 {
+  color: var(--bank-in);
+}
+
+.neoffice-bank-line svg.size-5 {
+  width: 24px;
+  height: 24px;
+}
+
+/* A document that may match the line. Its amount on a line, its two dates on the next, each name followed by its value; a disc says
+ * what does not match. */
+.neoffice-voucher {
+  padding: 8px;
+  border-color: var(--bank-line);
+  border-radius: 10px;
+  background-color: var(--surface-white);
+}
+
+.neoffice-voucher[data-suggested] {
+  border-color: #FE9A00;
+  outline-color: #FE9A00;
+  background-color: rgb(255 251 235 / 0.5);
+}
+
+@media (min-width: 768px) {
+  .neoffice-voucher-facts {
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 0;
+    overflow: hidden;
+  }
+
+  /* A line between two facts, never at the head of a line: it is drawn out of the box there. */
+  .neoffice-voucher-facts > div {
+    flex-direction: row;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    margin-inline-start: -9px;
+    padding-inline-start: 8px;
+    border-inline-start: 1px solid var(--bank-line);
+    white-space: nowrap;
+  }
+
+  .neoffice-voucher-facts > div:not(:last-child) {
+    padding-inline-end: 14px;
+  }
+
+  .neoffice-voucher-facts > div > div:first-child {
+    color: var(--ink-gray-8);
+    font-size: 13px;
+  }
+
+  .neoffice-voucher-facts > div > div:first-child::after {
+    content: ":";
+  }
+
+  .neoffice-voucher-facts > div > div:last-child {
+    font-size: 13px;
+    font-weight: 700;
+  }
+
+  .neoffice-voucher-facts > div:first-child > div:last-child {
+    font-family: "Geist Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  }
+}
+
+/* The amount on its own line where the two dates have the place of the next one. */
+@container (min-width: 35rem) {
+  .neoffice-voucher-facts > div:first-child {
+    flex-basis: 100%;
+  }
+}
+
+.neoffice-voucher-facts svg {
+  width: 22px;
+  height: 22px;
+  color: #FFFFFF;
+  fill: #00A63E;
+}
+
+.neoffice-voucher-facts svg.text-ink-red-4 {
+  fill: var(--bank-red);
+}
+
+.neoffice-voucher :is(a, .text-p-base) {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.neoffice-voucher [data-slot="badge"][data-theme="gray"] {
+  height: 24px;
+  border-color: transparent;
+  background-color: var(--surface-gray-3);
+  color: var(--ink-gray-8);
+  font-size: 13px;
+}
+
+.neoffice-voucher [data-slot="badge"][data-theme="orange"][data-variant="outline"] {
+  height: 24px;
+  border-color: #FFB86A;
+  background-color: #FFF7ED;
+  color: #F54900;
+  font-size: 13px;
+}
+
+.neoffice-voucher .text-p-base [data-slot="badge"] {
+  border-color: transparent;
+  background-color: #FFB900;
+  color: #FFFFFF;
+}
+
+.neoffice-voucher .text-p-base [data-slot="badge"][data-theme="red"] {
+  background-color: var(--bank-red);
+}
+
+.neoffice-voucher .text-p-base [data-slot="badge"][data-theme="green"] {
+  background-color: #00A63E;
+}
+
+.neoffice-voucher [data-slot="button"] {
+  height: 36px;
+  padding-inline: 16px;
+}
+
+.neoffice-voucher [data-slot="button"][data-theme="green"] {
+  background-color: #00A63E;
+}
+
+/* The lines of before the period: said in the colour of a warning on a white card, the button under the text. */
+.neoffice-warning {
+  padding: 16px;
+  border-color: var(--bank-line);
+  border-radius: 10px;
+  background-color: var(--surface-white);
+}
+
+.neoffice-warning > svg,
+.neoffice-warning :is([data-slot="alert-title"], [data-slot="alert-description"]) {
+  color: var(--bank-warning);
+  font-size: 13px;
+}
+
+.neoffice-warning[data-slot="alert"] {
+  grid-template-columns: 24px 1fr;
+  column-gap: 16px;
+}
+
+.neoffice-warning [data-slot="button"] {
+  min-height: 32px;
+  padding-block: 5px;
+  background-color: var(--surface-white);
+}
+
+.neoffice-warning > svg {
+  width: 24px;
+  height: 24px;
+}
+
+.neoffice-warning > div > div:first-child {
+  flex-basis: 100%;
+}
+
+.neoffice-warning > div > div:last-child {
+  margin-inline-start: auto;
+}
+
+html.dark .neoffice-voucher[data-suggested] {
+  background-color: rgb(254 154 0 / 0.08);
+}
+
+html.dark .neoffice-voucher [data-slot="badge"][data-theme="orange"][data-variant="outline"] {
+  border-color: rgb(254 154 0 / 0.4);
+  background-color: rgb(254 154 0 / 0.12);
+  color: #FFB900;
+}
+
 /* The menu of Neoffice beside the screen: a row the height of the window. cockpit.css (.nc-frame-host) turns the second
  * child into the rounded panel from 768px on, with 8px around it and a border of 1px. The screen asks for the height of the
  * window (h-dvh) and would go under the panel's edge by that much. */
@@ -196,6 +931,11 @@ html.dark {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .neoffice-legend {
+    font-size: 11px;
+    white-space: nowrap;
+  }
+
   /* The fields of a window under each other. A field that took several columns of a grid takes the one there is. */
   [data-slot="dialog-content"] .grid[class*="grid-cols-"] {
     grid-template-columns: minmax(0, 1fr);
@@ -207,7 +947,7 @@ html.dark {
 
   /* A finger, not a pointer: the fields and the buttons of a window, and of the line one deals with, are 40px high. And a field
    * whose text is under 16px makes an iPhone zoom the page when one enters it. */
-  :is([data-slot="dialog-content"], .neoffice-line) :is([data-slot="button"][data-size="md"], [data-slot="input"], [data-slot="input-group"], [data-slot="select-trigger"]) {
+  :is([data-slot="dialog-content"], .neoffice-line) :is(:is(button, a)[data-variant][data-size="md"], input[data-input-size], button[role="combobox"], [data-slot="input-group"]) {
     height: 2.5rem;
     min-width: 2.5rem;
   }

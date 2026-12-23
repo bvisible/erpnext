@@ -24,9 +24,9 @@ import { useGetAccountClosingBalance, useGetAccountClosingBalanceAsPerStatement,
 const VALUE = "font-numeric text-base font-semibold tabular-nums text-ink-gray-8"
 
 const Figure = ({ label, title, info, loading, children, className }: { label: string, title?: string, info: ReactNode, loading?: boolean, children: ReactNode, className?: string }) => (
-    <div className={cn("flex flex-col gap-1", className)}>
-        <div className="flex items-center gap-1">
-            <span className="whitespace-nowrap text-xs text-ink-gray-6">{label}</span>
+    <div className={cn("flex flex-col gap-0.5 md:px-2 md:py-1", className)}>
+        <div className="flex items-start gap-1">
+            <span className="neoffice-legend whitespace-nowrap text-xs">{label}</span>
             <InfoHint small side="bottom" href={MANUAL.figures} width="w-96">
                 {title && <span className="text-base font-medium">{title}</span>}
                 {info}
@@ -41,8 +41,8 @@ const BalanceStrip = () => {
     const [unfolded, setUnfolded] = useState(false)
     if (!bankAccount) return null
     return (
-        <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-2 max-md:gap-x-4">
-            <div className={cn("flex min-w-0 flex-1 flex-wrap items-start gap-x-8 gap-y-2 max-md:order-last max-md:grid max-md:basis-full max-md:grid-cols-2 max-md:gap-x-4", !unfolded && "max-md:hidden")}>
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 max-md:items-start max-md:gap-x-4">
+            <div className={cn("flex min-w-0 flex-1 flex-wrap items-start gap-x-6 gap-y-1 md:border-e md:pe-6 max-md:order-last max-md:gap-y-2 max-md:grid max-md:basis-full max-md:grid-cols-2 max-md:gap-x-4", !unfolded && "max-md:hidden")}>
                 <Opening />
                 <ClosingSystem />
                 <ClosingStatement />
@@ -74,7 +74,7 @@ const Opening = () => {
     const currency = useCurrency()
     const { data, isLoading } = useGetAccountOpeningBalance()
     return (
-        <Figure label={_("Opening")} title={_("Opening Balance")} loading={isLoading}
+        <Figure label={_("Opening")} title={_("Opening Balance")} loading={isLoading} className="min-w-32"
             info={<span>{_("Calculated the same way, the day before the period starts.")}</span>}>
             <span className={VALUE}>{formatCurrency(flt(data?.message, 2), currency)}</span>
         </Figure>
@@ -85,12 +85,12 @@ const ClosingSystem = () => {
     const currency = useCurrency()
     const { data, isLoading } = useGetAccountClosingBalance()
     return (
-        <Figure label={`${_("Closing")} · ${_("System")}`} title={_("Closing balance as per system")} loading={isLoading}
+        <Figure label={`${_("Closing")} · ${_("System")}`} title={_("Closing balance as per system")} loading={isLoading} className="min-w-36"
             info={<>
                 <span>{_("This is what the system expects the closing balance to be in your bank statement.")}</span>
                 <span>{_("It takes into account all the transactions that have been posted and subtracts the transactions that have not cleared yet.")}</span>
                 <span>{_("If your bank statement shows a different closing balance, it is because all transactions have not reconciled yet.")}</span>
-                <span>{_("For more information, open the {0} menu below, then {1}.", [_("Reports"), _("Reconciliation Statement")])}</span>
+                <span>{_("For more information, open the {0} menu below, then {1}.", [_("Reports"), _("Bank Reconciliation Statement")])}</span>
             </>}>
             <span className={VALUE}>{formatCurrency(flt(data?.message, 2), currency)}</span>
         </Figure>
@@ -116,7 +116,7 @@ const ClosingStatement = () => {
     const statementDay = formatDate(statement?.date ?? '', 'Do MMM YYYY')
 
     return (
-        <Figure label={`${_("Closing")} · ${_("Statement")}`} title={_("Closing Balance as per statement")} loading={isLoading}
+        <Figure label={`${_("Closing")} · ${_("Statement")}`} title={_("Closing Balance as per statement")} loading={isLoading} className="min-w-36"
             info={<span>{statement?.source === "file"
                 ? _("From the statement file imported, as of {0}.", [statementDay])
                 : statement?.source === "typed"
@@ -126,9 +126,9 @@ const ClosingStatement = () => {
                 <Tooltip>
                     <TooltipTrigger asChild>
                         <button type="button" onClick={() => setIsOpen(true)}
-                            className={cn(VALUE, "flex cursor-pointer items-center gap-2 whitespace-nowrap p-0 underline decoration-outline-gray-5 decoration-dashed underline-offset-4 hover:decoration-ink-gray-8")}>
+                            className={cn(VALUE, "flex cursor-pointer items-center gap-3 whitespace-nowrap p-0 underline underline-offset-6")}>
                             {statement?.date ? formatCurrency(flt(statement.balance, 2), currency) : _("Set")}
-                            <Edit className="size-3.5 text-ink-gray-5" />
+                            <Edit className="size-4" />
                         </button>
                     </TooltipTrigger>
                     <TooltipContent>{_("Click to set the closing balance as per statement")}</TooltipContent>
@@ -155,7 +155,7 @@ const useDifference = () => {
 const Difference = () => {
     const { difference, currency, isLoading } = useDifference()
     return (
-        <Figure label={_("Difference")} info={<span>{_("Statement minus system.")}</span>} loading={isLoading}>
+        <Figure label={_("Difference")} className="min-w-32" info={<span>{_("Statement minus system.")}</span>} loading={isLoading}>
             <span className={cn(VALUE, difference !== 0 && "text-ink-red-3")}>{formatCurrency(difference, currency)}</span>
         </Figure>
     )
@@ -188,15 +188,15 @@ const LeftToDo = () => {
 
     const reconciled = (total ?? 0) - (unreconciled?.message?.length ?? 0)
     return (
-        <div className="flex min-w-60 flex-col gap-1 max-md:min-w-0 max-md:flex-1">
+        <div className="flex min-w-60 flex-col gap-0.5 max-md:min-w-0 max-md:flex-1 md:px-2 md:py-1">
             <div className="flex items-baseline justify-between gap-3">
-                <span className="text-xs text-ink-gray-6">{_("Still to deal with")}</span>
+                <span className="neoffice-legend text-xs">{_("Still to deal with")}</span>
                 <span className="whitespace-nowrap text-xs text-ink-gray-5">{reconciled} / {total ?? 0} {_("reconciled")}</span>
             </div>
             <span className="font-numeric text-sm font-semibold tabular-nums text-ink-gray-8 *:whitespace-nowrap">
                 <span>+{formatCurrency(deposits, currency)}</span> <span className="text-ink-gray-5">·</span> <span>−{formatCurrency(withdrawals, currency)}</span>
             </span>
-            <Progress value={(total ? reconciled / total : 0) * 100} max={100} size="sm" />
+            <Progress value={(total ? reconciled / total : 0) * 100} max={100} size="sm" className="mt-0.5" />
         </div>
     )
 }

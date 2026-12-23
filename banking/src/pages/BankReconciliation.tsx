@@ -10,14 +10,14 @@ import BankRecDateFilter from "@/components/features/BankReconciliation/BankRecD
 import BankTransactionUnreconcileModal from "@/components/features/BankReconciliation/BankTransactionUnreconcileModal"
 import CompanySelector from "@/components/features/BankReconciliation/CompanySelector"
 import MatchAndReconcile from "@/components/features/BankReconciliation/MatchAndReconcile"
-import Settings from "@/components/features/Settings/Settings"
+import Settings, { RulesButton } from "@/components/features/Settings/Settings" //// Neoffice — RulesButton added
 import ActionLog from "@/components/features/ActionLog/ActionLog"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import _ from "@/lib/translate"
 //// Neoffice — useEffect: the tab the page is asked to open on. The icons of the reports and the breadcrumb are gone with them (below)
 import { lazy, Suspense, useEffect } from "react"
-import { FileInputIcon, ListIcon, Loader2Icon, ShuffleIcon } from "lucide-react" //// Neoffice — the page upstream shows on a phone, and its icon, are gone
+import { Loader2Icon } from "lucide-react" //// Neoffice — the page upstream shows on a phone is gone, and the tabs have no icon (below)
 import { useAtom, useAtomValue } from "jotai" //// Neoffice — the tab is an atom
 import { bankRecTabAtom, selectedBankAccountAtom } from "@/components/features/BankReconciliation/bankRecAtoms" //// Neoffice — idem
 //// Neoffice — added: framed in a tab of the desk, the tab already says where the person is
@@ -49,18 +49,19 @@ const BankReconciliation = ({ initialTab }: { initialTab?: string }) => {
             {/* The page owns the viewport height and the tabs/lists below fill what's left, so
                 the virtualizers size themselves from layout instead of a measured pixel value. */}
             {/* //// Neoffice — on a phone too: upstream hides the page there and says it is not supported. Its head is on two lines (the bank
-                and the tools, then the company and the period), and the list has the rest of the screen. */}
-            <div className="flex h-dvh flex-col gap-4 px-2 pt-1 max-md:gap-2 max-md:px-4">
+                and the tools, then the company and the period), and the list has the rest of the screen. neoffice-page: its margins (neoffice.css). */}
+            <div className="neoffice-page flex h-dvh flex-col gap-4 px-2 pt-1 max-md:gap-2 max-md:px-4">
                 {/* //// Neoffice — the head: the bank at the left of the tools, the figures under it. No breadcrumb and no title: the page is named
                     by the tab of the desk or by the menu (Daniel, 11.11: « dans la vue agrandie, enlève le titre »). The rules are in the
-                    settings of ERPNext's screen, so they have no button of their own any more. */}
-                <div className="flex shrink-0 flex-col gap-3 pt-1">
+                    settings of ERPNext's screen; their button, which our screen always had, opens the settings on them. */}
+                <div className="flex shrink-0 flex-col gap-2 max-md:gap-3 max-md:pt-1">
                     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
                         <BankSelect className="max-md:max-w-none max-md:min-w-0 max-md:flex-1" />
                         <div className="ms-auto flex flex-wrap items-center justify-end gap-2 max-md:contents">
                             <div className="flex items-center gap-2">
                                 {!EMBEDDED && <span className="flex max-md:hidden"><FavoriteStar /></span>}
                                 <TooltipProvider>
+                                    <span className="flex max-md:hidden"><RulesButton /></span>{/* //// Neoffice — added */}
                                     <Settings />
                                     <ActionLog />
                                 </TooltipProvider>
@@ -85,21 +86,22 @@ const BankRecWorkspace = () => {
     const selectedBankAccount = useAtomValue(selectedBankAccountAtom)
 
     //// Neoffice — the tab is an atom (see above). One strip of tabs: the bank files are ours, and the three reports, read from time to time,
-    //// are behind one menu, so that the strip fits beside our menu (upstream: five tabs, over the picker and beside the balances).
+    //// are behind one menu, so that the strip fits beside our menu (upstream: five tabs, over the picker and beside the balances). The bar
+    //// across the page, the words without an icon and the whole names are those our clients know (Jérémy, 23.12).
     const [tab, setTab] = useAtom(bankRecTabAtom)
 
-    return <Tabs value={tab} onValueChange={setTab} className="min-h-0 flex-1 gap-3">
+    return <Tabs value={tab} onValueChange={setTab} className="min-h-0 flex-1 gap-2">
         {/* //// Neoffice — added: the page says what is missing instead of staying blank */}
         {!selectedBankAccount && <NoBankSelected />}
-        {selectedBankAccount && <TabsList className="shrink-0 max-md:no-scrollbar max-md:scroll-fade-x max-md:gap-5 max-md:overflow-x-auto max-md:overflow-y-hidden max-md:*:shrink-0 max-md:[&_svg:first-child]:hidden">{/* //// Neoffice — on a phone the strip scrolls, without its icons */}
-            <TabsTrigger value="Match and Reconcile"><ShuffleIcon /> {_("Match and Reconcile")}</TabsTrigger>
-            <TabsTrigger value="Bank Files"><FileInputIcon /> {_("Bank Files")}</TabsTrigger>
-            <TabsTrigger value="Bank Transactions"><ListIcon />{_("Transactions")}</TabsTrigger>
+        {selectedBankAccount && <TabsList variant="subtle" className="shrink-0 max-lg:no-scrollbar max-lg:overflow-x-auto max-lg:overflow-y-hidden max-lg:*:shrink-0">{/* //// Neoffice — on a phone and on a small tablet the strip scrolls */}
+            <TabsTrigger value="Match and Reconcile">{_("Match and Reconcile")}</TabsTrigger>
+            <TabsTrigger value="Bank Files">{_("Bank Files")}</TabsTrigger>
+            <TabsTrigger value="Bank Transactions">{_("Bank Transactions")}</TabsTrigger>
             <ReportsMenu
-                reports={[
-                    { value: "Bank Reconciliation Statement", label: _("Reconciliation Statement") },
-                    { value: "Bank Clearance Summary", label: _("Clearance Summary") },
-                    { value: "Incorrectly Cleared Entries", label: _("Incorrectly Cleared") },
+                reports={[ //// Neoffice — the names our desk gives these three reports
+                    { value: "Bank Reconciliation Statement", label: _("Bank Reconciliation Statement") },
+                    { value: "Bank Clearance Summary", label: _("Bank Clearance Summary") },
+                    { value: "Incorrectly Cleared Entries", label: _("Incorrectly Cleared Entries") },
                 ]}
                 value={tab}
                 onSelect={setTab}

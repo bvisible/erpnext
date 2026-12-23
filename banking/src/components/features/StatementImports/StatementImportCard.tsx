@@ -52,8 +52,8 @@ const StatementImportCard = ({ item, currency, version }: { item: StatementImpor
     }
 
     return (
-        <div className="rounded-lg border bg-surface-cards text-ink-gray-8">
-            <div className="flex flex-col gap-3 p-4">
+        <div className="rounded-xl border bg-surface-cards text-ink-gray-8">
+            <div className="flex flex-col gap-3 p-5">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0">
                         <div className="font-medium">{formatDate(item.creation, "Do MMM YYYY")}</div>
@@ -88,7 +88,7 @@ const StatementImportCard = ({ item, currency, version }: { item: StatementImpor
 
                 <div className="flex flex-wrap gap-2">
                     {STATE_ORDER.filter((state) => counts[state] > 0).map((state) => (
-                        <span key={state} className={cn("inline-flex whitespace-nowrap rounded-sm border px-2 py-0.5 text-xs font-medium", stateTone(state))}>
+                        <span key={state} className={cn("inline-flex h-5.5 items-center whitespace-nowrap rounded-md border px-2 text-xs font-medium", stateTone(state))}>
                             {counts[state]} {stateLabel(state)}
                         </span>
                     ))}
@@ -105,7 +105,7 @@ const StatementImportCard = ({ item, currency, version }: { item: StatementImpor
                 </button>
             </div>
             {open && (
-                <div className="border-t p-4">
+                <div className="border-t p-5">
                     <StatementImportLines name={item.name} currency={currency} version={version} />
                 </div>
             )}
