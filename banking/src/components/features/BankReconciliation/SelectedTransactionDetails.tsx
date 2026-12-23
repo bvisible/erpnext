@@ -55,7 +55,7 @@ const SelectedTransactionDetails = ({ transaction, showAccount = false, account 
                                 <span className='text-sm font-semibold uppercase'>{isWithdrawal ? _('Spent') : _('Received')}</span>
                             </div>
                             <span className='font-semibold font-numeric text-lg text-end pe-0.5'>{formatCurrency(amount, currency)}</span>
-                            {transaction.unallocated_amount && transaction.unallocated_amount !== amount ? <span className='text-ink-gray-5'>{_("Unallocated")}: {formatCurrency(transaction.unallocated_amount)}</span> : null}
+                            {transaction.unallocated_amount && transaction.unallocated_amount !== amount ? <span className='text-ink-gray-5'>{_("Unallocated")}: {/* //// Neoffice — the currency of the line, as above (it was written in the currency of the site) */}{formatCurrency(transaction.unallocated_amount, currency)}</span> : null}
                         </div>
                     </div>
                     <div className='flex flex-col gap-1'>

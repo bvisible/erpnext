@@ -11,8 +11,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { H4, Paragraph } from "@/components/ui/typography"
 import { today } from "@/lib/date"
-import { evaluateAmountFormula } from "@/lib/amountFormula"
+//// Neoffice — computeAmountFormula: null for what is not a calculation, where upstream's evaluateAmountFormula says 0
+import { computeAmountFormula } from "@/lib/amountFormula"
 import _ from "@/lib/translate"
+import { getCompanyCurrency } from "@/lib/company" //// Neoffice
 import { cn } from "@/lib/utils"
 import { BankTransactionRule } from "@/types/Accounts/BankTransactionRule"
 import { BankTransactionRuleAccounts } from "@/types/Accounts/BankTransactionRuleAccounts"
@@ -22,6 +24,8 @@ import { ChangeEvent, useCallback, useContext, useMemo, useRef, useState } from 
 import { useFieldArray, useFormContext, useWatch } from "react-hook-form"
 
 export const RuleForm = ({ isEdit = false }: { isEdit?: boolean }) => {
+    //// Neoffice — the two amounts are in the currency of the rule's company, not of the site
+    const currency = getCompanyCurrency(useWatch<BankTransactionRule, "company">({ name: "company" }) ?? "")
 
     return <div className="flex flex-col gap-4">
         <DataField
@@ -57,11 +61,13 @@ export const RuleForm = ({ isEdit = false }: { isEdit?: boolean }) => {
             <CurrencyFormField
                 name='min_amount'
                 label={_("Minimum Amount")}
+                currency={currency} //// Neoffice
             />
 
             <CurrencyFormField
                 name='max_amount'
                 label={_("Maximum Amount")}
+                currency={currency} //// Neoffice
             />
         </div>
 
@@ -446,16 +452,10 @@ const AmountFormulaRenderer = ({ value }: { value?: string }) => {
     // If it's a string and cannot be a number, then show it as a formula
 
     if (isNaN(Number(value))) {
-        let calculatedValue = "";
-
-        try {
-            calculatedValue = String(evaluateAmountFormula(value ?? "", 200));
-        } catch (error: unknown) {
-            console.error(error);
-            calculatedValue = "Error";
-        }
-
-        const isComputationValid = !isNaN(Number(calculatedValue)) && calculatedValue !== undefined && calculatedValue !== null;
+        //// Neoffice — upstream shows « = 0 » and no error for a formula it cannot read
+        const result = computeAmountFormula(value ?? "", 200);
+        const isComputationValid = result !== null;
+        const calculatedValue = isComputationValid ? String(result) : _("Error");
 
         return <Tooltip>
             <TooltipTrigger asChild>

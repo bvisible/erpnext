@@ -3,7 +3,7 @@ import { MissingFiltersBanner } from "./MissingFiltersBanner"
 import { bankRecDateAtom, bankRecUnreconcileModalAtom, selectedBankAccountAtom } from "./bankRecAtoms"
 import { formatDate } from "@/lib/date"
 import { ListView, type ListViewColumnMeta } from "@/components/ui/list-view"
-import { formatCurrency, getCurrencyFormatInfo } from "@/lib/numbers"
+import { formatCurrency, getCurrencyFormatInfo, readDecimalComma } from "@/lib/numbers" //// Neoffice — readDecimalComma
 import { getCompanyCurrency } from "@/lib/company"
 import { ArrowDownRight, ArrowUpRight, CheckCircle2, ChevronDown, DollarSign, ExternalLink, ImportIcon, ListIcon, Search, Undo2, XCircle } from "lucide-react"
 import ErrorBanner from "@/components/ui/error-banner"
@@ -184,7 +184,7 @@ const BankTransactionListView = () => {
     )
 
     const [search, setSearch] = useDebounceValue('', 250)
-    const [amountFilter, setAmountFilter] = useState<{ value: number, stringValue?: string | number }>({ value: 0, stringValue: '0.00' })
+    const [amountFilter, setAmountFilter] = useState<{ value: number, stringValue?: string | number }>({ value: 0, stringValue: '' }) //// Neoffice — empty (upstream: '0.00'): with 0.00 written in it, the first figure typed was lost
     const [typeFilter, setTypeFilter] = useState('All')
     const [status, setStatus] = useState<'Reconciled' | 'Unreconciled' | 'All' | 'Partially Reconciled'>('All')
 
@@ -338,9 +338,10 @@ const Filters = ({
     const groupSeparator = formatInfo.group_sep || ","
     const decimalSeparator = formatInfo.decimal_str || "."
 
-    //// Neoffice — on a phone the search has its own line, and the three filters share the next one
-    return <div className="flex py-2 w-full gap-2 max-md:flex-wrap max-md:py-0">
-        <InputGroup variant='outline' className="max-md:basis-full">
+    //// Neoffice — on a phone, and wherever the row is narrow (a tablet, an open menu), the search has its own line and the three
+    //// filters share the next one: three quarters of the row were theirs, the search was squeezed under « N results »
+    return <div className="@container w-full"><div className="flex py-2 w-full gap-2 @max-[52rem]:flex-wrap max-md:py-0">
+        <InputGroup variant='outline' className="@max-[52rem]:basis-full">
             <label className="sr-only">{_("Search transactions")}</label>
             <InputGroupAddon>
                 <Search className="w-4 h-4 text-ink-gray-5" />
@@ -353,17 +354,18 @@ const Filters = ({
             </InputGroupAddon>
         </InputGroup>
 
-        <div className="w-[25%] max-md:min-w-0 max-md:flex-1">{/* //// Neoffice — max-md: a phone */}
+        <div className="w-[25%] @max-[52rem]:min-w-0 @max-[52rem]:flex-1">{/* //// Neoffice — a narrow row */}
             <label className="sr-only">{_("Filter by amount")}</label>
             <CurrencyInput
                 groupSeparator={groupSeparator}
                 decimalSeparator={decimalSeparator}
-                placeholder={`${currencySymbol}0${decimalSeparator}00`}
+                transformRawValue={readDecimalComma(groupSeparator, decimalSeparator)} //// Neoffice — « 1500,5 » is 1500.50
+                placeholder={`${currencySymbol} 0${decimalSeparator}00`} //// Neoffice — the space every other amount has
                 decimalsLimit={2}
                 value={amountFilter.stringValue}
                 maxLength={12}
                 decimalScale={2}
-                prefix={currencySymbol}
+                prefix={currencySymbol + " "} //// Neoffice — the space, as above
                 onValueChange={(v, _n, values) => {
                     // If the input ends with a decimal or a decimal with trailing zeroes, store the string since we need the user to be able to type the decimals.
                     // When the user eventually types the decimals or blurs out, the value is formatted anyway.
@@ -381,10 +383,10 @@ const Filters = ({
                 customInput={Input}
             />
         </div>
-        <div className="w-[25%] max-md:min-w-0 max-md:flex-1">{/* //// Neoffice — max-md: a phone */}
+        <div className="w-[25%] @max-[52rem]:min-w-0 @max-[52rem]:flex-1">{/* //// Neoffice — a narrow row */}
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                    <Button variant="outline" size='md' className="min-w-32 w-full text-start justify-between max-md:min-w-0">{/* //// Neoffice — max-md: a phone */}
+                    <Button variant="outline" size='md' className="min-w-32 w-full text-start justify-between @max-[52rem]:min-w-0">{/* //// Neoffice — a narrow row */}
                         <div className="flex gap-2 items-center">
                             {typeFilter === 'All' ? <DollarSign className="w-4 h-4 text-ink-gray-5" /> : typeFilter === 'Debits' ? <ArrowUpRight className="w-4 h-4 text-ink-red-3" /> : <ArrowDownRight className="w-4 h-4 text-ink-green-3" />}
                             {_(typeFilter)}
@@ -399,10 +401,10 @@ const Filters = ({
                 </DropdownMenuContent>
             </DropdownMenu>
         </div>
-        <div className="w-[25%] max-md:min-w-0 max-md:flex-1">{/* //// Neoffice — max-md: a phone */}
+        <div className="w-[25%] @max-[52rem]:min-w-0 @max-[52rem]:flex-1">{/* //// Neoffice — a narrow row */}
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                    <Button variant="outline" size='md' className="min-w-32 w-full text-start justify-between max-md:min-w-0">{/* //// Neoffice — max-md: a phone */}
+                    <Button variant="outline" size='md' className="min-w-32 w-full text-start justify-between @max-[52rem]:min-w-0">{/* //// Neoffice — a narrow row */}
                         <div className="flex gap-2 items-center">
                             {status === 'All' ? <ListIcon className="w-4 h-4 text-ink-gray-5" /> :
                                 status === 'Reconciled' ? <CheckCircle2 className="w-4 h-4 text-ink-green-3" /> :
@@ -422,7 +424,7 @@ const Filters = ({
                 </DropdownMenuContent>
             </DropdownMenu>
         </div>
-    </div>
+    </div></div> //// Neoffice — the box of the @container
 }
 
 export default BankTransactions

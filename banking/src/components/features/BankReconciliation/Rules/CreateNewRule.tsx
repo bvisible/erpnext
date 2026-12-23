@@ -71,11 +71,12 @@ const CreateNewRule = ({ onCreate }: Props) => {
                     {_("Create a new rule to automatically classify transactions.")}
                 </SettingsPanelDescription>
             </SettingsPanelHeader>
+            {/* //// Neoffice — the refusal is said under the button that got it, above what scrolls; upstream says it at the top of the form, out of sight once the person has gone down. */}
+            {error && <div className="px-2 pb-3"><ErrorBanner error={error} /></div>}
             <SettingsPanelContent className="px-0">
                 <Form {...form}>
-                    <form id='rule-form' onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col justify-between h-full overflow-y-auto px-2">
+                    <form id='rule-form' onSubmit={form.handleSubmit(onSubmit)} className="relative flex flex-col justify-between h-full overflow-y-auto px-2">{/* //// Neoffice — relative: what a select hides stays in what scrolls, else the window itself slides up and its buttons leave the screen */}
                         <div className="flex flex-col gap-4">
-                            {error && <ErrorBanner error={error} />}
                             <RuleForm />
                         </div>
                     </form>

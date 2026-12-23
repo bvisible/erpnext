@@ -1311,6 +1311,7 @@ def get_statement_details(statement_import_id: str):
 		final_transactions = doc.get_pdf_final_transactions()
 		return {
 			"doc": doc,
+			"currency": doc.currency,  # //// Neoffice — see below
 			"date_format": formatted_date_format,
 			"conflicting_transactions": conflicting_transactions,
 			"final_transactions": final_transactions,
@@ -1326,6 +1327,9 @@ def get_statement_details(statement_import_id: str):
 
 	return {
 		"doc": doc,
+		# //// Neoffice — the screen reads the currency of the statement here, and upstream does not send it: the totals, the
+		# //// closing balance and every line of an import were written in the currency of the site.
+		"currency": doc.currency,
 		"date_format": formatted_date_format,
 		"conflicting_transactions": conflicting_transactions,
 		"final_transactions": final_transactions,

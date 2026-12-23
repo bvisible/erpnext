@@ -663,6 +663,15 @@ class TestBankStatementImportLog(ERPNextTestSuite, AccountsTestMixin):
 		)
 		return doc.insert()
 
+	# //// Neoffice — added test (no upstream equivalent)
+	def test_the_screen_is_told_the_currency_of_the_statement(self):
+		"""The screen writes every amount of an import in the currency it receives with it: nothing was sent, and a statement
+		in euros was written in the currency of the site."""
+		doc = self._create_csv_import_log("Date,Narration,Amount\n01/04/2024,UPI PAYMENT,500.00\n")
+		doc.db_set("currency", "EUR")
+
+		self.assertEqual(get_statement_details(doc.name)["currency"], "EUR")
+
 	def test_csv_update_column_mapping(self):
 		"""Overriding the column mapping recomputes the transaction count."""
 		csv_text = "Date,Narration,Amount\n01/04/2024,UPI PAYMENT,500.00\n03/04/2024,SALARY,20000.00\n"

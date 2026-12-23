@@ -16,7 +16,7 @@ import PartyTypeDropdown, { PartyTypeDropdownProps } from "../common/PartyTypeDr
 import CurrencyInput from "react-currency-input-field"
 import { getSystemDefault } from "@/lib/frappe"
 import { getCurrencySymbol } from "@/lib/currency"
-import { getCurrencyFormatInfo } from "@/lib/numbers"
+import { getCurrencyFormatInfo, readDecimalComma } from "@/lib/numbers" //// Neoffice — readDecimalComma
 import LinkFieldCombobox, { LinkFieldComboboxProps } from "../common/LinkFieldCombobox"
 import { Select, SelectContent, SelectTrigger, SelectValue } from "./select"
 import { InputGroup, InputGroupAddon } from "./input-group"
@@ -317,6 +317,7 @@ export const CurrencyFormField = ({ name, rules, label, isRequired, formDescript
             onFocus={onFocus}
             groupSeparator={groupSeparator}
             decimalSeparator={decimalSeparator}
+            transformRawValue={readDecimalComma(groupSeparator, decimalSeparator)} //// Neoffice — « 1500,5 » is 1500.50
             placeholder={`${currencySymbol} 0${decimalSeparator}00`}
             decimalsLimit={2}
             value={field.value}

@@ -3,7 +3,7 @@ import ErrorBanner from "@/components/ui/error-banner"
 import { Form } from "@/components/ui/form"
 import _ from "@/lib/translate"
 import { BankTransactionRule } from "@/types/Accounts/BankTransactionRule"
-import { FrappeError, useFrappeGetDoc, useFrappeUpdateDoc } from "frappe-react-sdk"
+import { useFrappeGetDoc, useFrappeUpdateDoc } from "frappe-react-sdk" //// Neoffice — FrappeError no longer used here
 import { toast } from "sonner"
 import { RuleForm } from "./RuleForm"
 import { useForm } from "react-hook-form"
@@ -51,6 +51,8 @@ const EditRule = ({ onClose, ruleID }: Props) => {
                 {_("Edit this rule")}
             </SettingsPanelDescription>
         </SettingsPanelHeader>
+        {/* //// Neoffice — the refusal is said under the button that got it, above what scrolls; upstream says it at the top of the form, out of sight once the person has gone down. */}
+        {updateError && <div className="px-2 pb-3"><ErrorBanner error={updateError} /></div>}
         <SettingsPanelContent className="px-0">
             {isValidating && <div className="px-4 flex flex-col gap-4 h-full">
                 <Skeleton className="h-10 w-full" />
@@ -63,14 +65,14 @@ const EditRule = ({ onClose, ruleID }: Props) => {
             {error && <div className="px-4 flex flex-col gap-4 h-full">
                 <ErrorBanner error={error} />
             </div>}
-            {rule && <EditRuleForm rule={rule} onSubmit={onSubmit} error={updateError} />}
+            {rule && <EditRuleForm rule={rule} onSubmit={onSubmit} />}{/* //// Neoffice — its error is said above */}
         </SettingsPanelContent>
     </>
 
 
 }
 
-const EditRuleForm = ({ rule, onSubmit, error }: { rule: BankTransactionRule, onSubmit: (data: BankTransactionRule) => void, error?: FrappeError | null }) => {
+const EditRuleForm = ({ rule, onSubmit }: { rule: BankTransactionRule, onSubmit: (data: BankTransactionRule) => void }) => { //// Neoffice — its error is said by the window (above)
 
     const form = useForm<BankTransactionRule>({
         defaultValues: {
@@ -88,9 +90,8 @@ const EditRuleForm = ({ rule, onSubmit, error }: { rule: BankTransactionRule, on
 
     return (
         <Form {...form}>
-            <form id='rule-form' onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col justify-between h-full overflow-y-auto px-2">
+            <form id='rule-form' onSubmit={form.handleSubmit(onSubmit)} className="relative flex flex-col justify-between h-full overflow-y-auto px-2">{/* //// Neoffice — relative: what a select hides stays in what scrolls, else the window itself slides up and its buttons leave the screen */}
                 <div className="flex flex-col gap-4">
-                    {error && <ErrorBanner error={error} />}
                     <RuleForm isEdit />
                 </div>
             </form>

@@ -18,7 +18,7 @@ import { getCurrencySymbol } from "@/lib/currency"
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { formatDate } from "@/lib/date"
 import { Badge } from "@/components/ui/badge"
-import { flt, formatCurrency, getCurrencyFormatInfo, getCurrencyPrecision } from "@/lib/numbers"
+import { flt, formatCurrency, getCurrencyFormatInfo, getCurrencyPrecision, readDecimalComma } from "@/lib/numbers" //// Neoffice — readDecimalComma
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from "@/components/ui/tooltip"
 import { Skeleton } from "@/components/ui/skeleton"
 import { slug } from "@/lib/frappe"
@@ -294,11 +294,13 @@ const UnreconciledTransactions = () => {
         return <UnreconciledTransactionsLoadingState />
     }
 
-    return <div className="flex min-h-0 flex-1 flex-col space-y-1">
-        {/* //// Neoffice — on a phone the search has its own line */}
-        <div className="flex py-2 w-full gap-2 shrink-0 max-md:flex-wrap max-md:pt-0">
+    //// Neoffice — @container: this list is one column of two, narrow long before the window is. On a tablet, or beside an open
+    //// menu, the search shrank to nothing and the filters were drawn over it.
+    return <div className="@container flex min-h-0 flex-1 flex-col space-y-1">
+        {/* //// Neoffice — the search keeps the width of its words, and has its own line on a phone or in a narrow column */}
+        <div className="flex flex-wrap py-2 w-full gap-2 shrink-0 max-md:pt-0">
 
-            <InputGroup variant='outline' className="max-md:basis-full">
+            <InputGroup variant='outline' className="w-auto min-w-40 flex-1 max-md:basis-full @max-[30rem]:basis-full">
                 <label className="sr-only">{_("Search transactions")}</label>
                 <InputGroupAddon>
                     <Search className="w-4 h-4 text-ink-gray-5" />
@@ -321,12 +323,13 @@ const UnreconciledTransactions = () => {
                 <CurrencyInput
                     groupSeparator={groupSeparator}
                     decimalSeparator={decimalSeparator}
-                    placeholder={`${currencySymbol}0${decimalSeparator}00`}
+                    transformRawValue={readDecimalComma(groupSeparator, decimalSeparator)} //// Neoffice — « 1500,5 » is 1500.50
+                    placeholder={`${currencySymbol} 0${decimalSeparator}00`} //// Neoffice — the space every other amount has
                     decimalsLimit={2}
                     value={amountFilter.stringValue}
                     maxLength={12}
                     decimalScale={2}
-                    prefix={currencySymbol}
+                    prefix={currencySymbol + " "} //// Neoffice — the space, as above
                     onValueChange={(v, _n, values) => {
                         // If the input ends with a decimal or a decimal with trailing zeroes, store the string since we need the user to be able to type the decimals.
                         // When the user eventually types the decimals or blurs out, the value is formatted anyway.
@@ -355,7 +358,7 @@ const UnreconciledTransactions = () => {
             <div>
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                        <Button variant="outline" size='md' className="min-w-32 text-start max-md:min-w-0">{/* //// Neoffice — max-md: a phone */}
+                        <Button variant="outline" size='md' className="min-w-32 text-start max-md:min-w-0 @max-[40rem]:min-w-0">{/* //// Neoffice — no wider than its word on a phone or in a narrow column */}
                             {typeFilter === 'All' ? <DollarSign className="text-ink-gray-5" /> : typeFilter === 'Debits' ? <ArrowUpRight className="text-ink-red-3" /> : <ArrowDownRight className="text-ink-green-3" />}
                             {_(typeFilter)}
                             <ChevronDown className="text-ink-gray-5" />
@@ -1155,8 +1158,9 @@ const OlderUnreconciledTransactionsBanner = () => {
 
         return <Alert theme='gray' variant='subtle'>
             <AlertCircleIcon />
-            <div className="flex justify-between items-center gap-1.5">
-                <div>
+            {/* //// Neoffice — flex-wrap: the button goes under the text where both do not fit, it was drawn out of the box */}
+            <div className="flex flex-wrap justify-between items-center gap-x-1.5 gap-y-2">
+                <div className="min-w-52 flex-1">
                     <AlertTitle> {data.message.count > 1 ? (
                         <span>{_("There are {0} unreconciled transactions before {1}.", [data.message.count.toString(), formatDate(dates.fromDate)])}</span>
                     ) : (
@@ -1166,12 +1170,13 @@ const OlderUnreconciledTransactionsBanner = () => {
                         {_("The opening balance might not match your bank statement. Would you like to reconcile them?")}
                     </AlertDescription>
                 </div>
-                <div>
+                <div className="max-w-full">{/* //// Neoffice — see above */}
                     <Button
                         size='sm'
                         type='button'
                         theme='gray'
                         variant='outline'
+                        className="h-auto min-h-7 max-w-full shrink whitespace-normal text-start" //// Neoffice — a phone
                         onClick={() => setDates({ fromDate: data.message.oldest_date, toDate: dates.toDate })}>
                         <span>{data.message.count > 1 ? _("View older transactions") : _("View older transaction")}</span>
                         <ArrowRightIcon />

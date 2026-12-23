@@ -11,8 +11,9 @@ from frappe.model.document import Document
 from erpnext.accounts.doctype.bank_transaction.bank_transaction import BankTransaction
 
 PLAIN_NUMBER_PATTERN = re.compile(r"^-?\d+(\.\d+)?$")
-# Tokens accepted by safe-expr-eval on the frontend (must stay in sync).
-ALLOWED_FORMULA_TOKEN = re.compile(r"\s+|transaction_amount|\d+(?:\.\d+)?|[+\-*/%^()]")
+# Tokens accepted by the calculation of the frontend, banking/src/lib/amountFormula.ts (must stay in sync).
+# //// Neoffice — « ^ » left: the screen never computed it and wrote the amount itself. « .5 » and « 1. » are numbers there.
+ALLOWED_FORMULA_TOKEN = re.compile(r"\s+|transaction_amount|\d+(?:\.\d*)?|\.\d+|[+\-*/%()]")
 PYTHON_ONLY_OPERATORS = ("**", "//")
 DESCRIPTION_REGEX_TIMEOUT = 0.1  # seconds
 
@@ -42,11 +43,9 @@ def validate_amount_formula(formula: str) -> None:
 	if not _is_expr_eval_formula(stripped):
 		frappe.throw(_("Invalid debit/credit formula: {0}").format(formula))
 
-	# expr-eval uses ^ for exponentiation; translate for a smoke-test evaluation only.
-	python_formula = stripped.replace("^", "**")
-
+	# //// Neoffice — upstream translated « ^ » into « ** » here; it is refused above.
 	try:
-		result = frappe.safe_eval(python_formula, eval_globals=None, eval_locals={"transaction_amount": 1})
+		result = frappe.safe_eval(stripped, eval_globals=None, eval_locals={"transaction_amount": 1})
 	except Exception:
 		frappe.throw(_("Invalid debit/credit formula: {0}").format(formula))
 

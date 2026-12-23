@@ -202,7 +202,7 @@ const StatementDetails = ({ data }: Props) => {
                                     </InfoHint>
                                 </div>
                             </TableHead>
-                            <TableCell>{data.doc.detected_amount_format}</TableCell>
+                            <TableCell>{/* //// Neoffice — written in English outside the dictionary upstream */}{_(data.doc.detected_amount_format ?? "")}</TableCell>
                         </TableRow>
                         <TableRow>
                             <TableHead>

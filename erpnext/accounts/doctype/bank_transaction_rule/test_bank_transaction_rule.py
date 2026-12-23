@@ -270,6 +270,9 @@ class TestBankTransactionRule(ERPNextTestSuite, AccountsTestMixin):
 			accounts=[
 				{"account": self.bank, "debit": "200", "credit": ""},
 				{"account": self.cash, "debit": "", "credit": "transaction_amount * 0.25"},
+				# //// Neoffice — both are calculations of the screen
+				{"account": self.cash, "debit": "", "credit": "transaction_amount * .5"},
+				{"account": self.cash, "debit": "-transaction_amount + 250", "credit": ""},
 				{"account": self.cash, "debit": "", "credit": ""},
 			],
 		)
@@ -283,6 +286,10 @@ class TestBankTransactionRule(ERPNextTestSuite, AccountsTestMixin):
 			"open('/etc/passwd')",
 			"transaction_amount ** 2",
 			"transaction_amount // 2",
+			# //// Neoffice — what the screen cannot compute is refused, rather than written as another amount
+			"transaction_amount ^ 2",
+			"transaction_amount 5",
+			"0.5.5",
 		]
 		for formula in malicious_formulas:
 			with self.subTest(formula=formula):
