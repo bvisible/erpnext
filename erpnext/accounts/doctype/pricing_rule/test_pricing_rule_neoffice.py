@@ -1,0 +1,81 @@
+# //// Neoffice — added file (no upstream equivalent).
+# Copyright (c) 2026, Neoffice and contributors
+# License: GNU General Public License v3. See license.txt
+
+"""An app chooses between the pricing rules of an article (hook `choose_pricing_rules`, `utils.get_pricing_rules`).
+
+ERPNext keeps the rule of the highest priority, whatever it gives: a customer with a discount of their own paid more than everybody the
+day of a promotion."""
+
+import frappe
+from frappe.tests.utils import FrappeTestCase, patch_hooks
+
+from erpnext.accounts.doctype.pricing_rule.utils import get_pricing_rules
+
+HOOK = "erpnext.accounts.doctype.pricing_rule.test_pricing_rule_neoffice.the_one_asked_for"
+WANTED = "neoffice_rule_wanted"
+
+
+def the_one_asked_for(args, doc=None):
+	wanted = frappe.flags.get(WANTED)
+	return wanted and get_pricing_rules(args, doc, keep=lambda rule: rule.name == wanted)
+
+
+class TestAnAppChoosesThePricingRule(FrappeTestCase):
+	def setUp(self):
+		self.item = frappe.get_doc(
+			{
+				"doctype": "Item",
+				"item_code": f"_Test Choice {frappe.generate_hash(length=8)}",
+				"item_group": frappe.db.get_value("Item Group", {"is_group": 0}, "name"),
+				"stock_uom": "Nos",
+				"is_stock_item": 0,
+			}
+		).insert(ignore_permissions=True)
+		self.company = frappe.db.get_value("Company", {}, "name")
+		self.first, self.second = self.a_rule(10, priority=2), self.a_rule(20, priority=1)
+		self.addCleanup(frappe.flags.pop, WANTED, None)
+
+	def a_rule(self, percentage, priority):
+		return (
+			frappe.get_doc(
+				{
+					"doctype": "Pricing Rule",
+					"title": f"_Test {percentage}",
+					"apply_on": "Item Code",
+					"items": [{"item_code": self.item.name}],
+					"selling": 1,
+					"company": self.company,
+					"currency": frappe.get_cached_value("Company", self.company, "default_currency"),
+					"rate_or_discount": "Discount Percentage",
+					"discount_percentage": percentage,
+					"has_priority": 1,
+					"priority": priority,
+				}
+			)
+			.insert(ignore_permissions=True)
+			.name
+		)
+
+	def chosen(self):
+		args = frappe._dict(
+			item_code=self.item.name,
+			item_group=self.item.item_group,
+			company=self.company,
+			transaction_type="selling",
+			doctype="Sales Invoice",
+			currency=frappe.get_cached_value("Company", self.company, "default_currency"),
+			price_list_rate=100,
+			qty=1,
+			stock_qty=1,
+			conversion_factor=1,
+		)
+		return [rule.name for rule in get_pricing_rules(args) or []]
+
+	def test_the_rules_an_app_returns_are_applied_and_none_leaves_the_choice_to_erpnext(self):
+		with patch_hooks({"choose_pricing_rules": []}):
+			self.assertEqual(self.chosen(), [self.first])
+		with patch_hooks({"choose_pricing_rules": [HOOK]}):
+			self.assertEqual(self.chosen(), [self.first])
+			frappe.flags[WANTED] = self.second
+			self.assertEqual(self.chosen(), [self.second])
