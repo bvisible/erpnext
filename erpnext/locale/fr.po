@@ -39734,20 +39734,23 @@ msgstr "Non précisé"
 msgid "Not Started"
 msgstr "Non Commencé"
 
+# //// Neoffice — sentence case: the word of the entry without a context, as on ERPNext 15. Keep ours at the next merge.
 #: erpnext/stock/doctype/material_request/material_request_list.js:10
 msgctxt "Material Request"
 msgid "Not Started"
-msgstr "Non Commencé"
+msgstr "Non commencé"
 
+# //// Neoffice — sentence case: the word of the entry without a context, as on ERPNext 15. Keep ours at the next merge.
 #: erpnext/manufacturing/doctype/production_plan/production_plan_list.js:7
 msgctxt "Production Plan"
 msgid "Not Started"
-msgstr "Non Commencé"
+msgstr "Non commencé"
 
+# //// Neoffice — sentence case: the word of the entry without a context, as on ERPNext 15. Keep ours at the next merge.
 #: erpnext/manufacturing/doctype/work_order/work_order_list.js:15
 msgctxt "Work Order"
 msgid "Not Started"
-msgstr "Non Commencé"
+msgstr "Non commencé"
 
 #: erpnext/accounts/doctype/financial_report_template/financial_report_engine.py:259
 #: erpnext/accounts/doctype/financial_report_template/financial_report_engine.py:269
@@ -40738,15 +40741,17 @@ msgstr "Seulement {0} {1} de {2} est en attente dans l'ordre de fabrication {3}.
 msgid "Only {0} {1} of {2} is pending to request in Job Card {3}."
 msgstr "Seulement {0} {1} sur {2} reste à demander dans la carte de travail {3}."
 
+# //// Neoffice — a status, not the verb: the word of the entry without a context, as on ERPNext 15. Keep ours at the next merge.
 #: erpnext/quality_management/doctype/quality_meeting/quality_meeting_list.js:5
 msgctxt "Quality Meeting"
 msgid "Open"
-msgstr "Ouvrir"
+msgstr "Ouvert"
 
+# //// Neoffice — a status, not the verb: the word of the entry without a context, as on ERPNext 15. Keep ours at the next merge.
 #: erpnext/selling/doctype/quotation/quotation_list.js:30
 msgctxt "Quotation"
 msgid "Open"
-msgstr "Ouvrir"
+msgstr "Ouvert"
 
 #. Label of an action in the Onboarding Step 'Get your books ready'
 #: erpnext/setup/onboarding_step/complete_accounting_onboarding/complete_accounting_onboarding.json:3
@@ -52729,10 +52734,11 @@ msgstr "Rapprocher avec {0} factures impayées"
 msgid "Reconciled"
 msgstr "Réconcilié"
 
+# //// Neoffice — the product says « Rapproché »: the word of the entry without a context, as on ERPNext 15. Keep ours at the next merge.
 #: erpnext/accounts/doctype/bank_transaction/bank_transaction_list.js:10
 msgctxt "Bank Transaction"
 msgid "Reconciled"
-msgstr "Réconcilié"
+msgstr "Rapproché"
 
 #. Label of the reconciled_entries (Int) field in DocType 'Process Payment
 #. Reconciliation Log'
@@ -61619,10 +61625,11 @@ msgstr "Paramètres d'un point de vente, comme son entrepôt, sa liste de prix e
 msgid "Settled"
 msgstr "Colonisé"
 
+# //// Neoffice — « Colonisé » is another sense of the word: the word of the entry without a context, as on ERPNext 15. Keep ours at the next merge.
 #: erpnext/accounts/doctype/invoice_discounting/invoice_discounting_list.js:11
 msgctxt "Invoice Discounting"
 msgid "Settled"
-msgstr "Colonisé"
+msgstr "Réglé"
 
 #. Name of a DocType
 #. Label of the section_break_3 (Section Break) field in DocType 'Shareholder'
@@ -64914,20 +64921,23 @@ msgstr "Validez cette conception avant de créer une nouvelle révision."
 msgid "Submit your Quotation"
 msgstr "Valider votre devis"
 
+# //// Neoffice — the product says « Validé »: the word of the entry without a context, as on ERPNext 15. Keep ours at the next merge.
 #: erpnext/assets/doctype/asset/asset_list.js:26
 msgctxt "Asset"
 msgid "Submitted"
-msgstr "Soumis"
+msgstr "Validé"
 
+# //// Neoffice — the product says « Validé »: the word of the entry without a context, as on ERPNext 15. Keep ours at the next merge.
 #: erpnext/stock/doctype/stock_entry/stock_entry_list.js:40
 msgctxt "Stock Entry"
 msgid "Submitted"
-msgstr "Soumis"
+msgstr "Validé"
 
+# //// Neoffice — the product says « Validé »: the word of the entry without a context, as on ERPNext 15. Keep ours at the next merge.
 #: erpnext/buying/doctype/supplier_quotation/supplier_quotation_list.js:5
 msgctxt "Supplier Quotation"
 msgid "Submitted"
-msgstr "Soumis"
+msgstr "Validé"
 
 #: erpnext/manufacturing/doctype/job_card/job_card.py:2298
 msgid "Submitted Job Card cannot be processed."
@@ -72509,10 +72519,11 @@ msgstr "Dé-rapprocher la transaction"
 msgid "Unreconciled"
 msgstr "Non réconcilié"
 
+# //// Neoffice — the product says « Non rapproché »: the word of the entry without a context, as on ERPNext 15. Keep ours at the next merge.
 #: erpnext/accounts/doctype/bank_transaction/bank_transaction_list.js:12
 msgctxt "Bank Transaction"
 msgid "Unreconciled"
-msgstr "Non réconcilié"
+msgstr "Non rapproché"
 
 #. Label of a Currency field in DocType 'Payment Reconciliation Allocation'
 #. Label of a Currency field in DocType 'Process Payment Reconciliation Log
