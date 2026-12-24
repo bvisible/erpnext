@@ -25,8 +25,10 @@
   {% set neo_home_screen_app = "mint" %}
   {% include "neoffice_theme/templates/includes/home_screen_head.html" ignore missing %}
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <!-- //// Neoffice — the title in the language of the person -->
-  <title>{{ _("Banking") }} | {{ app_name }}</title>
+  <!-- //// Neoffice — the title in the language of the person, by the name our menu gives the bank. Upstream says « Banking »,
+       //// which reads « Coordonnées bancaires » in French: another application of the bench says so of somebody's bank
+       //// details, and one word has one translation for all of them. -->
+  <title>{{ _("Bank Reconciliation") }} | {{ app_name }}</title>
 </head>
 
 <body>

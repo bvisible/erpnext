@@ -17,9 +17,10 @@ const BankStatementImporterContainer = () => {
                         </BreadcrumbItem>
                         <BreadcrumbSeparator />
                         <BreadcrumbItem>
+                            {/* //// Neoffice — upstream says « Banking », « Coordonnées bancaires » in French (index.html says why) */}
                             <BreadcrumbLink asChild>
                                 <Link to="/">
-                                    {_("Banking")}
+                                    {_("Bank Reconciliation")}
                                 </Link>
                             </BreadcrumbLink>
                         </BreadcrumbItem>

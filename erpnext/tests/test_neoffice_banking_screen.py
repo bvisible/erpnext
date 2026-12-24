@@ -65,7 +65,9 @@ class TestNeofficeBankingScreen(IntegrationTestCase):
 				self.assertEqual(self.boot_of_the_page(embed="1")["lang"], "fr")
 				frappe.form_dict.update({"_lang": "de"})
 				frappe.local.lang = "de"
-				self.assertEqual(banking.get_context(frappe._dict()).lang, "de", "a language asked for in the address")
+				self.assertEqual(
+					banking.get_context(frappe._dict()).lang, "de", "a language asked for in the address"
+				)
 			finally:
 				frappe.form_dict.pop("_lang", None)
 				frappe.local.lang = "en"
@@ -89,6 +91,17 @@ class TestNeofficeBankingScreen(IntegrationTestCase):
 		self.assertEqual(framed("camille"), [0, "fr", {"currency": "CHF"}, {"Bank": "Banque"}])
 		self.assertEqual(framed("somebody else")[0], 1, "the desk of another person is not taken")
 
+	def test_the_bank_has_the_name_our_menu_gives_it(self):
+		"""« Banking » reads « Coordonnées bancaires » in French, somebody's bank details in another application of the bench:
+		the title of the page and the way back from the import of a file said so (24.12.2026)."""
+		if not PAGE.exists():
+			self.skipTest("the source of the screen is not on this server")
+		sources = [PAGE, *sorted((PAGE.parent / "src").rglob("*.ts*"))]
+		self.assertGreater(len(sources), 50, "the sources of the screen are read")
+		said = [path.name for path in sources if re.search(r"""\b_\(\s*["']Banking["']""", path.read_text())]
+		self.assertEqual(said, [])
+		self.assertIn('<title>{{ _("Bank Reconciliation") }} |', PAGE.read_text())
+
 	def test_the_whole_boot_is_for_the_accounts_of_the_desk(self):
 		with as_role("accountant") as accountant:
 			self.assertEqual(json.loads(banking.get_whole_boot())["user"]["name"], accountant)
@@ -105,7 +118,9 @@ class TestNeofficeBankingScreen(IntegrationTestCase):
 
 	def test_the_statement_ends_on_its_four_balances_in_this_order(self):
 		"""BankReconciliationStatement.tsx reads them by their place, in every language."""
-		account = frappe.db.get_value("Account", {"account_type": "Bank", "is_group": 0}, ["name", "company"], as_dict=True)
+		account = frappe.db.get_value(
+			"Account", {"account_type": "Bank", "is_group": 0}, ["name", "company"], as_dict=True
+		)
 		if not account:
 			self.skipTest("no bank account on this site")
 		frappe.local.lang = "fr"
@@ -113,15 +128,22 @@ class TestNeofficeBankingScreen(IntegrationTestCase):
 			_columns, rows = execute(
 				frappe._dict(account=account.name, company=account.company, report_date=today())
 			)
-			names = [frappe._(name) for name in (
-				"Bank Statement balance as per General Ledger",
-				"Outstanding Cheques and Deposits to clear",
-				"Cheques and Deposits incorrectly cleared",
-				"Calculated Bank Statement balance",
-			)]
+			names = [
+				frappe._(name)
+				for name in (
+					"Bank Statement balance as per General Ledger",
+					"Outstanding Cheques and Deposits to clear",
+					"Cheques and Deposits incorrectly cleared",
+					"Calculated Bank Statement balance",
+				)
+			]
 		finally:
 			frappe.local.lang = "en"
-		totals = [row["payment_entry"] for row in rows if row.get("payment_entry") and not row.get("payment_document")]
+		totals = [
+			row["payment_entry"]
+			for row in rows
+			if row.get("payment_entry") and not row.get("payment_document")
+		]
 		self.assertEqual(totals, names)
 
 	def test_the_page_holds_nothing_frappe_refuses_in_a_template(self):
@@ -138,6 +160,8 @@ class TestNeofficeBankingScreen(IntegrationTestCase):
 		self.assertNotIn("erpnext-favicon", head)
 		if "neoffice_theme" not in frappe.get_installed_apps():
 			self.skipTest("our icons come from the theme")
-		written = frappe.render_template(re.search(r"{% set neo_home_screen_app.*?ignore missing %}", head, re.S).group(0), {})
+		written = frappe.render_template(
+			re.search(r"{% set neo_home_screen_app.*?ignore missing %}", head, re.S).group(0), {}
+		)
 		self.assertIn('rel="apple-touch-icon"', written)
 		self.assertIn('rel="manifest"', written)
