@@ -20,6 +20,8 @@ on:
     paths:
       - "erpnext/accounts/doctype/subscription/**"
       - "erpnext/selling/doctype/quotation/**"
+      # //// Neoffice — an app chooses between the pricing rules (hook `choose_pricing_rules`)
+      - "erpnext/accounts/doctype/pricing_rule/**"
       # //// Neoffice — the security fixes taken from upstream ahead of the merge (neoffice-maintenance#1748)
       - "erpnext/tests/test_neoffice_security_backports.py"
       # //// Neoffice — GHSA-q65v-fm9p-9vh3, fixed upstream on version-16 only (maintenance#2648)
@@ -94,6 +96,7 @@ on:
     paths:
       - "erpnext/accounts/doctype/subscription/**"
       - "erpnext/selling/doctype/quotation/**"
+      - "erpnext/accounts/doctype/pricing_rule/**"
       - "erpnext/tests/test_neoffice_security_backports.py"
       # //// Neoffice — GHSA-q65v-fm9p-9vh3, fixed upstream on version-16 only (maintenance#2648)
       - "erpnext/accounts/report/asset_depreciations_and_balances/**"
@@ -473,4 +476,16 @@ jobs:
       skip_build: true
       build_frappe_assets: true
       test_args: "--module erpnext.accounts.test_neoffice_deferred_run_continues"
+    secrets: inherit
+
+  # //// Neoffice — an app chooses between the pricing rules of an article (hook `choose_pricing_rules`); without one, ERPNext's own choice.
+  pricing_rule:
+    name: pricing rule — an app may choose between the rules
+    uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
+    with:
+      app: erpnext
+      erpnext_bootstrap: false
+      skip_build: true
+      build_frappe_assets: true
+      test_args: "--module erpnext.accounts.doctype.pricing_rule.test_pricing_rule_neoffice"
     secrets: inherit

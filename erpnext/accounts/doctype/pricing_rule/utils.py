@@ -24,7 +24,18 @@ class MultiplePricingRuleConflict(frappe.ValidationError):
 apply_on_table = {"Item Code": "items", "Item Group": "item_groups", "Brand": "brands"}
 
 
-def get_pricing_rules(args, doc=None):
+# //// Neoffice — `keep` is added: which rules are looked at (all of them without it), see the hook below.
+def get_pricing_rules(args, doc=None, keep=None):
+	# //// Neoffice — an app may choose between the rules (hook `choose_pricing_rules`). ERPNext picks one by its priority and by what it
+	# //// is applied on, whatever it gives: a customer with « always 10 % » of their own paid more than everybody the day of a 20 %
+	# //// promotion. The method gets (args, doc), asks for each side with `keep`, and returns the rules to apply, or None to let
+	# //// ERPNext choose as below. Remove if upstream learns to take the best of two rules.
+	if keep is None:
+		for method in frappe.get_hooks("choose_pricing_rules"):
+			chosen = frappe.get_attr(method)(args, doc)
+			if chosen is not None:
+				return chosen
+
 	pricing_rules = []
 	values = {}
 
@@ -48,6 +59,9 @@ def get_pricing_rules(args, doc=None):
 				and rule.name in get_applied_pricing_rules(args.get("pricing_rules"))
 			)
 		]
+		# //// Neoffice — see the head of the function.
+		if keep is not None:
+			candidates = [rule for rule in candidates if keep(rule)]
 		pricing_rules.extend(filter_pricing_rule_based_on_condition(candidates, doc))
 		if pricing_rules and pricing_rules[0].has_priority:
 			continue
