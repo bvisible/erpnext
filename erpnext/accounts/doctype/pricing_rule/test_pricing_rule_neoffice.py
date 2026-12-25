@@ -11,6 +11,7 @@ day of a promotion."""
 import frappe
 from frappe.tests.utils import FrappeTestCase, patch_hooks
 
+from erpnext.accounts.doctype.pricing_rule.pricing_rule import get_pricing_rule_for_item
 from erpnext.accounts.doctype.pricing_rule.utils import apply_pricing_rule_on_transaction, get_pricing_rules
 
 HOOK = "erpnext.accounts.doctype.pricing_rule.test_pricing_rule_neoffice.the_one_asked_for"
@@ -137,3 +138,106 @@ class TestAnAppChoosesThePricingRule(FrappeTestCase):
 		self.assertEqual(off([WHOLE], "leave them"), [10, [rule.name]])
 		self.assertEqual(off([WHOLE], rule.name), [5, [rule.name]])
 		self.assertEqual(off([WHOLE]), [0, []])
+
+
+class TestARuleThatPricesAnotherArticle(FrappeTestCase):
+	"""« A bought, B at a reduced price »: the rule is found on A's row too, and A's answer said B's price. The quotation form wrote it
+	on A: an article at 100.00 was saved at 45.00 (neoffice-maintenance#4305)."""
+
+	def setUp(self):
+		self.company = frappe.db.get_value("Company", {}, "name")
+		self.currency = frappe.get_cached_value("Company", self.company, "default_currency")
+		self.bought, self.reduced = self.an_article(), self.an_article()
+
+	def an_article(self):
+		return (
+			frappe.get_doc(
+				{
+					"doctype": "Item",
+					"item_code": f"_Test Other {frappe.generate_hash(length=8)}",
+					"item_group": frappe.db.get_value("Item Group", {"is_group": 0}, "name"),
+					"stock_uom": "Nos",
+					"is_stock_item": 0,
+				}
+			)
+			.insert(ignore_permissions=True)
+			.name
+		)
+
+	def a_rule(self, **gives):
+		rule = {
+			"doctype": "Pricing Rule",
+			"title": "_Test other article",
+			"apply_on": "Item Code",
+			"items": [{"item_code": self.bought}],
+			"apply_rule_on_other": "Item Code",
+			"other_item_code": self.reduced,
+			"min_qty": 1,
+			"selling": 1,
+			"company": self.company,
+			"currency": self.currency,
+		}
+		return frappe.get_doc({**rule, **gives}).insert(ignore_permissions=True)
+
+	def answers(self):
+		"""What the engine says of the article bought, then of the one whose price is reduced, on one quotation."""
+		quotation = frappe.new_doc("Quotation")
+		quotation.update({"company": self.company, "currency": self.currency})
+		for item_code, price in ((self.bought, 100), (self.reduced, 50)):
+			row = {"item_code": item_code, "qty": 1, "stock_qty": 1, "conversion_factor": 1}
+			quotation.append("items", {**row, "uom": "Nos", "price_list_rate": price, "rate": price})
+		return [
+			get_pricing_rule_for_item(
+				frappe._dict(
+					row.as_dict(),
+					doctype="Quotation",
+					company=self.company,
+					currency=self.currency,
+					conversion_rate=1,
+					transaction_type="selling",
+				),
+				doc=quotation,
+			)
+			for row in quotation.items
+		]
+
+	def money_of(self, answer):
+		fields = ("price_list_rate", "discount_percentage", "discount_amount")
+		return {field: answer.get(field) for field in fields if answer.get(field)}
+
+	def test_the_article_bought_keeps_its_own_price_and_the_other_one_has_the_reduced_one(self):
+		for gives, expected in (
+			({"rate_or_discount": "Rate", "rate": 45}, {"price_list_rate": 45}),
+			({"rate_or_discount": "Discount Amount", "discount_amount": 7}, {"discount_amount": 7}),
+			(
+				{"rate_or_discount": "Discount Percentage", "discount_percentage": 20},
+				{"discount_percentage": 20, "discount_amount": 10},
+			),
+		):
+			with self.subTest(gives["rate_or_discount"]):
+				rule = self.a_rule(**gives)
+				bought, reduced = self.answers()
+
+				self.assertEqual(self.money_of(bought), {})
+				self.assertEqual(self.money_of(reduced), expected)
+				# the row still names the rule, and tells the form what the other rows are given
+				self.assertEqual(frappe.parse_json(bought.pricing_rules), [rule.name])
+				given = frappe._dict(frappe.parse_json(bought.price_for_other_items))
+				self.assertEqual(given.pricing_rule_for, gives["rate_or_discount"])
+				field = frappe.scrub(gives["rate_or_discount"])
+				self.assertEqual(given.price_list_rate if field == "rate" else given[field], gives[field])
+				self.assertFalse(reduced.get("price_for_other_items"))
+				rule.delete()
+
+	def test_a_rule_of_its_own_still_prices_the_article_bought(self):
+		self.a_rule(rate_or_discount="Rate", rate=45, apply_multiple_pricing_rules=1)
+		self.a_rule(
+			rate_or_discount="Discount Percentage",
+			discount_percentage=10,
+			apply_rule_on_other=None,
+			other_item_code=None,
+			apply_multiple_pricing_rules=1,
+		)
+		bought, reduced = self.answers()
+		self.assertEqual(self.money_of(bought), {"discount_percentage": 10, "discount_amount": 10})
+		self.assertEqual(self.money_of(reduced), {"price_list_rate": 45})

@@ -597,25 +597,50 @@ def get_pricing_rule_for_item(args, doc=None, for_validate=False):
 				else:
 					get_product_discount_rule(pricing_rule, item_details, args, doc)
 
+		# //// Neoffice — « A bought, B at a reduced price » is found on A's row too. Upstream answers there with B's price, and each
+		# //// reader has to know that it is not A's: the form wrote it on A (a list price of 45.00 for an article at 100.00, or the
+		# //// discount), a new row did on save, and the till does. A's answer now says A's price; what the rule gives goes beside it,
+		# //// for the rows it aims at (transaction.js, apply_rule_on_other_items). See neoffice-maintenance#4305.
+		for_other_rows = frappe._dict()
+
+		def answer_of(pricing_rule):
+			return for_other_rows if gives_to_another_row(pricing_rule, args) else item_details
+
 		for pricing_rule in price_rules:
 			if pricing_rule.rate_or_discount == "Rate":
-				apply_price_discount_rule(pricing_rule, item_details, args)
+				# //// Neoffice — in the answer it belongs to, see above
+				apply_price_discount_rule(pricing_rule, answer_of(pricing_rule), args)
 
 		for pricing_rule in price_rules:
 			apply_pricing_rule_margin(pricing_rule, item_details, args)
 
 		for pricing_rule in price_rules:
 			if pricing_rule.rate_or_discount != "Rate":
-				apply_price_discount_rule(pricing_rule, item_details, args)
+				# //// Neoffice — in the answer it belongs to, see above
+				apply_price_discount_rule(pricing_rule, answer_of(pricing_rule), args)
 
 		# Preserve flat discounts instead of recalculating them from a rounded percentage.
-		if any(rule.rate_or_discount == "Discount Amount" and rule.discount_amount for rule in price_rules):
-			item_details.discount_percentage = 0.0
-			if item_details.pricing_rule_for == "Discount Percentage":
-				item_details.pricing_rule_for = "Discount Amount"
+		# //// Neoffice — in each of the two answers, for the rules that gave to it
+		for answer in (item_details, for_other_rows):
+			if any(
+				rule.rate_or_discount == "Discount Amount" and rule.discount_amount
+				for rule in price_rules
+				if answer_of(rule) is answer
+			):
+				answer.discount_percentage = 0.0
+				if answer.pricing_rule_for == "Discount Percentage":
+					answer.pricing_rule_for = "Discount Amount"
+
+		if for_other_rows:
+			item_details.price_for_other_items = json.dumps(for_other_rows)
 
 		# a validate-only rule leaves the margin typed in the row alone
-		if has_rule_to_apply and not item_details.get("has_margin"):
+		# //// Neoffice — and so does a rule that only gives to another row
+		if (
+			has_rule_to_apply
+			and not item_details.get("has_margin")
+			and not (price_rules and all(gives_to_another_row(rule, args) for rule in price_rules))
+		):
 			item_details.margin_type = None
 			item_details.margin_rate_or_amount = 0.0
 
@@ -673,6 +698,20 @@ def update_args_for_pricing_rule(args):
 	elif args.supplier and not args.supplier_group:
 		args.supplier_group = frappe.get_cached_value("Supplier", args.supplier, "supplier_group")
 		args.customer = args.customer_group = args.territory = None
+
+
+def gives_to_another_row(pricing_rule, args):
+	"""//// Neoffice — added function (no upstream equivalent): whether this rule, found on the row of `args`, prices another one:
+	« A bought, B at a reduced price » read on A's row (neoffice-maintenance#4305)."""
+	others = pricing_rule.get("apply_rule_on_other_items")
+	if not others or not pricing_rule.get("apply_rule_on_other") or pricing_rule.get("mixed_conditions"):
+		return False
+
+	field = frappe.scrub(pricing_rule.apply_rule_on_other)
+	names = {args.get(field)}
+	if field == "item_code" and args.get("item_code"):
+		names.add(args.get("variant_of") or frappe.get_cached_value("Item", args.item_code, "variant_of"))
+	return not names.intersection(others)
 
 
 def get_pricing_rule_details(args, pricing_rule):
