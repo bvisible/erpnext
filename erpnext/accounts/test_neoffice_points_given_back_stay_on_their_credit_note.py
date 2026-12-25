@@ -8,15 +8,7 @@ class TestNeofficePointsGivenBackStayOnTheirCreditNote(FrappeTestCase):
 	def booked_on(self, **how):
 		invoice = frappe.new_doc("Sales Invoice")
 		invoice.update(
-			# //// Frappe 16: ERPNext 16 books nothing without a number of points
-			{
-				"name": "NOTE",
-				"redeem_loyalty_points": 1,
-				"loyalty_points": -100,
-				"loyalty_amount": -10,
-				"debit_to": "DEBTORS",
-				**how,
-			}
+			{"name": "NOTE", "redeem_loyalty_points": 1, "loyalty_amount": -10, "debit_to": "DEBTORS", **how}
 		)
 		lines = []
 		# What a line of the ledger is made of, without the accounts and the fiscal years of a company
@@ -35,4 +27,5 @@ class TestNeofficePointsGivenBackStayOnTheirCreditNote(FrappeTestCase):
 		)
 
 	def test_those_that_pay_a_sale_are_on_the_sale(self):
-		self.assertEqual(self.booked_on(loyalty_amount=-10), "NOTE")
+		# //// Frappe 16: ERPNext 16 books the points of a sale only with their count
+		self.assertEqual(self.booked_on(loyalty_points=-100), "NOTE")

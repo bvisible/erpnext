@@ -2416,7 +2416,11 @@ class SalesInvoice(SellingController):
 		return self._enable_discount_accounting
 
 	def make_loyalty_point_redemption_gle(self, gl_entries):
-		if cint(self.redeem_loyalty_points and self.loyalty_points):
+		# //// Frappe 16: ERPNext 16 books nothing without a count of points (ERPNext 15 only looked at the flag). A credit note that gives
+		# //// points back carries its amount alone until ERPNext is done submitting it (neoffice_theme/loyalty/returns.py: a count there
+		# //// would be redeemed as points of the sale), so the ledger left its points out and the customer kept them as money due.
+		gives_points_back = cint(self.is_return) and flt(self.loyalty_amount)
+		if cint(self.redeem_loyalty_points) and (self.loyalty_points or gives_points_back):
 			# //// Neoffice — a credit note that keeps its own balance (« Update Outstanding for Self ») gives back the points on itself, as its
 			# //// total and its payments do (make_customer_gl_entry, make_pos_gl_entries). ERPNext always wrote them on the sale: the credit
 			# //// note kept 50.00 to give back where 40.00 were left, and the sale showed 10.00 more due. ERPNext itself never writes points
