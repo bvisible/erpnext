@@ -8,7 +8,15 @@ class TestNeofficePointsGivenBackStayOnTheirCreditNote(FrappeTestCase):
 	def booked_on(self, **how):
 		invoice = frappe.new_doc("Sales Invoice")
 		invoice.update(
-			{"name": "NOTE", "redeem_loyalty_points": 1, "loyalty_amount": -10, "debit_to": "DEBTORS", **how}
+			# //// Frappe 16: ERPNext 16 books nothing without a number of points
+			{
+				"name": "NOTE",
+				"redeem_loyalty_points": 1,
+				"loyalty_points": -100,
+				"loyalty_amount": -10,
+				"debit_to": "DEBTORS",
+				**how,
+			}
 		)
 		lines = []
 		# What a line of the ledger is made of, without the accounts and the fiscal years of a company

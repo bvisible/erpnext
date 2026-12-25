@@ -1,6 +1,7 @@
 # //// Neoffice — added file (no upstream equivalent). An accountant without an HR role may choose an employee and not read the
 # //// file. With « Show Party Balance » ticked (upstream's patch ticks it on every site that existed), upstream's get_balance_on
 # //// refused every payment of an employee they wrote: neoffice-maintenance#4028.
+# //// Frappe 16: ERPNext 16 has neither the balance on a payment nor its setting; what stays to hold is that the payment is written.
 import frappe
 from frappe.tests.roles import as_role
 from frappe.tests.utils import FrappeTestCase
@@ -34,7 +35,6 @@ class TestThePaymentOfAPartyOneMayNotRead(FrappeTestCase):
 			"Account", {**accounts, "account_type": "Payable"}
 		)
 		self.cost_center = company.cost_center
-		self._show_the_balance(1)
 		# the accountant chooses an employee, as on our sites: upstream gives accountants no right at all on the file
 		if not frappe.db.exists("Custom DocPerm", {"parent": "Employee", "role": "Accounts User"}):
 			frappe.permissions.add_permission("Employee", "Accounts User", 0, "select")
@@ -54,9 +54,6 @@ class TestThePaymentOfAPartyOneMayNotRead(FrappeTestCase):
 			}
 		)
 		return employee.insert(ignore_mandatory=True).name
-
-	def _show_the_balance(self, shown):
-		frappe.db.set_single_value("Accounts Settings", "show_party_balance", shown)
 
 	def _payment(self):
 		entry = frappe.new_doc("Payment Entry")
@@ -80,22 +77,11 @@ class TestThePaymentOfAPartyOneMayNotRead(FrappeTestCase):
 		)
 		return entry
 
-	def test_the_payment_of_an_employee_is_written_without_the_balance(self):
+	def test_the_payment_of_an_employee_is_written(self):
 		with as_role("accountant"):
 			self.assertFalse(frappe.has_permission("Employee", "read", self.employee))
 			entry = self._payment()
 			entry.insert()
 
 		self.assertEqual(entry.party, self.employee)
-		self.assertFalse(entry.party_balance)
-
-	def test_who_reads_the_party_is_still_shown_its_balance(self):
-		entry = self._payment()
-		entry.insert()
-		entry.submit()
-
-		following = self._payment()
-		following.setup_party_account_field()
-		following.set_missing_values()
-
-		self.assertEqual(following.party_balance, 12.5)
+		self.assertEqual(entry.docstatus, 0)
