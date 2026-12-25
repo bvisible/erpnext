@@ -1972,6 +1972,13 @@ class SalesInvoice(SellingController):
 
 	def make_loyalty_point_redemption_gle(self, gl_entries):
 		if cint(self.redeem_loyalty_points):
+			# //// Neoffice — a credit note that keeps its own balance (« Update Outstanding for Self ») gives back the points on itself, as its
+			# //// total and its payments do (make_customer_gl_entry, make_pos_gl_entries). ERPNext always wrote them on the sale: the credit
+			# //// note kept 50.00 to give back where 40.00 were left, and the sale showed 10.00 more due. ERPNext itself never writes points
+			# //// on a credit note; our theme does (neoffice_theme/loyalty/returns.py). Remove it if upstream reads the field here too.
+			against_voucher = self.name
+			if cint(self.is_return) and self.return_against and not self.update_outstanding_for_self:
+				against_voucher = self.return_against
 			gl_entries.append(
 				self.get_gl_dict(
 					{
@@ -1983,7 +1990,7 @@ class SalesInvoice(SellingController):
 						+ " for the Loyalty Program",
 						"credit": self.loyalty_amount,
 						"credit_in_transaction_currency": self.loyalty_amount,
-						"against_voucher": self.return_against if cint(self.is_return) else self.name,
+						"against_voucher": against_voucher,  # //// Neoffice — see above
 						"against_voucher_type": self.doctype,
 						"cost_center": self.cost_center,
 					},
