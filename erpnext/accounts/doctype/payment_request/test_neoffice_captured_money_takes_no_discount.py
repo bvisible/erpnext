@@ -2,6 +2,7 @@
 # //// payment discount runs: the payment is booked whole. Upstream took the discount off it, and refused it to a company
 # //// without a discount account, the buyer charged (neoffice-maintenance#3945).
 import frappe
+from frappe.tests.roles import as_role
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils import add_days, flt, getdate, nowdate
 
@@ -79,8 +80,10 @@ class TestCapturedMoneyTakesNoDiscount(FrappeTestCase):
 				"payment_account": self.cash,
 				"mute_email": 1,
 			}
-		).insert()
-		request.submit()
+		)
+		with as_role("head_accountant"):
+			request.insert()
+			request.submit()
 		return request
 
 	def test_what_the_gateway_took_is_booked_whole(
@@ -91,5 +94,7 @@ class TestCapturedMoneyTakesNoDiscount(FrappeTestCase):
 		self.assert_booked_whole(request.name)
 
 	def test_a_draft_prepared_from_the_request_keeps_the_offer(self):
-		entry = self.a_request().create_payment_entry(submit=False)
+		request = self.a_request()
+		with as_role("head_accountant"):
+			entry = request.create_payment_entry(submit=False)
 		self.assertLess(flt(entry.paid_amount), self.due)
