@@ -182,6 +182,10 @@ concurrency:
 # ONE JOB PER MODULE, on purpose: `bench run-tests --module A --module B` keeps only the
 # LAST one and says nothing about the others — a silent way to test a fraction of what you
 # listed. A second module therefore gets a second job, never a second --module.
+#
+# THE GUARDS ONCE: the chain also reads the code of the push (client names, web methods, windows…), and that answer is
+# the same for every module. The first job plays them; every other one says `guards: false` (25.12.2026: each played
+# thirty times per push, 156 minutes of machine out of 294, before the tests could start).
 jobs:
   subscription:
     name: subscription — the gate that bills
@@ -201,6 +205,7 @@ jobs:
     uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
     with:
       app: erpnext
+      guards: false
       erpnext_bootstrap: false
       skip_build: true
       build_frappe_assets: true
@@ -214,6 +219,7 @@ jobs:
     uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
     with:
       app: erpnext
+      guards: false
       erpnext_bootstrap: false
       skip_build: true
       build_frappe_assets: true
@@ -227,6 +233,7 @@ jobs:
     uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
     with:
       app: erpnext
+      guards: false
       erpnext_bootstrap: false
       skip_build: true
       build_frappe_assets: true
@@ -239,6 +246,7 @@ jobs:
     uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
     with:
       app: erpnext
+      guards: false
       erpnext_bootstrap: false
       skip_build: true
       build_frappe_assets: true
@@ -253,6 +261,7 @@ jobs:
     uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
     with:
       app: erpnext
+      guards: false
       erpnext_bootstrap: false
       skip_build: true
       build_frappe_assets: true
@@ -264,6 +273,7 @@ jobs:
     uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
     with:
       app: erpnext
+      guards: false
       erpnext_bootstrap: false
       skip_build: true
       build_frappe_assets: true
@@ -275,6 +285,7 @@ jobs:
     uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
     with:
       app: erpnext
+      guards: false
       erpnext_bootstrap: false
       skip_build: true
       build_frappe_assets: true
@@ -288,6 +299,7 @@ jobs:
     uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
     with:
       app: erpnext
+      guards: false
       erpnext_bootstrap: false
       skip_build: true
       build_frappe_assets: true
@@ -302,6 +314,7 @@ jobs:
     uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
     with:
       app: erpnext
+      guards: false
       erpnext_bootstrap: false
       skip_build: true
       build_frappe_assets: true
@@ -315,6 +328,7 @@ jobs:
     uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
     with:
       app: erpnext
+      guards: false
       erpnext_bootstrap: false
       skip_build: true
       build_frappe_assets: true
@@ -326,6 +340,7 @@ jobs:
     uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
     with:
       app: erpnext
+      guards: false
       erpnext_bootstrap: false
       skip_build: true
       build_frappe_assets: true
@@ -340,6 +355,7 @@ jobs:
     uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
     with:
       app: erpnext
+      guards: false
       erpnext_bootstrap: false
       skip_build: true
       build_frappe_assets: true
@@ -366,6 +382,7 @@ jobs:
     uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
     with:
       app: erpnext
+      guards: false
       # the test records of Journal Entry, Sales Order… link to Payment Gateway, a doctype of the payments app
       install_apps: payments
       erpnext_bootstrap: false
@@ -381,6 +398,7 @@ jobs:
     uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
     with:
       app: erpnext
+      guards: false
       erpnext_bootstrap: false
       skip_build: true
       build_frappe_assets: true
@@ -394,6 +412,7 @@ jobs:
     uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
     with:
       app: erpnext
+      guards: false
       erpnext_bootstrap: false
       skip_build: true
       build_frappe_assets: true # the dispatch mail of the round inlines CSS through assets.json
@@ -409,6 +428,7 @@ jobs:
     uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
     with:
       app: erpnext
+      guards: false
       install_apps: payments
       erpnext_bootstrap: false
       skip_build: true
@@ -424,6 +444,7 @@ jobs:
     uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
     with:
       app: erpnext
+      guards: false
       install_apps: payments
       erpnext_bootstrap: false
       skip_build: true
@@ -439,6 +460,7 @@ jobs:
     uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
     with:
       app: erpnext
+      guards: false
       install_apps: payments
       erpnext_bootstrap: false
       skip_build: true
@@ -454,6 +476,7 @@ jobs:
     uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
     with:
       app: erpnext
+      guards: false
       install_apps: payments
       erpnext_bootstrap: false
       skip_build: true
@@ -468,6 +491,7 @@ jobs:
     uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
     with:
       app: erpnext
+      guards: false
       erpnext_bootstrap: false
       skip_build: true
       test_args: "--module erpnext.tests.test_a_bound_account_reads_no_timesheet_or_stock_of_another_company"
@@ -480,6 +504,7 @@ jobs:
     uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
     with:
       app: erpnext
+      guards: false
       erpnext_bootstrap: false
       skip_build: true
       build_frappe_assets: true
@@ -492,6 +517,7 @@ jobs:
     uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
     with:
       app: erpnext
+      guards: false
       erpnext_bootstrap: false
       skip_build: true
       build_frappe_assets: true
@@ -504,6 +530,7 @@ jobs:
     uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
     with:
       app: erpnext
+      guards: false
       erpnext_bootstrap: false
       skip_build: true
       build_frappe_assets: true
@@ -523,6 +550,7 @@ jobs:
     uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
     with:
       app: erpnext
+      guards: false
       erpnext_bootstrap: false
       skip_build: true
       build_frappe_assets: true
