@@ -58,6 +58,8 @@ on:
       - "erpnext/manufacturing/doctype/workstation/**"
       - "erpnext/selling/report/inactive_customers/**"
       - "erpnext/selling/report/sales_analytics/**"
+      # //// Neoffice — an Employee saved leaves the cache of the site
+      - "erpnext/setup/doctype/employee/**"
       - "erpnext/setup/doctype/authorization_control/**"
       - "erpnext/stock/doctype/material_request/**"
       - "erpnext/stock/stock_balance.py"
@@ -134,6 +136,8 @@ on:
       - "erpnext/manufacturing/doctype/workstation/**"
       - "erpnext/selling/report/inactive_customers/**"
       - "erpnext/selling/report/sales_analytics/**"
+      # //// Neoffice — an Employee saved leaves the cache of the site
+      - "erpnext/setup/doctype/employee/**"
       - "erpnext/setup/doctype/authorization_control/**"
       - "erpnext/stock/doctype/material_request/**"
       - "erpnext/stock/stock_balance.py"
@@ -504,4 +508,23 @@ jobs:
       skip_build: true
       build_frappe_assets: true
       test_args: "--module erpnext.accounts.doctype.pricing_rule.test_pricing_rule_neoffice"
+    secrets: inherit
+
+  # //// Neoffice — an Employee record saved forgets who sees whom when the hierarchy changes, and nothing else: ERPNext emptied
+  # //// the cache of the whole site at every save. With upstream's own tests of the Employee.
+  employee_cache:
+    name: employee — ${{ matrix.args }}
+    strategy:
+      fail-fast: false
+      matrix:
+        args:
+          - "--module erpnext.setup.doctype.employee.test_neoffice_employee_keeps_the_site_cache"
+          - "--doctype Employee"
+    uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
+    with:
+      app: erpnext
+      erpnext_bootstrap: false
+      skip_build: true
+      build_frappe_assets: true
+      test_args: ${{ matrix.args }}
     secrets: inherit
