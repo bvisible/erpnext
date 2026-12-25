@@ -195,7 +195,13 @@ class Employee(NestedSet):
 
 	def on_update(self):
 		self.update_nsm_model()
-		frappe.clear_cache()
+		# //// Neoffice — upstream: `frappe.clear_cache()`, at every save of every record, so that who sees whom follows a change
+		# //// of the hierarchy (their 6789578b27). It empties the cache of the whole site for everybody, and makes each browser
+		# //// drop its own: the next page of each person waits for all of it to be built again. A phone number corrected, or the
+		# //// record a new account gets, changed nothing to who sees whom. On an instance where accounts are made all day it was
+		# //// emptied once a minute, and a page took 6 s. To remove if upstream comes to forget only what the hierarchy decides.
+		if self.reports_to_changed():
+			forget_who_sees_whom()
 		if self.user_id:
 			self.update_user()
 			self.update_user_permissions()
@@ -217,6 +223,11 @@ class Employee(NestedSet):
 			email=self.prefered_email or self.company_email or self.personal_email,
 			create_user_permission=self.create_user_permission,
 		)
+
+	# //// Neoffice — added, see `on_update`
+	def reports_to_changed(self):
+		before = self.get_doc_before_save()
+		return cstr(before.reports_to if before else "") != cstr(self.reports_to)
 
 	def update_user_permissions(self):
 		if not self.has_value_changed("user_id") and not self.has_value_changed("create_user_permission"):
@@ -623,6 +634,27 @@ def has_upload_permission(doc, ptype="read", user=None):
 	if get_doc_permissions(doc, user=user, ptype=ptype).get(ptype):
 		return True
 	return doc.user_id == user
+
+
+# //// Neoffice — added, see `Employee.on_update`
+def forget_who_sees_whom():
+	"""Forget what is kept of the hierarchy: the permissions of each account allowed on an Employee, which hold those who
+	report to it, and the desk's boot, which carries them. Once more after the commit: a request in between reads the
+	hierarchy as it was, and puts it back."""
+	from frappe.core.doctype.user_permission.user_permission import forget_user_permissions
+
+	users = frappe.get_all("User Permission", filters={"allow": "Employee"}, pluck="user", distinct=True)
+	if not users:
+		return
+
+	def forget_boots():
+		for user in users:
+			frappe.cache.hdel("bootinfo", user)
+
+	for user in users:
+		forget_user_permissions(user)
+	forget_boots()
+	frappe.db.after_commit.add(forget_boots)
 
 
 @frappe.whitelist()
