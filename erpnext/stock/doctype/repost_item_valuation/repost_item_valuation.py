@@ -5,7 +5,6 @@ import json
 
 import frappe
 from frappe import _
-from frappe.desk.form.load import get_attachments
 from frappe.exceptions import QueryDeadlockError, QueryTimeoutError
 from frappe.model.document import Document
 from frappe.query_builder import Tuple
@@ -13,6 +12,7 @@ from frappe.query_builder.functions import CombineDatetime, Max
 from frappe.utils import (
 	add_days,
 	cint,
+	formatdate,
 	get_datetime,
 	get_link_to_form,
 	get_weekday,
@@ -107,7 +107,7 @@ class RepostItemValuation(Document):
 		self.set_status(write=False)
 		self.reset_field_values()
 		self.validate_accounts_freeze()
-		check_stock_frozen_date(self.posting_date)
+		self.validate_stock_freeze()
 		self.reset_recreate_stock_ledgers()
 		self.validate_recreate_stock_ledgers()
 
@@ -315,7 +315,20 @@ class RepostItemValuation(Document):
 			):
 				frappe.msgprint(_("Caution: This might alter frozen accounts."))
 				return
-			frappe.throw(_("You cannot repost item valuation before {}").format(acc_settings.acc_frozen_upto))
+			frappe.throw(
+				_(
+					"You cannot repost item valuation on or before {0} because {1} in {2} is set to this date. Change the date, or ask a user with the role set in {3} to repost."
+				).format(
+					frappe.bold(formatdate(acc_settings.acc_frozen_upto)),
+					frappe.bold(_("Accounts Frozen Till Date")),
+					get_link_to_form("Accounts Settings", "Accounts Settings"),
+					frappe.bold(_("Role Allowed to Set Frozen Accounts and Edit Frozen Entries")),
+				),
+				title=_("Accounts Frozen"),
+			)
+
+	def validate_stock_freeze(self):
+		check_stock_frozen_date(self.posting_date)
 
 	def reset_field_values(self):
 		if self.based_on == "Transaction":
@@ -349,9 +362,8 @@ class RepostItemValuation(Document):
 			self.db_set("status", self.status)
 
 	def clear_attachment(self):
-		if attachments := get_attachments(self.doctype, self.name):
-			attachment = attachments[0]
-			frappe.delete_doc("File", attachment.name, ignore_permissions=True)
+		for file_name in get_reposting_data_file_names(self.name):
+			frappe.delete_doc("File", file_name, ignore_permissions=True)
 
 		if self.reposting_data_file:
 			self.db_set("reposting_data_file", None)
@@ -499,11 +511,15 @@ class RepostItemValuation(Document):
 		"""Recreate Stock Ledger Entries for the transaction."""
 		if self.based_on == "Transaction" and self.recreate_stock_ledgers:
 			doc = frappe.get_doc(self.voucher_type, self.voucher_no)
-			doc.db_set("docstatus", 2)
-			doc.update_stock_ledger(allow_negative_stock=True)
+			frappe.flags.recreating_stock_ledger = True
+			try:
+				doc.db_set("docstatus", 2)
+				doc.update_stock_ledger(allow_negative_stock=True)
 
-			doc.db_set("docstatus", 1)
-			doc.update_stock_ledger(allow_negative_stock=True)
+				doc.db_set("docstatus", 1)
+				doc.update_stock_ledger(allow_negative_stock=True)
+			finally:
+				frappe.flags.recreating_stock_ledger = False
 
 
 def has_failed_merged_repost(company):
@@ -654,10 +670,20 @@ def repost(doc):
 
 
 def remove_attached_file(docname):
-	if file_name := frappe.db.get_value(
-		"File", {"attached_to_name": docname, "attached_to_doctype": "Repost Item Valuation"}, "name"
-	):
+	for file_name in get_reposting_data_file_names(docname):
 		frappe.delete_doc("File", file_name, ignore_permissions=True, delete_permanently=True, force=True)
+
+
+def get_reposting_data_file_names(docname):
+	return frappe.get_all(
+		"File",
+		filters={
+			"attached_to_doctype": "Repost Item Valuation",
+			"attached_to_name": docname,
+			"attached_to_field": "reposting_data_file",
+		},
+		pluck="name",
+	)
 
 
 def repost_sl_entries(doc):
@@ -781,7 +807,8 @@ def repost_entries():
 		doc = frappe.get_doc("Repost Item Valuation", row.name)
 		if doc.status in ("Queued", "In Progress"):
 			repost(doc)
-			doc.deduplicate_similar_repost()
+			if doc.status == "Completed":
+				doc.deduplicate_similar_repost()
 
 	riv_entries = get_repost_item_valuation_entries()
 	if riv_entries:

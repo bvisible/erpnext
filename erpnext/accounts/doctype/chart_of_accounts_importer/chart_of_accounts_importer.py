@@ -4,14 +4,13 @@
 
 import csv
 import os
-from functools import reduce
 
 import frappe
 from frappe import _
 from frappe.core.doctype.file.utils import find_file_by_url
 from frappe.desk.form.linked_with import get_linked_fields
 from frappe.model.document import Document
-from frappe.utils import cint, cstr
+from frappe.utils import cint, cstr, escape_html
 from frappe.utils.csvutils import UnicodeWriter
 from frappe.utils.xlsxutils import (
 	read_xls_file_from_attached_file,
@@ -215,17 +214,14 @@ def build_forest(data):
 	"""
 	validate_columns(data)
 
-	# set the value of nested dictionary
-	def set_nested(d, path, value):
-		reduce(lambda d, k: d.setdefault(k, {}), path[:-1], d)[path[-1]] = value
-		return d
-
-	# returns the path of any node in list format
-	def return_parent(parent_accounts, child):
-		path = []
-		while child:
-			if child in path:
-				frappe.throw(_("Circular reference found for account {0}").format(frappe.bold(child)))
+	def return_parent(parent_accounts, child, placed):
+		path, seen = [], set()
+		while child and child not in placed:
+			if child in seen:
+				frappe.throw(
+					_("Circular reference found for account {0}").format(frappe.bold(escape_html(child)))
+				)
+			seen.add(child)
 			path.append(child)
 			parent_account = parent_accounts[child]
 			if parent_account == child:
@@ -233,7 +229,7 @@ def build_forest(data):
 			if parent_account and parent_account not in parent_accounts:
 				frappe.throw(
 					_("The parent account {0} does not exist in the uploaded template").format(
-						frappe.bold(parent_account)
+						frappe.bold(escape_html(parent_account))
 					)
 				)
 			child = parent_account
@@ -284,13 +280,13 @@ def build_forest(data):
 	if error_messages:
 		frappe.throw("<br>".join(error_messages))
 
-	out = {}
+	out, placed = {}, set()
 	for account_name in charts_map:
-		path = return_parent(parent_accounts, account_name)[::-1]
-		for n, account_name in enumerate(path):
-			set_nested(
-				out, path[: n + 1], charts_map[account_name]
-			)  # setting the value of nested dictionary.
+		for node in reversed(return_parent(parent_accounts, account_name, placed)):
+			parent_account = parent_accounts[node]
+			siblings = charts_map[parent_account] if parent_account in placed else out
+			siblings[node] = charts_map[node]
+			placed.add(node)
 
 	return out
 
@@ -418,14 +414,13 @@ def validate_root(accounts):
 	error_messages = []
 
 	for account in roots:
-		if not account.get("root_type") and account.get("account_name"):
-			error_messages.append(
-				_("Please enter Root Type for account- {0}").format(account.get("account_name"))
-			)
-		elif account.get("root_type") not in get_root_types() and account.get("account_name"):
+		account_name = escape_html(account.get("account_name"))
+		if not account.get("root_type") and account_name:
+			error_messages.append(_("Please enter Root Type for account- {0}").format(account_name))
+		elif account.get("root_type") not in get_root_types() and account_name:
 			error_messages.append(
 				_("Root Type for {0} must be one of the Asset, Liability, Income, Expense and Equity").format(
-					account.get("account_name")
+					account_name
 				)
 			)
 

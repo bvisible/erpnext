@@ -3,6 +3,7 @@ import copy
 import frappe
 from frappe import _
 from frappe.email import sendmail_to_system_managers
+from frappe.model.meta import get_field_precision
 from frappe.query_builder.functions import Sum
 from frappe.utils import (
 	add_days,
@@ -18,6 +19,7 @@ from frappe.utils import (
 	today,
 )
 
+import erpnext
 from erpnext.accounts.doctype.accounting_dimension.accounting_dimension import (
 	get_accounting_dimensions,
 )
@@ -431,6 +433,9 @@ def book_deferred_income_or_expense(doc, deferred_process, posting_date=None):
 	enable_check = "enable_deferred_revenue" if doc.doctype == "Sales Invoice" else "enable_deferred_expense"
 
 	accounts_frozen_upto = frappe.db.get_single_value("Accounts Settings", "acc_frozen_upto")
+	gl_precision = get_field_precision(
+		frappe.get_meta("GL Entry").get_field("debit"), currency=erpnext.get_company_currency(doc.company)
+	)
 
 	def _book_deferred_revenue_or_expense(
 		item,
@@ -472,7 +477,8 @@ def book_deferred_income_or_expense(doc, deferred_process, posting_date=None):
 				doc, item, last_gl_entry, total_days, total_booking_days, account_currency
 			)
 
-		if not amount:
+		# A period whose base amount rounds to zero posts no GL entry, so move on to the next one
+		if not amount or not flt(base_amount, gl_precision):
 			prev_posting_date = end_date
 		else:
 			gl_posting_date = end_date
@@ -483,7 +489,7 @@ def book_deferred_income_or_expense(doc, deferred_process, posting_date=None):
 				prev_posting_date = end_date
 
 			if via_journal_entry:
-				book_revenue_via_journal_entry(
+				posted = book_revenue_via_journal_entry(
 					doc,
 					credit_account,
 					debit_account,
@@ -498,7 +504,7 @@ def book_deferred_income_or_expense(doc, deferred_process, posting_date=None):
 					submit_journal_entry,
 				)
 			else:
-				make_gl_entries(
+				posted = make_gl_entries(
 					doc,
 					credit_account,
 					debit_account,
@@ -513,9 +519,9 @@ def book_deferred_income_or_expense(doc, deferred_process, posting_date=None):
 					deferred_process,
 				)
 
-		# Returned in case of any errors because it tries to submit the same record again and again in case of errors
-		if frappe.flags.deferred_accounting_error:
-			return
+			# Stop only this row, so it is not posted again and again
+			if not posted:
+				return
 
 		if getdate(end_date) < getdate(posting_date) and not last_gl_entry:
 			_book_deferred_revenue_or_expense(
@@ -569,8 +575,10 @@ def process_deferred_accounting(posting_date=None):
 
 	for company in companies:
 		for record_type in ("Income", "Expense"):
-			doc = frappe.get_doc(
-				dict(
+			# Run each company and type on its own, so one failure does not stop the others
+			frappe.db.savepoint("process_deferred_accounting")
+			try:
+				doc = frappe.get_doc(
 					doctype="Process Deferred Accounting",
 					company=company.name,
 					posting_date=posting_date,
@@ -578,29 +586,32 @@ def process_deferred_accounting(posting_date=None):
 					end_date=end_date,
 					type=record_type,
 				)
-			)
 
-			# //// Neoffice — one company in error no longer stops the monthly run for the companies after it, and the
-			# //// error is told instead of lost (bvisible/neoffice-maintenance#3438). Upstream let an error raised outside
-			# //// make_gl_entries' own try (get_gl_dict, for a month of service in a year with no fiscal year) end the
-			# //// whole job without a mail. The draft is committed first: the mail asks to submit it once the cause is
-			# //// fixed. The flag is reset, so one company's error neither mails for nor cuts the catch-up of the next.
-			doc.insert()
-			frappe.db.commit()
-			frappe.flags.deferred_accounting_error = False
-			try:
+				# //// Neoffice — upstream never resets this flag, so a row that fails in one company also mailed for every
+				# //// company after it (bvisible/neoffice-maintenance#3438). Remove when upstream resets it.
+				frappe.flags.deferred_accounting_error = False
+				doc.insert()
 				doc.submit()
-				frappe.db.commit()
 			except Exception:
-				frappe.db.rollback()
-				frappe.log_error(
-					f"Deferred accounting failed for {company.name} ({record_type})",
-					frappe.get_traceback(),
-					"Process Deferred Accounting",
-					doc.name,
+				# Booking commits per item outside tests, which releases the savepoint
+				if frappe.flags.in_test:
+					frappe.db.rollback(save_point="process_deferred_accounting")
+				else:
+					frappe.db.rollback()
+
+				error_log = frappe.log_error(  # //// Neoffice — kept for the mail below
+					title=_("Process Deferred Accounting ({0}) failed for {1}").format(
+						_(record_type), company.name
+					),
+					reference_doctype="Company",
+					reference_name=company.name,
 				)
+				# //// Neoffice — upstream mails when a row fails, not when the whole run of a company does (a month with no
+				# //// fiscal year is refused before the first row): the error is told both ways (neoffice-maintenance#3438).
+				sendmail_to_system_managers(error_log.method, get_link_to_form("Error Log", error_log.name))
+
+			if not frappe.flags.in_test:
 				frappe.db.commit()
-				send_mail(doc.name)
 
 
 def make_gl_entries(
@@ -623,57 +634,44 @@ def make_gl_entries(
 	if amount == 0:
 		return
 
-	gl_entries = []
-	gl_entries.append(
-		doc.get_gl_dict(
-			{
-				"account": credit_account,
-				"against": against,
-				"credit": base_amount,
-				"credit_in_account_currency": amount,
-				"cost_center": cost_center,
-				"voucher_detail_no": item.name,
-				"posting_date": posting_date,
-				"project": project,
-				"against_voucher_type": "Process Deferred Accounting",
-				"against_voucher": deferred_process,
-			},
-			account_currency,
-			item=item,
-		)
-	)
-	# GL Entry to debit the amount from the expense
-	gl_entries.append(
-		doc.get_gl_dict(
-			{
-				"account": debit_account,
-				"against": against,
-				"debit": base_amount,
-				"debit_in_account_currency": amount,
-				"cost_center": cost_center,
-				"voucher_detail_no": item.name,
-				"posting_date": posting_date,
-				"project": project,
-				"against_voucher_type": "Process Deferred Accounting",
-				"against_voucher": deferred_process,
-			},
-			account_currency,
-			item=item,
-		)
-	)
+	def post():
+		gl_entries = [
+			doc.get_gl_dict(
+				{
+					"account": credit_account,
+					"against": against,
+					"credit": base_amount,
+					"credit_in_account_currency": amount,
+					"cost_center": cost_center,
+					"voucher_detail_no": item.name,
+					"posting_date": posting_date,
+					"project": project,
+					"against_voucher_type": "Process Deferred Accounting",
+					"against_voucher": deferred_process,
+				},
+				account_currency,
+				item=item,
+			),
+			doc.get_gl_dict(
+				{
+					"account": debit_account,
+					"against": against,
+					"debit": base_amount,
+					"debit_in_account_currency": amount,
+					"cost_center": cost_center,
+					"voucher_detail_no": item.name,
+					"posting_date": posting_date,
+					"project": project,
+					"against_voucher_type": "Process Deferred Accounting",
+					"against_voucher": deferred_process,
+				},
+				account_currency,
+				item=item,
+			),
+		]
+		make_gl_entries(gl_entries, cancel=(doc.docstatus == 2), merge_entries=True)
 
-	if gl_entries:
-		try:
-			make_gl_entries(gl_entries, cancel=(doc.docstatus == 2), merge_entries=True)
-			frappe.db.commit()
-		except Exception as e:
-			if frappe.flags.in_test:
-				doc.log_error(f"Error while processing deferred accounting for Invoice {doc.name}")
-				raise e
-			else:
-				frappe.db.rollback()
-				doc.log_error(f"Error while processing deferred accounting for Invoice {doc.name}")
-				frappe.flags.deferred_accounting_error = True
+	return post_deferred_entry(doc, post)
 
 
 def send_mail(deferred_process):
@@ -681,7 +679,7 @@ def send_mail(deferred_process):
 	link = get_link_to_form("Process Deferred Accounting", deferred_process)
 	content = _("Deferred accounting failed for some invoices:") + "\n"
 	content += _(
-		"Please check Process Deferred Accounting {0} and submit manually after resolving errors."
+		"Please resolve the errors in the Error Log, then book the failed invoices with a new Process Deferred Accounting. Failed run: {0}"
 	).format(link)
 	sendmail_to_system_managers(title, content)
 
@@ -741,17 +739,27 @@ def book_revenue_via_journal_entry(
 	journal_entry.append("accounts", debit_entry)
 	journal_entry.append("accounts", credit_entry)
 
-	try:
+	def post():
 		journal_entry.save()
-
 		if submit:
 			journal_entry.submit()
 
-		frappe.db.commit()
+	return post_deferred_entry(doc, post)
+
+
+def post_deferred_entry(doc, post):
+	"""Run one deferred posting. On failure, undo only this posting and log the error."""
+	frappe.db.savepoint("deferred_posting")
+	try:
+		post()
 	except Exception:
-		frappe.db.rollback()
+		frappe.db.rollback(save_point="deferred_posting")
 		doc.log_error(f"Error while processing deferred accounting for Invoice {doc.name}")
 		frappe.flags.deferred_accounting_error = True
+		return False
+
+	frappe.db.commit()
+	return True
 
 
 def get_deferred_booking_accounts(doctype, voucher_detail_no, dr_or_cr):

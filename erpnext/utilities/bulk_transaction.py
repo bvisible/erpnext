@@ -238,8 +238,10 @@ def show_job_status(fail_count, deserialized_data_count, to_doctype):
 	# //// Neoffice — English. We keep the markup outside _() (it is injected into a plain template),
 	# //// Neoffice — translate the titles and the displayed document type, and keep the untranslated
 	# //// Neoffice — document type for the link target (it builds a URL).
+	# runs in a background job: without realtime, the message never reaches the user
 	if not fail_count:
 		frappe.msgprint(
+			# //// Neoffice — see the block marker above: the markup stays outside _(), the document type is translated
 			_("Creation of {0} successful").format(
 				"<b><a href='/app/{}'>{}(s)</a></b>".format(
 					to_doctype.lower().replace(" ", "-"), _(to_doctype)
@@ -248,6 +250,7 @@ def show_job_status(fail_count, deserialized_data_count, to_doctype):
 			# //// Neoffice — see the block marker above: the dialog title is translated (ff9a2f9dda "fix(i18n): translate the bulk transaction dialog titles, doctype names and alert")
 			title=_("Successful"),
 			indicator="green",
+			realtime=True,
 		)
 	elif fail_count != 0 and fail_count < deserialized_data_count:
 		frappe.msgprint(
@@ -258,6 +261,7 @@ def show_job_status(fail_count, deserialized_data_count, to_doctype):
 			),
 			title=_("Partially successful"),
 			indicator="orange",
+			realtime=True,
 		)
 	else:
 		frappe.msgprint(
@@ -268,4 +272,5 @@ def show_job_status(fail_count, deserialized_data_count, to_doctype):
 			),
 			title=_("Failed"),
 			indicator="red",
+			realtime=True,
 		)

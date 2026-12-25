@@ -5,7 +5,7 @@
 import frappe
 from frappe import _
 from frappe.query_builder import Order
-from frappe.query_builder.functions import Max, Min
+from frappe.query_builder.functions import Coalesce, Max, Min
 from frappe.utils import (
 	add_months,
 	cint,
@@ -92,7 +92,8 @@ def post_depreciation_entries(date=None):
 				accounting_dimensions,
 			)
 
-			frappe.db.commit()
+			if not frappe.flags.in_test:
+				frappe.db.commit()
 		except Exception as e:
 			frappe.db.rollback()
 			failed_asset_names.append(asset_name)
@@ -103,14 +104,16 @@ def post_depreciation_entries(date=None):
 		set_depr_entry_posting_status_for_failed_assets(failed_asset_names)
 		notify_depr_entry_posting_error(failed_asset_names, error_log_names)
 
-	# nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit -- background job saves progress or failure status
-	frappe.db.commit()
+	if not frappe.flags.in_test:
+		# nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit -- background job saves progress or failure status
+		frappe.db.commit()
 
 
 def get_depreciable_asset_depr_schedules_data(date):
 	a = frappe.qb.DocType("Asset")
 	ads = frappe.qb.DocType("Asset Depreciation Schedule")
 	ds = frappe.qb.DocType("Depreciation Schedule")
+	afb = frappe.qb.DocType("Asset Finance Book")
 
 	res = (
 		frappe.qb.from_(ads)
@@ -118,12 +121,20 @@ def get_depreciable_asset_depr_schedules_data(date):
 		.on(ads.asset == a.name)
 		.join(ds)
 		.on(ads.name == ds.parent)
+		.left_join(afb)
+		.on((afb.parent == a.name) & (Coalesce(afb.finance_book, "") == Coalesce(ads.finance_book, "")))
 		.select(ads.name, a.name, a.asset_category, a.company, Min(ds.idx) - 1, Max(ds.idx))
 		.where(a.calculate_depreciation == 1)
 		.where(a.docstatus == 1)
 		.where(ads.docstatus == 1)
-		# an asset under maintenance keeps depreciating
-		.where(a.status.isin(["Submitted", "Partially Depreciated", "In Maintenance"]))
+		# an asset under maintenance keeps depreciating, and the status follows only the default
+		# finance book, so a fully depreciated asset can still have other books left to post
+		.where(a.status.isin(["Submitted", "Partially Depreciated", "Fully Depreciated", "In Maintenance"]))
+		# a manual Depreciation Entry can finish a book without linking its schedule rows
+		.where(
+			(a.status != "Fully Depreciated")
+			| (afb.value_after_depreciation > afb.expected_value_after_useful_life)
+		)
 		.where(ds.journal_entry.isnull())
 		.where(ds.schedule_date <= date)
 		.groupby(ads.name)
@@ -200,7 +211,7 @@ def make_depreciation_entry(
 	asset_depr_schedule_doc = frappe.get_doc("Asset Depreciation Schedule", asset_depr_schedule_name)
 	frappe.has_permission("Asset Depreciation Schedule", "write", asset_depr_schedule_doc, throw=True)
 	frappe.has_permission("Asset", "write", asset_depr_schedule_doc.asset, throw=True)
-	frappe.has_permission("Journal Entry", throw=True)
+	frappe.has_permission("Journal Entry", "submit", throw=True)
 
 	return _make_depreciation_entry(
 		asset_depr_schedule_name,
@@ -573,14 +584,17 @@ def reset_depreciation_schedule(asset_doc, date, notes):
 
 def modify_depreciation_schedule_for_asset_repairs(asset, notes):
 	asset_repairs = frappe.get_all(
-		"Asset Repair", filters={"asset": asset.name}, fields=["name", "increase_in_asset_life"]
+		"Asset Repair",
+		filters={"asset": asset.name, "docstatus": 1, "increase_in_asset_life": (">", 0)},
+		fields=["name"],
+		order_by="creation",
 	)
 
 	for repair in asset_repairs:
-		if repair.increase_in_asset_life:
-			asset_repair = frappe.get_doc("Asset Repair", repair.name)
-			asset_repair.asset_doc = asset
-			asset_repair.modify_depreciation_schedule()
+		asset_repair = frappe.get_doc("Asset Repair", repair.name)
+		asset_repair.asset_doc = asset
+		# the stored total already includes the increase, so only the extra months move the last date
+		if asset_repair.set_last_schedule_date_for_extra_months():
 			make_new_active_asset_depr_schedules_and_cancel_current_ones(asset, notes)
 
 

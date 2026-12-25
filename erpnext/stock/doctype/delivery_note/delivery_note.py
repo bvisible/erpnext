@@ -318,6 +318,7 @@ class DeliveryNote(SellingController):
 		from erpnext.stock.doctype.packed_item.packed_item import make_packing_list
 
 		make_packing_list(self)
+		self.validate_putaway_capacity()
 		self.update_current_stock()
 
 		if not self.installation_status:
@@ -1522,7 +1523,7 @@ def make_shipment(source_name, target_doc=None):
 			"Delivery Note": {
 				"doctype": "Shipment",
 				"field_map": {
-					"grand_total": "value_of_goods",
+					"base_grand_total": "value_of_goods",
 					"company": "pickup_company",
 					"company_address": "pickup_address_name",
 					"company_address_display": "pickup_address",

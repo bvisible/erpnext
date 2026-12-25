@@ -17,6 +17,7 @@ from pypika import Order
 
 import erpnext
 from erpnext.accounts.utils import build_qb_match_conditions
+from erpnext.controllers.linked_company_permission import get_allowed_companies
 from erpnext.selling.doctype.party_specific_item.party_specific_item import get_party_specific_items
 from erpnext.stock.doctype.item.item import get_allowed_uoms
 from erpnext.stock.get_item_details import _get_item_tax_template
@@ -844,12 +845,18 @@ def warehouse_query(doctype, txt, searchfield, start, page_len, filters):
 
 	stock_column, bin_join, stock_order = "", "", ""
 	if frappe.has_permission("Bin", "read"):
-		stock_column = (
-			", CONCAT_WS(' : ', 'Actual Qty', ifnull(round(`tabBin`.actual_qty, 2), 0 )) actual_qty"
-		)
-		bin_join = "left join `tabBin` on `tabBin`.warehouse = `tabWarehouse`.name " + get_filters_cond(
-			doctype, filter_dict.get("Bin"), bin_conditions, ignore_permissions=True
-		)
+		# The Warehouse link field may ignore user permissions, so join only the stock the user can read
+		readable_bins = frappe.get_list("Bin", fields=["name"], order_by=None, run=False)
+		stock_column = """, case when `tabBin`.name is not null
+			then CONCAT_WS(' : ', 'Actual Qty', round(`tabBin`.actual_qty, 2)) end actual_qty"""
+		bin_join = (
+			"left join `tabBin` on `tabBin`.warehouse = `tabWarehouse`.name "
+			f"and `tabBin`.name in ({readable_bins}) "
+		) + get_filters_cond(doctype, filter_dict.get("Bin"), bin_conditions, ignore_permissions=True)
+		# Bin has no company, so apply Company user permissions through its warehouse
+		if companies := get_allowed_companies(None, "Bin"):
+			allowed = ", ".join(frappe.db.escape(company, percent=False) for company in companies)
+			bin_join += f" and `tabWarehouse`.company in ({allowed})"
 		stock_order = "ifnull(`tabBin`.actual_qty, 0) desc,"
 
 	query = """select `tabWarehouse`.`{warehouse_field}` {stock_column}
@@ -1223,3 +1230,46 @@ def get_warehouse_address(doctype: str, txt: str, searchfield: str, start: int, 
 		.limit(page_len)
 	)
 	return query.run(as_list=1)
+
+
+@frappe.whitelist()
+@frappe.validate_and_sanitize_search_inputs
+def get_party_advance_accounts(
+	doctype: str, txt: str, searchfield: str, start: int, page_len: int, filters: dict
+):
+	"""Advance accounts a Customer or Supplier default accounts row can be saved with: in the party's
+	billing currency or the company currency, and in the currency of the row's account once one is set."""
+	party_type = filters.get("party_type")
+	if party_type not in ("Customer", "Supplier"):
+		frappe.throw(_("Party Type must be Customer or Supplier"))
+
+	company = filters.get("company")
+	currencies = {
+		filters.get("party_currency"),
+		frappe.get_cached_value("Company", company, "default_currency"),
+	}
+	if account := filters.get("account"):
+		# both accounts of the row must share a currency, which must itself be an allowed one
+		currencies &= {frappe.get_cached_value("Account", account, "account_currency")}
+
+	currencies = sorted(currency for currency in currencies if currency)
+	if not currencies:
+		return []
+
+	return frappe.get_list(
+		"Account",
+		filters={
+			"company": company,
+			"account_type": "Receivable" if party_type == "Customer" else "Payable",
+			"root_type": "Liability" if party_type == "Customer" else "Asset",
+			"is_group": 0,
+			"disabled": 0,
+			"account_currency": ["in", currencies],
+			"name": ["like", f"%{txt}%"],
+		},
+		fields=["name"],
+		order_by="name",
+		limit_start=start,
+		limit_page_length=page_len,
+		as_list=True,
+	)

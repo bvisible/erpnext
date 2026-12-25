@@ -36,7 +36,10 @@ from erpnext.accounts.doctype.accounting_dimension.accounting_dimension import (
 	get_accounting_dimensions,
 	get_dimensions,
 )
-from erpnext.accounts.doctype.pricing_rule.pricing_rule import validate_pricing_context
+from erpnext.accounts.doctype.pricing_rule.pricing_rule import (
+	get_rate_by_pricing_rule,
+	validate_pricing_context,
+)
 from erpnext.accounts.doctype.pricing_rule.utils import (
 	apply_pricing_rule_for_free_items,
 	apply_pricing_rule_on_transaction,
@@ -46,6 +49,7 @@ from erpnext.accounts.general_ledger import get_round_off_account_and_cost_cente
 from erpnext.accounts.party import (
 	PURCHASE_TRANSACTION_TYPES,
 	SALES_TRANSACTION_TYPES,
+	get_default_tax_template,
 	get_party_account,
 	get_party_account_currency,
 	get_party_gle_currency,
@@ -300,6 +304,7 @@ class AccountsController(TransactionBase):
 		):
 			self.validate_zero_qty_for_return_invoices_with_stock()
 
+		self.flag_zero_rates_entered()
 		if self.get("_action") and self._action != "update_after_submit":
 			self.set_missing_values(for_validate=True)
 
@@ -339,7 +344,9 @@ class AccountsController(TransactionBase):
 		self.set_taxes_and_charges()
 
 		if self.meta.get_field("currency"):
-			self.calculate_taxes_and_totals()
+			self.calculate_taxes_and_totals_with_advances()
+			if self.get("_action") in ("save", "submit"):
+				self.validate_applied_pricing_rules()
 
 			if not self.meta.get_field("is_return") or not self.is_return:
 				self.validate_value("base_grand_total", ">=", 0)
@@ -364,10 +371,6 @@ class AccountsController(TransactionBase):
 						frappe.bold(_("Advance Payments")),
 					)
 				)
-
-			pos_check_field = "is_pos" if self.doctype == "Sales Invoice" else "is_paid"
-			if cint(self.allocate_advances_automatically) and not cint(self.get(pos_check_field)):
-				self._set_advances()
 
 			self.set_advance_gain_or_loss()
 
@@ -802,8 +805,8 @@ class AccountsController(TransactionBase):
 			return
 
 		self.validate_payment_schedule_dates()
-		self.set_due_date()
 		self.set_payment_schedule()
+		self.set_due_date()
 		if not self.get("ignore_default_payment_terms_template"):
 			self.validate_payment_schedule_amount()
 			self.validate_due_date()
@@ -946,8 +949,8 @@ class AccountsController(TransactionBase):
 				if cint(self.is_return) and self.grand_total > self.paid_amount:
 					self.paid_amount = flt(flt(self.grand_total), self.precision("paid_amount"))
 
-				elif not flt(self.paid_amount) and flt(self.outstanding_amount) > 0:
-					self.paid_amount = flt(flt(self.outstanding_amount), self.precision("paid_amount"))
+				elif not flt(self.paid_amount) and flt(self.outstanding_amount):
+					self.set_default_paid_amount()
 
 				self.base_paid_amount = flt(
 					self.paid_amount * self.conversion_rate, self.precision("base_paid_amount")
@@ -956,12 +959,63 @@ class AccountsController(TransactionBase):
 				self.paid_amount = 0
 				self.base_paid_amount = 0
 
+	def set_default_paid_amount(self):
+		"""Pay the whole outstanding. It is in party account currency, paid amount in invoice currency."""
+		in_invoice_currency = self.party_account_currency == self.currency
+		paid_amount = (
+			self.outstanding_amount
+			if in_invoice_currency
+			else (self.outstanding_amount / flt(self.conversion_rate))
+		)
+		self.paid_amount = flt(paid_amount, self.precision("paid_amount"))
+
+		paid_in_party_currency = (
+			self.paid_amount
+			if in_invoice_currency
+			else flt(self.paid_amount * self.conversion_rate, self.precision("base_paid_amount"))
+		)
+		self.outstanding_amount = flt(
+			self.outstanding_amount - paid_in_party_currency, self.precision("outstanding_amount")
+		)
+
+	def flag_zero_rates_entered(self):
+		# set_missing_values fills a left-out rate with 0, so a 0 entered with no discount or margin is told apart here
+		for item in self.get("items") or []:
+			item.flags.keep_zero_rate = (
+				item.get("rate") is not None
+				and not item.flags.rate_left_out
+				and not flt(item.rate)
+				and not any(
+					flt(item.get(field))
+					for field in ("discount_percentage", "discount_amount", "margin_rate_or_amount")
+				)
+			)
+
 	def set_missing_values(self, for_validate=False):
 		if frappe.flags.in_test:
 			for fieldname in ["posting_date", "transaction_date"]:
 				if self.meta.get_field(fieldname) and not self.get(fieldname):
 					self.set(fieldname, today())
 					break
+
+	def calculate_taxes_and_totals_with_advances(self):
+		if not self.should_allocate_advances():
+			self.calculate_taxes_and_totals()
+			return
+
+		# rows of the previous save may be used up elsewhere; allocation needs fresh totals and vice versa
+		self.set("advances", [])
+		self.calculate_taxes_and_totals()
+		self._set_advances()
+		if self.advances:
+			self.calculate_taxes_and_totals()
+
+	def should_allocate_advances(self) -> bool:
+		if self.doctype not in ("Sales Invoice", "Purchase Invoice"):
+			return False
+
+		pos_check_field = "is_pos" if self.doctype == "Sales Invoice" else "is_paid"
+		return bool(cint(self.allocate_advances_automatically) and not cint(self.get(pos_check_field)))
 
 	def calculate_taxes_and_totals(self):
 		from erpnext.controllers.taxes_and_totals import calculate_taxes_and_totals
@@ -1311,6 +1365,8 @@ class AccountsController(TransactionBase):
 							set(get_applied_pricing_rules(args.get("pricing_rules")))
 							- set(get_applied_pricing_rules(ret.get("pricing_rules")))
 						)
+					if item.get("rate") is None:
+						item.flags.rate_left_out = True
 					for fieldname, value in ret.items():
 						if item.meta.get_field(fieldname) and value is not None:
 							if (
@@ -1443,18 +1499,23 @@ class AccountsController(TransactionBase):
 			elif pricing_rule_args.get("free_item_data"):
 				apply_pricing_rule_for_free_items(self, pricing_rule_args.get("free_item_data"))
 
-		elif pricing_rule_args.get("validate_applied_rule"):
+	def validate_applied_pricing_rules(self):
+		if self.get("ignore_pricing_rule"):
+			return
+
+		for item in self.get("items"):
 			for pricing_rule in get_applied_pricing_rules(item.get("pricing_rules")):
 				pricing_rule_doc = frappe.get_cached_doc("Pricing Rule", pricing_rule)
-				for field in ["discount_percentage", "discount_amount", "rate"]:
-					if item.get(field) < pricing_rule_doc.get(field):
-						title = get_link_to_form("Pricing Rule", pricing_rule)
-
-						frappe.msgprint(
-							_("Row {0}: user has not applied the rule {1} on the item {2}").format(
-								item.idx, frappe.bold(title), frappe.bold(item.item_code)
-							)
+				if pricing_rule_doc.validate_applied_rule and not is_pricing_rule_given(
+					item, pricing_rule_doc, self.currency
+				):
+					frappe.msgprint(
+						_("Row {0}: user has not applied the rule {1} on the item {2}").format(
+							item.idx,
+							frappe.bold(get_link_to_form("Pricing Rule", pricing_rule)),
+							frappe.bold(item.item_code),
 						)
+					)
 
 	def set_pricing_rule_details(self, item_row, args):
 		pricing_rules = get_applied_pricing_rules(args.get("pricing_rules"))
@@ -1575,6 +1636,7 @@ class AccountsController(TransactionBase):
 	def validate_tax_account_company(self):
 		for d in self.get("taxes"):
 			if d.account_head:
+				validate_account_is_not_party_account(d.idx, d.account_head, _("Taxes and Charges"))
 				tax_account_company = frappe.get_cached_value("Account", d.account_head, "company")
 				if tax_account_company != self.company:
 					frappe.throw(
@@ -1821,11 +1883,8 @@ class AccountsController(TransactionBase):
 		)
 
 		advance_allocated = 0
+		amount = self.get_amount_to_allocate()
 		for d in res:
-			if self.get("party_account_currency") == self.company_currency:
-				amount = self.get("base_rounded_total") or self.base_grand_total
-			else:
-				amount = self.get("rounded_total") or self.grand_total
 			allocated_amount = min(amount - advance_allocated, d.amount)
 			advance_allocated += flt(allocated_amount)
 
@@ -1846,6 +1905,15 @@ class AccountsController(TransactionBase):
 				advance_row["account"] = d.paid_to
 
 			self.append("advances", advance_row)
+
+	def get_amount_to_allocate(self):
+		# The write-off settles part of the invoice, so advances can only cover the rest.
+		if self.get("party_account_currency") == self.company_currency:
+			grand_total = self.get("base_rounded_total") or self.base_grand_total
+			return grand_total - flt(self.get("base_write_off_amount"))
+
+		grand_total = self.get("rounded_total") or self.grand_total
+		return grand_total - flt(self.get("write_off_amount"))
 
 	def get_advance_entries(self, include_unallocated=True):
 		party_account = []
@@ -2181,6 +2249,8 @@ class AccountsController(TransactionBase):
 						gain_loss_account = frappe.get_cached_value(
 							"Company", self.company, "exchange_gain_loss_account"
 						)
+						if args and args.get("difference_account") and args.get("reference_idx") == d.idx:
+							gain_loss_account = args.difference_account
 						je = create_gain_loss_journal(
 							self.company,
 							args.get("difference_posting_date") if args else self.posting_date,
@@ -2328,6 +2398,7 @@ class AccountsController(TransactionBase):
 				"Accounts Settings", "unlink_advance_payment_on_cancelation_of_order"
 			):
 				unlink_ref_doc_from_payment_entries(self)
+				self.set_total_advance_paid()
 
 			if self.doctype == "Sales Order":
 				self.unlink_ref_doc_from_po()
@@ -2454,7 +2525,10 @@ class AccountsController(TransactionBase):
 							else item.deferred_expense_account
 						)
 					else:
-						income_or_expense_account = self.get_item_income_account(item, deferred_return_items)
+						# Deferred revenue recognises only the net amount; the discount is offset in income
+						income_or_expense_account = item.income_account
+						if self.reverses_discount_in_deferred_revenue(item, deferred_return_items):
+							income_or_expense_account = item.deferred_revenue_account
 
 					account_currency = get_account_currency(item.discount_account)
 					gl_entries.append(
@@ -2520,10 +2594,13 @@ class AccountsController(TransactionBase):
 				)
 			)
 
-	def validate_multiple_billing(self, ref_dt, item_ref_dn, based_on):
+	def validate_multiple_billing(self, ref_dt, item_ref_dn, based_on, reference_field: str | None = None):
+		"""`reference_field` is the reference row's field to bill against, `based_on` by default."""
 		from erpnext.controllers.status_updater import get_allowance_for
 
-		ref_wise_billed_amount = self.get_reference_wise_billed_amt(ref_dt, item_ref_dn, based_on)
+		ref_wise_billed_amount = self.get_reference_wise_billed_amt(
+			ref_dt, item_ref_dn, based_on, reference_field or based_on
+		)
 
 		if not ref_wise_billed_amount:
 			return
@@ -2551,15 +2628,11 @@ class AccountsController(TransactionBase):
 			total_overbilled_amt += overbill_amt
 
 			if overbill_amt > precision_allowance and not is_overbilling_allowed:
-				if self.doctype != "Purchase Invoice" or not cint(
-					frappe.db.get_single_value(
-						"Buying Settings", "bill_for_rejected_quantity_in_purchase_invoice"
-					)
-				):
+				if not self.is_rejected_qty_billed_by_amount(based_on):
 					overbilled_items.append(row)
 
 		if overbilled_items:
-			self.throw_overbill_exception(overbilled_items, precision)
+			self.throw_overbill_exception(overbilled_items, precision, based_on)
 
 		if is_overbilling_allowed and total_overbilled_amt > 0.1:
 			frappe.msgprint(
@@ -2569,6 +2642,18 @@ class AccountsController(TransactionBase):
 				indicator="orange",
 				alert=True,
 			)
+
+	def is_rejected_qty_billed_by_amount(self, based_on: str) -> bool:
+		"""Billed rejected qty has no value on the receipt, so an amount check cannot hold it."""
+		return (
+			based_on == "amount"
+			and self.doctype == "Purchase Invoice"
+			and cint(
+				frappe.db.get_single_value(
+					"Buying Settings", "bill_for_rejected_quantity_in_purchase_invoice"
+				)
+			)
+		)
 
 	def get_billing_reference_details(self, reference_names, reference_doctype, based_on):
 		return frappe._dict(
@@ -2580,7 +2665,7 @@ class AccountsController(TransactionBase):
 			)
 		)
 
-	def get_reference_wise_billed_amt(self, ref_dt, item_ref_dn, based_on):
+	def get_reference_wise_billed_amt(self, ref_dt, item_ref_dn, based_on, reference_field: str):
 		"""
 		Returns Sum of Amount of
 		Sales/Purchase Invoice Items
@@ -2594,7 +2679,9 @@ class AccountsController(TransactionBase):
 
 		ref_wise_billed_amount = {}
 		precision = self.precision(based_on, "items")
-		reference_details = self.get_billing_reference_details(reference_names, ref_dt + " Item", based_on)
+		reference_details = self.get_billing_reference_details(
+			reference_names, ref_dt + " Item", reference_field
+		)
 		already_billed = self.get_already_billed_amount(reference_names, item_ref_dn, based_on)
 
 		for item in self.items:
@@ -2618,7 +2705,9 @@ class AccountsController(TransactionBase):
 
 			ref_wise_billed_amount.setdefault(
 				key,
-				frappe._dict(item_code=item.item_code, billed_amt=0.0, ref_amt=ref_amt, rows=[]),
+				frappe._dict(
+					item_code=item.item_code, uom=item.get("uom"), billed_amt=0.0, ref_amt=ref_amt, rows=[]
+				),
 			)
 
 			ref_wise_billed_amount[key]["rows"].append(item.idx)
@@ -2629,22 +2718,33 @@ class AccountsController(TransactionBase):
 
 		return ref_wise_billed_amount
 
-	def get_already_billed_amount(self, reference_names, item_ref_dn, based_on):
+	def get_already_billed_amount(
+		self, reference_names, item_ref_dn, based_on, billing_flag: str | None = None
+	):
+		"""With `billing_flag`, debit notes that have that invoice field off are left out."""
 		item_doctype = frappe.qb.DocType(self.items[0].doctype)
-		based_on_field = frappe.qb.Field(based_on)
-		join_field = frappe.qb.Field(item_ref_dn)
+		based_on_field = item_doctype[based_on]
+		join_field = item_doctype[item_ref_dn]
 
-		return frappe._dict(
-			(
-				frappe.qb.from_(item_doctype)
-				.select(join_field, Sum(based_on_field))
-				.where(join_field.isin(reference_names))
-				.where((item_doctype.docstatus == 1) & (item_doctype.parent != self.name))
-				.groupby(join_field)
-			).run()
+		query = (
+			frappe.qb.from_(item_doctype)
+			.select(join_field, Sum(based_on_field))
+			.where(join_field.isin(reference_names))
+			.where((item_doctype.docstatus == 1) & (item_doctype.parent != self.name))
+			.groupby(join_field)
 		)
 
-	def throw_overbill_exception(self, overbilled_items, precision):
+		if billing_flag:
+			invoice = frappe.qb.DocType(self.doctype)
+			query = (
+				query.inner_join(invoice)
+				.on(invoice.name == item_doctype.parent)
+				.where((invoice.is_return == 0) | (invoice[billing_flag] == 1))
+			)
+
+		return frappe._dict(query.run())
+
+	def throw_overbill_exception(self, overbilled_items, precision, based_on: str):
 		message = (
 			_("<p>Cannot overbill for the following Items:</p>")
 			+ "<ul>"
@@ -2652,7 +2752,7 @@ class AccountsController(TransactionBase):
 				_("<li>Item {0} in row(s) {1} billed more than {2}</li>").format(
 					frappe.bold(item.item_code),
 					", ".join(str(x) for x in item.rows),
-					frappe.bold(fmt_money(item.max_allowed_amt, precision=precision, currency=self.currency)),
+					frappe.bold(self.get_formatted_limit(item, precision, based_on)),
 				)
 				for item in overbilled_items
 			)
@@ -2661,6 +2761,12 @@ class AccountsController(TransactionBase):
 		message += _("<p>To allow over-billing, please set allowance in Accounts Settings.</p>")
 
 		frappe.throw(_(message))
+
+	def get_formatted_limit(self, item: frappe._dict, precision: int, based_on: str) -> str:
+		if based_on == "qty":
+			return f"{flt(item.max_allowed_amt, precision)} {item.uom}"
+
+		return fmt_money(item.max_allowed_amt, precision=precision, currency=self.currency)
 
 	def get_company_default(self, fieldname, ignore_validation=False):
 		from erpnext.accounts.utils import _get_company_default
@@ -3742,7 +3848,7 @@ def _get_default_taxes_and_charges(master_doctype, tax_template=None, company=No
 		if tax_template_company == company:
 			return
 
-	default_tax = frappe.db.get_value(master_doctype, {"is_default": 1, "company": company})
+	default_tax = get_default_tax_template(master_doctype, company)
 
 	return {
 		"taxes_and_charges": default_tax,
@@ -3834,6 +3940,17 @@ def validate_account_head(idx, account, company, context=""):
 		frappe.throw(
 			_("Row {0}: Account {1} is a Group Account").format(idx, frappe.bold(account)),
 			title=_("Invalid Account"),
+		)
+
+
+def validate_account_is_not_party_account(idx: int, account: str, context: str | None = None) -> None:
+	account_type = frappe.get_cached_value("Account", account, "account_type")
+	if account_type in ("Receivable", "Payable"):
+		frappe.throw(
+			_(
+				"Row {0}: {1} is a {2} account and cannot be used as {3} Account. Please select a different account."
+			).format(idx, frappe.bold(account), _(account_type), context or ""),
+			title=_("{0} Account Not Allowed").format(_(account_type)),
 		)
 
 
@@ -4297,6 +4414,21 @@ def get_discount_date(term, posting_date=None, bill_date=None):
 	return discount_validity
 
 
+def is_pricing_rule_given(item, pricing_rule, currency):
+	args = frappe._dict(
+		currency=currency,
+		price_list_rate=flt(item.price_list_rate),
+		conversion_factor=flt(item.conversion_factor) or 1,
+		uom=item.get("uom"),
+		item_code=item.item_code,
+		item_group=item.get("item_group"),
+		brand=item.get("brand"),
+	)
+	rule_rate = get_rate_by_pricing_rule(pricing_rule, args)
+	# a lower rate is better for the party, so only a rate above the rule's misses it
+	return rule_rate is None or flt(item.rate) <= flt(rule_rate, item.precision("rate"))
+
+
 def get_supplier_block_status(party_name):
 	"""
 	Returns a dict containing the values of `on_hold`, `release_date` and `hold_type` of
@@ -4450,7 +4582,7 @@ def get_new_child_item_warehouse(p_doc, item, trans_item: dict, child_doctype: s
 
 	validate_warehouse_company(warehouse, p_doc.company)
 	validate_disabled_warehouse(warehouse)
-	is_group_warehouse(warehouse)
+	is_group_warehouse(warehouse, item.item_code)
 	return warehouse
 
 

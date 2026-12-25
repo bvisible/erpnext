@@ -434,7 +434,10 @@ class Subscription(Document):
 			# //// Origin: c9578a74f6 (2024-02-02 "fix date behaviour"), no further rationale — TO REVIEW.
 			invoice.posting_date = add_days(self.current_invoice_start, -1 * self.number_of_days) # ////posting_date or self.current_invoice_start
 		else:
-			invoice.posting_date = self.current_invoice_end
+			# A period cut short by cancellation is billed on its last day
+			invoice.posting_date = min(
+				getdate(to_date or self.current_invoice_end), getdate(self.current_invoice_end)
+			)
 
 		invoice.cost_center = self.cost_center
 
@@ -457,7 +460,7 @@ class Subscription(Document):
 
 		# Subscription is better suited for service items. I won't update `update_stock`
 		# for that reason
-		items_list = self.get_items_from_plans(self.plans, is_prorate())
+		items_list = self.get_items_from_plans(self.plans, is_prorate(), to_date)
 
 		for item in items_list:
 			item["cost_center"] = self.cost_center
@@ -514,7 +517,9 @@ class Subscription(Document):
 
 		return invoice
 
-	def get_items_from_plans(self, plans: list[dict[str, str]], prorate: int = 0) -> list[dict]:
+	def get_items_from_plans(
+		self, plans: list[dict[str, str]], prorate: int = 0, to_date: DateTimeLikeObject | None = None
+	) -> list[dict]:
 		"""
 		Returns the `Item`s linked to `Subscription Plan`
 		"""
@@ -566,7 +571,7 @@ class Subscription(Document):
 					{
 						deferred_field: deferred,
 						"service_start_date": self.current_invoice_start,
-						"service_end_date": self.current_invoice_end,
+						"service_end_date": to_date or self.current_invoice_end,
 					}
 				)
 
