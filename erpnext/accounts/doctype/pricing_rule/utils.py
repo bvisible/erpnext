@@ -620,6 +620,15 @@ def apply_pricing_rule_on_transaction(doc):
 	has_rule_discount = bool(previously_applied_rules) and not is_transaction_discount_changed(doc)
 	applied_rules = []
 
+	# //// Neoffice — an app may choose between these rules too (hook `choose_transaction_pricing_rules`), as between those of an article
+	# //// (`choose_pricing_rules`, get_pricing_rules). Upstream adds what they take off the whole document to whatever its lines have: a
+	# //// customer with « always 10 % » of their own had 19 % off the day of « 10 % off the whole sale ». The method gets (doc, the rules
+	# //// ERPNext found) and returns those to apply, or None to leave them. Remove if upstream learns to take the best of the two.
+	for method in frappe.get_hooks("choose_transaction_pricing_rules"):
+		chosen = frappe.get_attr(method)(doc, pricing_rules)
+		if chosen is not None:
+			pricing_rules = chosen
+
 	if pricing_rules:
 		pricing_rules = filter_pricing_rules_for_qty_amount(doc.total_qty, doc.total, pricing_rules)
 		pricing_rules = filter_pricing_rule_based_on_condition(pricing_rules, doc)
