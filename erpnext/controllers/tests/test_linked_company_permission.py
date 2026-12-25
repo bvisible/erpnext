@@ -119,6 +119,9 @@ class TestLinkedCompanyPermission(FrappeTestCase):
 			company=OWN_COMPANY,
 			plans=[{"plan": "_Test Linked Company INR Plan", "qty": 1}],
 		)
+		# //// Neoffice — the billing currency is mandatory on our Customer, so the test customers carry INR; upstream leaves it
+		# //// empty and the plan in dollars is compared with the currency of the company. Goes when the field is optional again.
+		frappe.db.set_value("Customer", "_Test Customer 1", "default_currency", "USD")
 		other_subscription = create_subscription(
 			company=OTHER_COMPANY,
 			party="_Test Customer 1",
