@@ -342,10 +342,20 @@ def get_html(doc, filters, entry, col, res, ageing):
 		# render letter head content as a template so its Jinja resolves against the doc
 		if letter_head.get("content"):
 			# nosemgrep: frappe-semgrep-rules.rules.security.frappe-ssti
-			letter_head["content"] = frappe.render_template(letter_head["content"], {"doc": doc})
+			# //// Neoffice — `restrict_globals=True` added here, on the footer and on the statement below
+			# //// (neoffice-maintenance#3846): upstream renders with the full set what the site writes in its letter head, so
+			# //// that its Jinja could create documents and call any address. The restricted set is the one every other text of
+			# //// the site gets (#3807); it reads, it never writes. A file path always renders as shipped, whatever this says.
+			# //// Drop when upstream restricts these three renders itself.
+			letter_head["content"] = frappe.render_template(
+				letter_head["content"], {"doc": doc}, restrict_globals=True
+			)
 		if letter_head.get("footer"):
 			# nosemgrep: frappe-semgrep-rules.rules.security.frappe-ssti
-			letter_head["footer"] = frappe.render_template(letter_head["footer"], {"doc": doc})
+			# //// Neoffice — see the letter head above
+			letter_head["footer"] = frappe.render_template(
+				letter_head["footer"], {"doc": doc}, restrict_globals=True
+			)
 	# nosemgrep: frappe-semgrep-rules.rules.security.frappe-ssti -- template is a file path or a Print Format
 	html = frappe.render_template(
 		template_path,
@@ -361,6 +371,7 @@ def get_html(doc, filters, entry, col, res, ageing):
 			if doc.terms_and_conditions
 			else None,
 		},
+		restrict_globals=True,  # //// Neoffice — the HTML of a Print Format is written in the site: see the letter head above
 	)
 	html = frappe.render_template(
 		base_template_path,
