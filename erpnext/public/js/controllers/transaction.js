@@ -923,9 +923,14 @@ erpnext.TransactionController = class TransactionController extends erpnext.taxe
 								() => me.conversion_factor(doc, cdt, cdn, true),
 								() => me.remove_pricing_rule(item),
 								() => {
-									if (item.apply_rule_on_other_items) {
+									//// Neoffice — read in this answer: the row keeps those of the article it held before (neoffice-maintenance#4305)
+									const { apply_rule_on_other_items, price_for_other_items } = r.message || {};
+									if (apply_rule_on_other_items) {
 										let key = item.name;
-										me.apply_rule_on_other_items({ key: item });
+										//// Neoffice — with this answer's own two values, see above
+										me.apply_rule_on_other_items({
+											key: { ...item, apply_rule_on_other_items, price_for_other_items },
+										});
 									}
 								},
 							]);
@@ -2473,14 +2478,11 @@ erpnext.TransactionController = class TransactionController extends erpnext.taxe
 					}
 
 					if (key !== "free_item_data") {
-						if (
-							child.apply_rule_on_other_items &&
-							JSON.parse(child.apply_rule_on_other_items).length
-						) {
-							if (!JSON.parse(child.apply_rule_on_other_items).includes(child.item_code)) {
-								continue;
-							}
-						}
+						//// Neoffice — upstream left out here the rows the rule does not aim at, by an item_code the answer never carries: every row
+						//// of such a rule was left out, after the rule's price had been written as its rate, the row that earns it included (an
+						//// article at 100.00 saved at 45.00). The answer now holds the price of its own row (get_pricing_rule_for_item): it is
+						//// written whole. What it holds for the other rows goes to them, below. See neoffice-maintenance#4305.
+						if (["apply_rule_on_other_items", "price_for_other_items"].includes(key)) continue;
 
 						frappe.model.set_value(child.doctype, child.name, key, value);
 					}
@@ -2520,9 +2522,17 @@ erpnext.TransactionController = class TransactionController extends erpnext.taxe
 			let data = args[k];
 
 			if (data && data.apply_rule_on_other_items && JSON.parse(data.apply_rule_on_other_items)) {
+				//// Neoffice — on the row that earns the rule, what the others are given comes beside the row's own price (neoffice-maintenance#4305)
+				if (data.price_for_other_items) data = { ...data, ...JSON.parse(data.price_for_other_items) };
 				fields.push(frappe.scrub(data.pricing_rule_for));
 				me.frm.doc.items.forEach((d) => {
 					if (JSON.parse(data.apply_rule_on_other_items).includes(d[data.apply_rule_on])) {
+						//// Neoffice — a fixed price depends on the unit of the row: the row asks for its own, once. Upstream handed it
+						//// the rate of the row that earns the rule, or left it at its list price until the document was saved.
+						if (data.price_for_other_items && data.has_pricing_rule_for_rate) {
+							if (!d.is_free_item && d.pricing_rules !== data.pricing_rules) me.apply_pricing_rule(d);
+							return;
+						}
 						for (var k in data) {
 							if (
 								fields.includes(k) &&

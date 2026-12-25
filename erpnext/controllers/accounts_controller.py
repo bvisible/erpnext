@@ -1422,6 +1422,9 @@ class AccountsController(TransactionBase):
 					# //// copied them onto any new row — a webshop cart discounted the
 					# //// trigger item as well as the offered one. Mirror the client:
 					# //// keep the rule on the row, drop the money.
+					# //// The engine now leaves that price and that discount out of the answer
+					# //// itself (gives_to_another_row, neoffice-maintenance#4305); the margin
+					# //// of the rule is still there.
 					if ret.get("apply_rule_on_other_items"):
 						beneficiaries = json.loads(ret.get("apply_rule_on_other_items")) or []
 						apply_rule_on = ret.get("apply_rule_on") or "item_code"
