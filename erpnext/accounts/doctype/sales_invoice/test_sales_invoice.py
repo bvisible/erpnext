@@ -29,7 +29,10 @@ from erpnext.accounts.doctype.purchase_invoice.purchase_invoice import Warehouse
 from erpnext.accounts.doctype.purchase_invoice.test_purchase_invoice import (
 	unlink_payment_on_cancel_of_invoice,
 )
-from erpnext.accounts.doctype.sales_invoice.sales_invoice import make_inter_company_transaction
+from erpnext.accounts.doctype.sales_invoice.sales_invoice import (
+	SalesInvoice,
+	make_inter_company_transaction,
+)
 from erpnext.accounts.utils import PaymentEntryUnlinkError
 from erpnext.assets.doctype.asset.depreciation import post_depreciation_entries
 from erpnext.assets.doctype.asset.test_asset import create_asset, create_asset_data
@@ -1002,6 +1005,7 @@ class TestSalesInvoice(FrappeTestCase):
 		"Accounts Settings",
 		{"add_taxes_from_item_tax_template": 0, "add_taxes_from_taxes_and_charges_template": 0},
 	)
+	@change_settings("Selling Settings", {"enable_discount_accounting": 0})
 	def test_rounded_total_with_cash_discount(self):
 		si = frappe.copy_doc(test_records[2])
 
@@ -1017,12 +1021,19 @@ class TestSalesInvoice(FrappeTestCase):
 		si.set("taxes", [])
 		si.apply_discount_on = "Grand Total"
 		si.is_cash_or_non_trade_discount = 1
+		si.additional_discount_account = "_Test Account Discount - _TC"
 		si.discount_amount = 1
 		si.insert()
 
 		self.assertEqual(si.grand_total, 14959.66)
 		self.assertEqual(si.rounded_total, 14960)
 		self.assertEqual(si.rounding_adjustment, 0.34)
+
+		# moving the discount to Net Total must clear the hidden cash discount flag
+		si.apply_discount_on = "Net Total"
+		si.save()
+		self.assertEqual(si.is_cash_or_non_trade_discount, 0)
+		si.submit()
 
 	def test_payment(self):
 		w = self.make()
@@ -1212,6 +1223,40 @@ class TestSalesInvoice(FrappeTestCase):
 
 		self.assertEqual(pos_return.get("payments")[0].amount, -500)
 		self.assertEqual(pos_return.get("payments")[1].amount, -500)
+
+	def test_partial_pos_return_refunds_total(self):
+		from erpnext.accounts.doctype.sales_invoice.sales_invoice import make_sales_return
+
+		pos_profile = make_pos_profile()
+		pos_profile.payments = []
+		pos_profile.append("payments", {"default": 1, "mode_of_payment": "Cash"})
+		pos_profile.save()
+
+		for payments, currency, conversion_rate, refund_mode in (
+			({"Cash": 200}, "INR", 1, "Cash"),
+			({"Bank Draft": 200}, "INR", 1, "Bank Draft"),
+			({"Cash": 100, "Bank Draft": 100}, "INR", 1, "Cash"),
+			({"Cash": 200}, "USD", 50, "Cash"),
+		):
+			with self.subTest(payments=payments, currency=currency):
+				pos = create_sales_invoice(
+					qty=2, rate=100, currency=currency, conversion_rate=conversion_rate, do_not_save=True
+				)
+				pos.is_pos = 1
+				pos.pos_profile = pos_profile.name
+				pos.disable_rounded_total = 1
+				for mode_of_payment, amount in payments.items():
+					pos.append("payments", {"mode_of_payment": mode_of_payment, "amount": amount})
+				pos.save().submit()
+
+				pos_return = make_sales_return(pos.name)
+				pos_return.items[0].qty = -1
+				pos_return.save()
+
+				refunds = [(row.mode_of_payment, row.amount) for row in pos_return.payments if row.amount]
+				self.assertEqual(refunds, [(refund_mode, -100)])
+				self.assertEqual(pos_return.base_paid_amount, -100 * conversion_rate)
+				self.assertEqual(pos_return.outstanding_amount, 0)
 
 	def test_non_pos_return_clears_payment_rows(self):
 		from erpnext.accounts.doctype.sales_invoice.sales_invoice import make_sales_return
@@ -1428,6 +1473,49 @@ class TestSalesInvoice(FrappeTestCase):
 		self.assertEqual(flt(cash_entry["debit"]), 5000.0)
 
 		frappe.db.set_single_value("Accounts Settings", "post_change_gl_entries", 1)
+
+	@change_settings("Accounts Settings", {"post_change_gl_entries": 0})
+	def test_pos_change_account_edited_after_submit(self):
+		from erpnext.accounts.doctype.repost_accounting_ledger.test_repost_accounting_ledger import (
+			update_repost_settings,
+		)
+
+		update_repost_settings()
+
+		petty_cash = create_account(
+			account_name="_Test Petty Cash",
+			parent_account="Cash In Hand - _TC",
+			company="_Test Company",
+			account_type="Cash",
+		)
+
+		si = create_sales_invoice(do_not_save=True)
+		si.is_pos = 1
+		si.account_for_change_amount = "Cash - _TC"
+		si.append("payments", {"mode_of_payment": "Cash", "account": "Cash - _TC", "amount": 150})
+		si.submit()
+		self.assertEqual(si.change_amount, 50)
+
+		def ledger_balances():
+			balances = {}
+			for gle in frappe.get_all(
+				"GL Entry",
+				filters={"voucher_no": si.name, "is_cancelled": 0},
+				fields=["account", "debit", "credit"],
+			):
+				balances[gle.account] = balances.get(gle.account, 0) + gle.debit - gle.credit
+			return balances
+
+		si.reload()
+		si.account_for_change_amount = petty_cash
+		si.save()
+		# no payment on the new change account: the change comes off the cash payment
+		self.assertEqual(ledger_balances(), {"Cash - _TC": 100, "Debtors - _TC": 0, "Sales - _TC": -100})
+
+		si.reload()
+		si.account_for_change_amount = "Cash - _TC"
+		si.save()
+		self.assertEqual(ledger_balances(), {"Cash - _TC": 100, "Debtors - _TC": 0, "Sales - _TC": -100})
 
 	def validate_pos_gl_entry(self, si, pos, cash_amount, validate_without_change_gle=False):
 		if validate_without_change_gle:
@@ -3181,23 +3269,30 @@ class TestSalesInvoice(FrappeTestCase):
 						expected_entries = [
 							(
 								invoice.items[0].deferred_revenue_account,
-								base_returned_amount * (1 + discount_accounting),
+								base_returned_amount,
 								0,
-								returned_amount * (1 + discount_accounting),
+								returned_amount,
 								0,
 							),
 							(invoice.debit_to, 0, base_returned_amount, 0, returned_amount),
 						]
 						if discount_accounting:
-							expected_entries.append(
+							expected_entries += [
 								(
 									invoice.items[0].discount_account,
 									0,
 									base_returned_amount,
 									0,
 									returned_amount,
-								)
-							)
+								),
+								(
+									invoice.items[0].income_account,
+									base_returned_amount,
+									0,
+									returned_amount,
+									0,
+								),
+							]
 						self.assertCountEqual(
 							frappe.get_all(
 								"GL Entry",
@@ -3441,6 +3536,116 @@ class TestSalesInvoice(FrappeTestCase):
 		]
 
 		check_gl_entries(self, si.name, expected_gle, "2019-01-30")
+
+	@change_settings("Selling Settings", {"enable_discount_accounting": 1})
+	@change_settings(
+		"Accounts Settings",
+		{"book_deferred_entries_based_on": "Days", "book_deferred_entries_via_journal_entry": 0},
+	)
+	def test_deferred_revenue_with_discount_accounting(self):
+		deferred_account = create_account(
+			account_name="Deferred Revenue",
+			parent_account="Current Liabilities - _TC",
+			company="_Test Company",
+		)
+		discount_account = create_account(
+			account_name="Discount Account",
+			parent_account="Indirect Expenses - _TC",
+			company="_Test Company",
+		)
+
+		item = create_item("_Test Item for Deferred Accounting")
+		item.enable_deferred_revenue = 1
+		item.item_defaults[0].deferred_revenue_account = deferred_account
+		item.no_of_months = 12
+		item.save()
+
+		si = create_sales_invoice(item=item.name, posting_date="2019-01-01", rate=1000, do_not_save=True)
+		si.items[0].price_list_rate = 1200
+		si.items[0].discount_amount = 200
+		si.items[0].discount_account = discount_account
+		si.items[0].enable_deferred_revenue = 1
+		si.items[0].service_start_date = "2019-01-01"
+		si.items[0].service_end_date = "2019-03-31"
+		si.items[0].deferred_revenue_account = deferred_account
+		si.apply_discount_on = "Net Total"
+		si.discount_amount = 100
+		si.additional_discount_account = discount_account
+		si.insert()
+		si.submit()
+
+		frappe.get_doc(
+			doctype="Process Deferred Accounting",
+			posting_date="2019-03-31",
+			start_date="2019-01-01",
+			end_date="2019-03-31",
+			type="Income",
+			company="_Test Company",
+		).submit()
+
+		balances = {}
+		for gle in frappe.get_all(
+			"GL Entry",
+			filters={"voucher_type": "Sales Invoice", "voucher_no": si.name, "is_cancelled": 0},
+			fields=["account", "debit", "credit"],
+		):
+			balances[gle.account] = balances.get(gle.account, 0) + gle.debit - gle.credit
+		self.assertEqual(si.items[0].base_net_amount, 900)
+		self.assertEqual(balances[deferred_account], 0)
+		self.assertEqual(balances[discount_account], 300)
+		self.assertEqual(balances[si.items[0].income_account], -1200)
+
+	@change_settings("Selling Settings", {"enable_discount_accounting": 1})
+	def test_return_reverses_discount_where_original_invoice_booked_it(self):
+		deferred_account = create_account(
+			account_name="Deferred Revenue",
+			parent_account="Current Liabilities - _TC",
+			company="_Test Company",
+		)
+		discount_account = create_account(
+			account_name="Discount Account",
+			parent_account="Indirect Expenses - _TC",
+			company="_Test Company",
+		)
+		item = create_item("_Test Item for Deferred Accounting")
+		item.enable_deferred_revenue = 1
+		item.item_defaults[0].deferred_revenue_account = deferred_account
+		item.no_of_months = 12
+		item.save()
+
+		si = create_sales_invoice(item=item.name, posting_date="2019-01-01", rate=1000, do_not_save=True)
+		si.items[0].price_list_rate = 1200
+		si.items[0].discount_amount = 200
+		si.items[0].discount_account = discount_account
+		si.items[0].enable_deferred_revenue = 1
+		si.items[0].service_start_date = "2019-01-01"
+		si.items[0].service_end_date = "2019-03-31"
+		si.items[0].deferred_revenue_account = deferred_account
+		si.apply_discount_on = "Net Total"
+		si.discount_amount = 100
+		si.additional_discount_account = discount_account
+		si.insert()
+		# an invoice submitted before the discount moved to the income account
+		with patch.object(SalesInvoice, "reverses_discount_in_deferred_revenue", return_value=True):
+			si.submit()
+
+		credit_note = make_return_doc("Sales Invoice", si.name)
+		credit_note.submit()
+
+		balances = {}
+		for gle in frappe.get_all(
+			"GL Entry",
+			filters={
+				"voucher_type": "Sales Invoice",
+				"voucher_no": ["in", [si.name, credit_note.name]],
+				"is_cancelled": 0,
+			},
+			fields=["account", "debit", "credit"],
+		):
+			balances[gle.account] = balances.get(gle.account, 0) + gle.debit - gle.credit
+		self.assertEqual(balances[deferred_account], 0)
+		self.assertEqual(balances[discount_account], 0)
+		self.assertEqual(balances.get(si.items[0].income_account, 0), 0)
 
 	def test_validate_inter_company_transaction_address_links(self):
 		def _validate_address_link(address, link_doctype, link_name):
@@ -3994,6 +4199,34 @@ class TestSalesInvoice(FrappeTestCase):
 		check_gl_entries(
 			self, target_doc.name, pi_gl_entries, add_days(nowdate(), -1), voucher_type="Purchase Invoice"
 		)
+
+	def test_amended_internal_purchase_invoice_keeps_its_sales_invoice(self):
+		si, pi = make_internal_sales_and_purchase_invoice()
+		pi.cancel()
+		pi.reload()
+
+		amended_pi = frappe.copy_doc(pi)
+		amended_pi.amended_from = pi.name
+		amended_pi.submit()
+
+		self.assertEqual(amended_pi.inter_company_invoice_reference, si.name)
+		self.assertEqual(si.get_db_value("inter_company_invoice_reference"), amended_pi.name)
+
+	# v15 checks the transit stock the purchase invoice took when the sales invoice is cancelled first
+	@change_settings("Stock Settings", {"allow_negative_stock": 1})
+	def test_amended_sales_invoice_drops_its_cancelled_purchase_invoice(self):
+		si, pi = make_internal_sales_and_purchase_invoice()
+		si.reload()
+		si.cancel()
+		pi.reload()
+		pi.cancel()
+		si.reload()
+
+		amended_si = frappe.copy_doc(si)
+		amended_si.amended_from = si.name
+		amended_si.submit()
+
+		self.assertFalse(amended_si.inter_company_invoice_reference)
 
 	def test_internal_transfer_gl_precision_issues(self):
 		# Make a stock queue of an item with two valuations
@@ -5174,6 +5407,24 @@ class TestSalesInvoice(FrappeTestCase):
 		)
 		self.assertRaises(frappe.ValidationError, si.submit)
 
+	def test_party_account_not_allowed_as_income_or_tax_account(self):
+		si = create_sales_invoice(do_not_save=True)
+		si.items[0].income_account = "Creditors - _TC"
+		self.assertRaisesRegex(frappe.ValidationError, "is a Payable account", si.save)
+
+		si = create_sales_invoice(do_not_save=True)
+		si.append(
+			"taxes",
+			{
+				"charge_type": "On Net Total",
+				"account_head": "Debtors - _TC",
+				"description": "Test Tax",
+				"rate": 10,
+				"cost_center": "Main - _TC",
+			},
+		)
+		self.assertRaisesRegex(frappe.ValidationError, "is a Receivable account", si.save)
+
 	def test_advance_entries_as_liability(self):
 		from erpnext.accounts.doctype.payment_entry.test_payment_entry import create_payment_entry
 
@@ -5449,6 +5700,16 @@ class TestSalesInvoice(FrappeTestCase):
 
 		for doc in (invoice, mapped_invoice):
 			self.assertIn(payment_entry.name, [row.reference_name for row in doc.advances])
+
+		self.assertEqual(invoice.total_advance, sum(row.allocated_amount for row in invoice.advances))
+		self.assertEqual(invoice.outstanding_amount, invoice.grand_total - invoice.total_advance)
+
+		# advances are allocated again, not kept from the previous save
+		invoice.apply_discount_on = "Grand Total"
+		invoice.discount_amount = 9900
+		invoice.save()
+		self.assertEqual(sum(row.allocated_amount for row in invoice.advances), 100)
+		self.assertEqual((invoice.total_advance, invoice.outstanding_amount), (100, 0))
 
 	def test_taxes_merging_from_delivery_note(self):
 		from erpnext.stock.doctype.delivery_note.test_delivery_note import create_delivery_note
@@ -6944,6 +7205,32 @@ def add_taxes(doc):
 			"rate": 12,
 		},
 	)
+
+
+def make_internal_sales_and_purchase_invoice():
+	si = create_sales_invoice(
+		company="_Test Company with perpetual inventory",
+		customer="_Test Internal Customer 2",
+		debit_to="Debtors - TCP1",
+		warehouse="Stores - TCP1",
+		income_account="Sales - TCP1",
+		expense_account="Cost of Goods Sold - TCP1",
+		cost_center="Main - TCP1",
+		currency="INR",
+		do_not_save=1,
+	)
+	si.selling_price_list = "_Test Price List Rest of the World"
+	si.update_stock = 1
+	si.items[0].target_warehouse = "Work In Progress - TCP1"
+	make_stock_entry(
+		target="Stores - TCP1", company="_Test Company with perpetual inventory", qty=1, basic_rate=100
+	)
+	si.submit()
+
+	pi = make_inter_company_transaction("Sales Invoice", si.name)
+	pi.items[0].warehouse = "Finished Goods - TCP1"
+	pi.submit()
+	return si, pi
 
 
 def make_recurring_reference_invoice(from_date, to_date, service_dates):

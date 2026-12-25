@@ -337,6 +337,7 @@ erpnext.TransactionController = class TransactionController extends erpnext.taxe
 
 	onload() {
 		var me = this;
+		erpnext.utils.set_details_party(this.frm);
 
 		if(this.frm.doc.__islocal) {
 			var currency = frappe.defaults.get_user_default("currency");
@@ -465,6 +466,8 @@ erpnext.TransactionController = class TransactionController extends erpnext.taxe
 	}
 
 	refresh() {
+		// a save syncs the doc from the server, which drops the marker
+		erpnext.utils.set_details_party(this.frm);
 		erpnext.toggle_naming_series();
 		erpnext.hide_company(this.frm);
 		// Remember the currency the rendered document is denominated in, so that a
@@ -909,9 +912,11 @@ erpnext.TransactionController = class TransactionController extends erpnext.taxe
 			else {
 				// Replace all occurences of comma with line feed
 				item.serial_no = item.serial_no.replace(/,/g, '\n');
-				item.conversion_factor = item.conversion_factor || 1;
+				if (!item.conversion_factor && (!item.uom || item.uom === item.stock_uom)) {
+					item.conversion_factor = 1;
+				}
 				refresh_field("serial_no", item.name, item.parentfield);
-				if (!doc.is_return) {
+				if (!doc.is_return && item.conversion_factor) {
 					setTimeout(() => {
 						me.update_qty(cdt, cdn);
 					}, 3000);
@@ -1521,14 +1526,19 @@ erpnext.TransactionController = class TransactionController extends erpnext.taxe
 		var me = this;
 		var item = frappe.get_doc(cdt, cdn);
 		if(item.item_code && item.uom) {
+			const { item_code, uom } = item;
+			const is_current = () => item.item_code === item_code && item.uom === uom;
 			return this.frm.call({
 				method: "erpnext.stock.get_item_details.get_conversion_factor",
 				args: {
-					item_code: item.item_code,
-					uom: item.uom
+					item_code: item_code,
+					uom: uom,
+					throw_if_missing: 1,
 				},
+				// ignore a response for an item or uom the row no longer has
+				error: () => is_current() && frappe.model.set_value(cdt, cdn, "conversion_factor", 0),
 				callback: function(r) {
-					if(!r.exc) {
+					if(!r.exc && is_current()) {
 						frappe.model.set_value(cdt, cdn, 'conversion_factor', r.message.conversion_factor);
 						frappe.run_serially([
 							() => me.apply_price_list(item, true),
@@ -2123,7 +2133,7 @@ erpnext.TransactionController = class TransactionController extends erpnext.taxe
 
 			// if pricing rule set as blank from an existing value, apply price_list
 			if (!this.frm.doc.ignore_pricing_rule && existing_pricing_rule && !child.pricing_rules) {
-				this.apply_price_list(frappe.get_doc(child.doctype, child.name));
+				this.apply_price_list(frappe.get_doc(child.doctype, child.name), true);
 			} else if (!child.pricing_rules) {
 				this.remove_pricing_rule(frappe.get_doc(child.doctype, child.name));
 			}
@@ -2262,7 +2272,8 @@ erpnext.TransactionController = class TransactionController extends erpnext.taxe
 								me.frm.set_value("price_list_currency", r.message.parent.price_list_currency);
 						},
 						() => {
-							if (r.message.parent.plc_conversion_rate)
+							// a rate of 0 means none was found, keep it so the user is asked for one
+							if (r.message.parent.price_list_currency)
 								me.frm.set_value("plc_conversion_rate", r.message.parent.plc_conversion_rate);
 						},
 						() => {

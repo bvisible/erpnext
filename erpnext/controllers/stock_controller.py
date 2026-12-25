@@ -7,8 +7,17 @@ from collections import defaultdict
 import frappe
 from frappe import _, bold
 from frappe.query_builder import Criterion
-from frappe.query_builder.functions import Count
-from frappe.utils import cint, cstr, flt, format_datetime, get_datetime, get_link_to_form, getdate
+from frappe.query_builder.functions import Count, Min, Sum
+from frappe.utils import (
+	cint,
+	cstr,
+	flt,
+	format_datetime,
+	get_datetime,
+	get_link_to_form,
+	getdate,
+	now_datetime,
+)
 
 import erpnext
 from erpnext.accounts.general_ledger import (
@@ -32,6 +41,7 @@ from erpnext.stock.doctype.inventory_dimension.inventory_dimension import (
 )
 from erpnext.stock.doctype.serial_and_batch_bundle.serial_and_batch_bundle import (
 	combine_datetime,
+	get_batch_qty_for_stock,
 	get_type_of_transaction,
 )
 from erpnext.stock.serial_batch_bundle import set_bundle_header_values
@@ -93,7 +103,6 @@ class StockController(AccountsController):
 		self.reset_conversion_factor()
 		self.set_rate_of_stock_uom()
 		self.validate_internal_transfer()
-		self.validate_putaway_capacity()
 
 	def validate_warehouse_of_sabb(self):
 		is_internal_transfer = self.is_internal_transfer()
@@ -521,6 +530,23 @@ class StockController(AccountsController):
 
 		if self.doctype in ["Purchase Invoice", "Purchase Receipt", "Subcontracting Receipt"]:
 			self.make_bundle_for_rejected_qty(table_name)
+
+	def validate_future_batch_quantity(self):
+		"""Block a batch taken out from going negative later. Call once the voucher's ledger is posted."""
+		bundles = frappe.get_all(
+			"Serial and Batch Bundle",
+			filters={
+				"voucher_type": self.doctype,
+				"voucher_no": self.name,
+				"type_of_transaction": "Outward",
+				"has_batch_no": 1,
+				"docstatus": 1,
+				"is_cancelled": 0,
+			},
+			pluck="name",
+		)
+		for bundle in bundles:
+			frappe.get_doc("Serial and Batch Bundle", bundle).validate_future_batch_quantity()
 
 	def make_bundle_for_rejected_qty(self, table_name=None):
 		field, reference_ids = self.get_reference_ids(
@@ -1396,6 +1422,142 @@ class StockController(AccountsController):
 			self.doctype, self.name, self.docstatus, via_landed_cost_voucher=via_landed_cost_voucher
 		)
 
+		self.validate_reserved_batches()
+
+	def validate_reserved_batches(self):
+		from erpnext.stock.utils import get_combine_datetime
+
+		if not frappe.db.get_single_value("Stock Settings", "enable_stock_reservation"):
+			return
+
+		if self.doctype not in [
+			"Delivery Note",
+			"Sales Invoice",
+			"Stock Entry",
+			"Stock Reconciliation",
+			"Purchase Receipt",
+			"Purchase Invoice",
+		]:
+			return
+
+		outward_rows = self.get_outward_batch_rows()
+		if not outward_rows:
+			return
+
+		own_vouchers = self.get_own_vouchers(outward_rows)
+
+		outstanding_qty = defaultdict(float)
+		reservations = defaultdict(list)
+		for row in self.get_reserved_batches([batch_no for batch_no, warehouse in outward_rows]):
+			key = (row.batch_no, row.warehouse)
+			if key not in outward_rows or row.voucher_no in own_vouchers[key]:
+				continue
+
+			outstanding = flt(row.qty) - flt(row.delivered_qty)
+			outstanding_qty[key] += outstanding
+			if outstanding > 0:
+				reservations[key].append(row)
+
+		precision = frappe.get_precision("Serial and Batch Entry", "qty")
+		# Reservations are current, so check from now, or from the voucher's time if it is later.
+		from_datetime = max(get_combine_datetime(self.posting_date, self.posting_time), now_datetime())
+		for (batch_no, warehouse), reserved_qty in outstanding_qty.items():
+			if flt(reserved_qty, precision) <= 0:
+				continue
+
+			batch_qty = get_lowest_batch_qty_after(batch_no, warehouse, from_datetime)
+
+			if flt(batch_qty, precision) >= flt(reserved_qty, precision):
+				continue
+
+			vouchers = ", ".join(
+				f"{frappe.bold(voucher_type)} {frappe.bold(voucher_no)}"
+				for voucher_type, voucher_no in dict.fromkeys(
+					(row.voucher_type, row.voucher_no) for row in reservations[(batch_no, warehouse)]
+				)
+			)
+			frappe.throw(
+				_(
+					"The batch {0} is reserved for {1} in the warehouse {2} and the remaining quantity is not enough to cover the reservations. So, cannot proceed with the {3} {4}."
+				).format(
+					frappe.bold(batch_no),
+					vouchers,
+					frappe.bold(warehouse),
+					frappe.bold(self.doctype),
+					frappe.bold(self.name),
+				),
+				title=_("Reserved Batch Conflict"),
+			)
+
+	def get_own_vouchers(self, outward_rows):
+		"""Per (batch, warehouse) pair, the orders every row taking it belongs to: their reservations are the voucher's own."""
+		reference_field = {
+			"Sales Invoice": "sales_order",
+			"Delivery Note": "against_sales_order",
+		}.get(self.doctype)
+
+		row_vouchers = {
+			item.name: {item.get(reference_field)} if reference_field and item.get(reference_field) else set()
+			for item in self.items
+		}
+		for packed_item in self.get("packed_items") or []:
+			row_vouchers[packed_item.name] = row_vouchers.get(packed_item.parent_detail_docname, set())
+
+		return {
+			key: set.intersection(*(row_vouchers.get(row_name, set()) for row_name in row_names))
+			for key, row_names in outward_rows.items()
+		}
+
+	def get_outward_batch_rows(self):
+		"""Rows taking each (batch, warehouse) pair the voucher reduces, net of its inward entries."""
+		# Through the bundle: Serial and Batch Entry has no index on voucher_no.
+		bundle = frappe.qb.DocType("Serial and Batch Bundle")
+		entry = frappe.qb.DocType("Serial and Batch Entry")
+
+		entries = (
+			frappe.qb.from_(bundle)
+			.join(entry)
+			.on((entry.parent == bundle.name) & (entry.parenttype == "Serial and Batch Bundle"))
+			.select(entry.batch_no, entry.warehouse, bundle.voucher_detail_no, Sum(entry.qty).as_("qty"))
+			.where(
+				(bundle.voucher_type == self.doctype)
+				& (bundle.voucher_no == self.name)
+				& (bundle.docstatus == 1)
+				& (entry.batch_no != "")
+			)
+			.groupby(entry.batch_no, entry.warehouse, bundle.voucher_detail_no)
+		).run(as_dict=True)
+
+		net_qty = defaultdict(float)
+		outward_rows = defaultdict(set)
+		for row in entries:
+			key = (row.batch_no, row.warehouse)
+			net_qty[key] += flt(row.qty)
+			if flt(row.qty) < 0:
+				outward_rows[key].add(row.voucher_detail_no)
+
+		precision = frappe.get_precision("Serial and Batch Entry", "qty")
+		return {key: outward_rows[key] for key, qty in net_qty.items() if flt(qty, precision) < 0}
+
+	def get_reserved_batches(self, batches):
+		doctype = frappe.qb.DocType("Stock Reservation Entry")
+		child_doc = frappe.qb.DocType("Serial and Batch Entry")
+
+		return (
+			frappe.qb.from_(doctype)
+			.join(child_doc)
+			.on(doctype.name == child_doc.parent)
+			.select(
+				child_doc.batch_no,
+				child_doc.qty,
+				child_doc.delivered_qty,
+				doctype.voucher_type,
+				doctype.voucher_no,
+				doctype.warehouse,
+			)
+			.where((doctype.docstatus == 1) & (child_doc.batch_no.isin(batches)))
+		).run(as_dict=True)
+
 	def make_gl_entries_on_cancel(self, from_repost=False):
 		if not from_repost:
 			cancel_exchange_gain_loss_journal(frappe._dict(doctype=self.doctype, name=self.name))
@@ -1797,68 +1959,9 @@ class StockController(AccountsController):
 		return item_wise_received_qty
 
 	def validate_putaway_capacity(self):
-		# if over receipt is attempted while 'apply putaway rule' is disabled
-		# and if rule was applied on the transaction, validate it.
-		from erpnext.stock.doctype.putaway_rule.putaway_rule import _get_available_putaway_capacity
+		from erpnext.stock.doctype.putaway_rule.putaway_rule import validate_putaway_capacity
 
-		valid_doctype = self.doctype in (
-			"Purchase Receipt",
-			"Stock Entry",
-			"Purchase Invoice",
-			"Stock Reconciliation",
-		)
-
-		if not frappe.get_all("Putaway Rule", limit=1):
-			return
-
-		if self.doctype == "Purchase Invoice" and self.get("update_stock") == 0:
-			valid_doctype = False
-
-		if valid_doctype:
-			rule_map = defaultdict(dict)
-			for item in self.get("items"):
-				warehouse_field = "t_warehouse" if self.doctype == "Stock Entry" else "warehouse"
-				rule = frappe.db.get_value(
-					"Putaway Rule",
-					{"item_code": item.get("item_code"), "warehouse": item.get(warehouse_field)},
-					["name", "disable"],
-					as_dict=True,
-				)
-				if rule:
-					if rule.get("disabled"):
-						continue  # dont validate for disabled rule
-
-					if self.doctype == "Stock Reconciliation":
-						stock_qty = flt(item.qty)
-					else:
-						stock_qty = (
-							flt(item.transfer_qty) if self.doctype == "Stock Entry" else flt(item.stock_qty)
-						)
-
-					rule_name = rule.get("name")
-					if not rule_map[rule_name]:
-						rule_map[rule_name]["warehouse"] = item.get(warehouse_field)
-						rule_map[rule_name]["item"] = item.get("item_code")
-						rule_map[rule_name]["qty_put"] = 0
-						rule_map[rule_name]["capacity"] = _get_available_putaway_capacity(rule_name)
-					rule_map[rule_name]["qty_put"] += flt(stock_qty)
-
-			for rule, values in rule_map.items():
-				if flt(values["qty_put"]) > flt(values["capacity"]):
-					message = self.prepare_over_receipt_message(rule, values)
-					frappe.throw(msg=message, title=_("Over Receipt"))
-
-	def prepare_over_receipt_message(self, rule, values):
-		message = _("{0} qty of Item {1} is being received into Warehouse {2} with capacity {3}.").format(
-			frappe.bold(values["qty_put"]),
-			frappe.bold(values["item"]),
-			frappe.bold(values["warehouse"]),
-			frappe.bold(values["capacity"]),
-		)
-		message += "<br><br>"
-		rule_link = frappe.utils.get_link_to_form("Putaway Rule", rule)
-		message += _("Please adjust the qty or edit {0} to proceed.").format(rule_link)
-		return message
+		validate_putaway_capacity(self)
 
 	def run_before_save_methods(self):
 		from erpnext.stock.utils import lock_bins
@@ -2552,6 +2655,41 @@ def keep_entries_up_to_qty(bundle_doc, qty, from_last_entry=False):
 		keep.append(row)
 
 	bundle_doc.entries = keep[::-1] if from_last_entry else keep
+
+
+def get_lowest_batch_qty_after(batch_no, warehouse, from_datetime):
+	"""Lowest qty of the batch at `from_datetime` and after each later voucher."""
+	qty = lowest_qty = get_batch_qty_for_stock(
+		batch_no,
+		warehouse,
+		posting_datetime=from_datetime,
+		consider_negative_batches=True,
+		do_not_check_future_batches=True,
+	)
+
+	sle = frappe.qb.DocType("Stock Ledger Entry")
+	entry = frappe.qb.DocType("Serial and Batch Entry")
+	future_qtys = (
+		frappe.qb.from_(sle)
+		.join(entry)
+		.on(sle.serial_and_batch_bundle == entry.parent)
+		.select(Sum(entry.qty))
+		.where(
+			(sle.is_cancelled == 0)
+			& (sle.posting_datetime > from_datetime)
+			& (sle.warehouse == warehouse)
+			& (entry.batch_no == batch_no)
+		)
+		.groupby(sle.posting_datetime, sle.voucher_type, sle.voucher_no)
+		.orderby(sle.posting_datetime)
+		.orderby(Min(sle.creation))
+	).run(pluck=True)
+
+	for future_qty in future_qtys:
+		qty += future_qty
+		lowest_qty = min(lowest_qty, qty)
+
+	return lowest_qty
 
 
 def get_unusable_outward_bundle_batches(bundles, posting_date):

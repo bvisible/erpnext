@@ -132,6 +132,29 @@ class TestStockBalance(FrappeTestCase):
 			{plant_a: (5, 500), plant_b: (3, 300)},
 		)
 
+	def test_dimension_filter_given_as_a_single_value(self):
+		from erpnext.stock.doctype.stock_reconciliation.test_stock_reconciliation import make_plant_dimension
+
+		plant_a, plant_b = make_plant_dimension()
+		sr = frappe.new_doc("Stock Reconciliation")
+		sr.update({"purpose": "Opening Stock", "company": "_Test Company"})
+		for plant, qty in ((plant_a, 5), (plant_b, 3)):
+			sr.append(
+				"items",
+				{
+					"item_code": self.item.name,
+					"warehouse": "_Test Warehouse - _TC",
+					"qty": qty,
+					"valuation_rate": 100,
+					"id_plant": plant,
+				},
+			)
+		sr.submit()
+
+		for plant_filter in (plant_a, [plant_a]):
+			rows = stock_balance(_dict(self.filters, id_plant=plant_filter))
+			self.assertEqual([(row.bal_qty, row.bal_val) for row in rows], [(5, 500)])
+
 	def test_reconciliation_sets_the_balance(self):
 		from erpnext.stock.doctype.stock_reconciliation.test_stock_reconciliation import (
 			create_stock_reconciliation,
@@ -254,6 +277,20 @@ class TestStockBalance(FrappeTestCase):
 		rows = stock_balance(self.filters.update({"include_uom": "Box"}))
 		self.assertEqual(rows[0].bal_qty_alt, 1)
 		self.assertInvariants(rows)
+
+	def test_include_uom_leaves_items_without_that_uom_blank(self):
+		boxed = make_item(
+			properties={"is_stock_item": 1, "uoms": [{"uom": "Box", "conversion_factor": 5}]}
+		).name
+		self.generate_stock_ledger(self.item.name, [_dict(qty=5, rate=10)])
+		self.generate_stock_ledger(boxed, [_dict(qty=10, rate=10)])
+
+		rows = stock_balance(
+			self.filters.update({"item_code": [self.item.name, boxed], "include_uom": "Box"})
+		)
+		alt_qty = {row.item_code: (row.bal_qty_alt, row.val_rate_alt) for row in rows}
+
+		self.assertEqual(alt_qty, {self.item.name: (None, None), boxed: (2, 50)})
 
 	def test_item_group(self):
 		self.filters.pop("item_code", None)

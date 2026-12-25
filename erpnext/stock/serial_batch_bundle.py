@@ -256,7 +256,6 @@ class SerialBatchBundle:
 		self.set_serial_and_batch_bundle(sn_doc)
 
 	def get_entries_held_by_voucher(self):
-		"""Serial nos and batch qty that draft bundles on this voucher's rows hold, to skip when picking."""
 		if self.sle.actual_qty > 0:
 			return {}
 
@@ -264,23 +263,9 @@ class SerialBatchBundle:
 		if item_doctype == "Packed Item":
 			item_doctype = self.sle.voucher_type + " Item"
 
-		bundle = frappe.qb.DocType("Serial and Batch Bundle")
-		entry = frappe.qb.DocType("Serial and Batch Entry")
-		entries = (
-			frappe.qb.from_(bundle)
-			.inner_join(entry)
-			.on(entry.parent == bundle.name)
-			.select(entry.serial_no, entry.batch_no, entry.qty, bundle.warehouse)
-			.where(
-				(
-					bundle.name.isin(self.get_bundles_on_voucher_rows(item_doctype))
-					| bundle.name.isin(self.get_bundles_on_voucher_rows("Packed Item"))
-				)
-				& (bundle.item_code == self.item_code)
-				& (bundle.type_of_transaction == "Outward")
-				& (bundle.docstatus == 0)
-			)
-		).run(as_dict=True)
+		bundles = self.get_bundles_on_voucher_rows(item_doctype)
+		bundles += self.get_bundles_on_voucher_rows("Packed Item")
+		entries = self.get_draft_outward_entries(bundles) if bundles else []
 
 		held_batches = frappe._dict()
 		for row in entries:
@@ -296,13 +281,34 @@ class SerialBatchBundle:
 			"already_picked_batches": held_batches,
 		}
 
+	def get_draft_outward_entries(self, bundles):
+		bundle = frappe.qb.DocType("Serial and Batch Bundle")
+		entry = frappe.qb.DocType("Serial and Batch Entry")
+		return (
+			frappe.qb.from_(bundle)
+			.inner_join(entry)
+			.on(entry.parent == bundle.name)
+			.select(entry.serial_no, entry.batch_no, entry.qty, bundle.warehouse)
+			.where(
+				bundle.name.isin(bundles)
+				& (bundle.item_code == self.item_code)
+				& (bundle.type_of_transaction == "Outward")
+				& (bundle.docstatus == 0)
+			)
+		).run(as_dict=True)
+
 	def get_bundles_on_voucher_rows(self, doctype):
 		row = frappe.qb.DocType(doctype)
 		return (
 			frappe.qb.from_(row)
 			.select(row.serial_and_batch_bundle)
-			.where((row.parenttype == self.sle.voucher_type) & (row.parent == self.sle.voucher_no))
-		)
+			.where(
+				(row.parenttype == self.sle.voucher_type)
+				& (row.parent == self.sle.voucher_no)
+				& (row.serial_and_batch_bundle.isnotnull())
+				& (row.serial_and_batch_bundle != "")
+			)
+		).run(pluck=True)
 
 	def validate_actual_qty(self, sn_doc):
 		link = get_link_to_form("Serial and Batch Bundle", sn_doc.name)
@@ -1419,6 +1425,7 @@ class SerialBatchCreation:
 				"company": self.get("company"),
 				"qty": abs(self.actual_qty) if self.actual_qty else 0,
 				"based_on": frappe.db.get_single_value("Stock Settings", "pick_serial_and_batch_based_on"),
+				"expiry_from": self.get("posting_datetime"),
 			}
 		)
 
@@ -1447,6 +1454,13 @@ class SerialBatchCreation:
 			kwargs["include_expired_batches"] = self.get("voucher_type") == "Stock Entry"
 			self.serial_nos = get_serial_nos_for_outward(kwargs)
 		elif self.has_serial_no and not self.get("serial_nos"):
+			if self.has_batch_no and self.get("voucher_type") in (
+				"Delivery Note",
+				"Sales Invoice",
+				"POS Invoice",
+			):
+				# these check the batch expiry before the bundle of auto picked serials is made
+				kwargs["exclude_expired_batches"] = 1
 			self.serial_nos = get_serial_nos_for_outward(kwargs)
 		elif not self.has_serial_no and self.has_batch_no and not self.get("batches"):
 			if self.get("posting_datetime"):

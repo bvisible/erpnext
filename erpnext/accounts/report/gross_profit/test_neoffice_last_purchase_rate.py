@@ -37,6 +37,7 @@ class TestTheLastPurchaseRateIsOneRate(FrappeTestCase):
 					"docstatus": 1,
 					"item_code": item_code,
 					"base_rate": rate,
+					"base_net_rate": rate,  # the one ERPNext 16 reads
 					"conversion_factor": 1,
 				}
 			).db_insert()

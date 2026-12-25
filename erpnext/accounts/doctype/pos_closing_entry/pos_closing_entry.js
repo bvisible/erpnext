@@ -22,7 +22,7 @@ frappe.ui.form.on("POS Closing Entry", {
 		});
 
 		if (frm.doc.docstatus === 0 && !frm.doc.amended_from)
-			frm.set_value("period_end_date", frappe.datetime.now_datetime());
+			frm.set_value("period_end_date", frappe.datetime.system_datetime());
 
 		frappe.realtime.on("closing_process_complete", async function (data) {
 			await frm.reload_doc();
@@ -212,11 +212,17 @@ function refresh_payments(d, frm, is_new) {
 }
 
 function get_change_payment_row(rows, change_account) {
+	const paid_rows = rows.filter((row) => flt(row.amount) > 0);
+	if (paid_rows.length) rows = paid_rows;
 	const change_account_rows = rows.filter((row) => row.account === change_account);
 	return (
 		change_account_rows.find((row) => row.type === "Cash") ||
 		change_account_rows[0] ||
-		rows.find((row) => row.type === "Cash")
+		rows.find((row) => row.type === "Cash") ||
+		rows.reduce(
+			(largest, row) => (!largest || flt(row.amount) > flt(largest.amount) ? row : largest),
+			null
+		)
 	);
 }
 

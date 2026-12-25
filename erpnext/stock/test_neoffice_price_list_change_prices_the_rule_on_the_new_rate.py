@@ -28,6 +28,8 @@ class TestAPriceListChangePricesTheRuleOnTheNewRate(FrappeTestCase):
 				"parenttype": "Quotation",
 				"price_list": "_Test Price List",
 				"price_list_rate": OLD_RATE,  # what the form sends: the rate of the price list it leaves
+				# _apply_price_list puts the exchange rate of the list on every row; a row without it now waits for the rate, unpriced
+				"plc_conversion_rate": 1,
 				"qty": 1,
 				"conversion_factor": 1,
 			}
