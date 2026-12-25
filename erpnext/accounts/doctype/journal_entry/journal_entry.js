@@ -1511,6 +1511,7 @@ frappe.ui.form.on("Journal Entry", {
 		    }
 		});
 
+		//// Neoffice — the VAT helpers (end of this file) listen to each row
 		frm.doc.accounts = frm.doc.accounts || [];
 		frm.doc.accounts.forEach(row => {
 		    if (erpnext.journal_entry_utils && erpnext.journal_entry_utils.setupVatListener) {

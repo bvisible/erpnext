@@ -250,7 +250,8 @@ class TestAnExpiredQuotationNeedsThePersonsYes(unittest.TestCase):
 		with patch.object(bulk_transaction, "task") as task, patch.object(
 			bulk_transaction, "create_log"
 		), patch.object(bulk_transaction, "show_job_status"):
-			bulk_transaction.job(rows, "Quotation", "Sales Order")
+			# //// Frappe 16: the job takes the args of the call too
+			bulk_transaction.job(rows, "Quotation", "Sales Order", args=None)
 
 		self.assertEqual(
 			[call.args for call in task.call_args_list],

@@ -330,6 +330,7 @@ erpnext.PointOfSale.Payment = class {
 				!items.length ||
 				(paid_amount == 0 &&
 					doc.additional_discount_percentage != 100 &&
+					//// Neoffice — nor when the discount covers the whole sale, see above
 					doc.discount_amount != doc.total &&
 					doc.discount_amount != doc.total + doc.rounding_adjustment &&
 					this.allow_partial_payment === 0)

@@ -3,10 +3,10 @@
 (bvisible/neoffice-maintenance#3438).
 
 On the 1st of each month the scheduler's process_deferred_accounting books, company by company, the share of every
-invoice whose service is spread over months. When a share falls in a year with no fiscal year for its company,
-get_gl_dict raises outside the try that mails the System Managers: upstream's loop ended there, the companies after
-it were not booked that month, and nobody was told. Now the company in error is rolled back, its process stays as a
-draft, the error goes to the Error Log and to upstream's mail, and the companies after it are booked.
+invoice whose service is spread over months. When the month has no fiscal year for a company, its run is refused.
+Upstream's loop ended there until v15.129.5 / v16.64.1: the companies after it were not booked that month. It now keeps
+each company apart (rolled back, no process left, an Error Log on the company) and goes on; what stays ours, and is
+held here, is that a person is told by mail, once per run that failed and for that company only.
 
 Real companies, invoices and ledger entries: the run commits, so everything made here is removed at the end.
 """
@@ -79,23 +79,24 @@ class TestTheDeferredRun(FrappeTestCase):  # role-check: ok the scheduler runs t
 		self.assertTrue(_booked(self.invoices[BOOKED]), "the company after the one in error is booked")
 		self.assertFalse(_booked(self.invoices[FAILING]))
 
+		self.assertFalse(
+			frappe.db.exists("Process Deferred Accounting", {"company": FAILING}),
+			"nothing is left of the run that failed: it is made again once the fiscal year exists",
+		)
 		failed = frappe.get_all(
-			"Process Deferred Accounting",
-			filters={"company": FAILING, "start_date": SERVICE_START, "type": "Income"},
-			fields=["name", "docstatus"],
+			"Error Log", filters={"reference_doctype": "Company", "reference_name": FAILING}, fields=["method"]
+		)
+		self.assertEqual(len(failed), 2, "the income run and the expense run are both in the Error Log")
+		self.assertFalse(
+			frappe.db.exists("Error Log", {"reference_doctype": "Company", "reference_name": BOOKED})
 		)
 		self.assertEqual(
-			[p.docstatus for p in failed], [0], "kept as a draft, to submit once the cause is fixed"
+			sorted(call.args[0] for call in mail.call_args_list),
+			sorted(log.method for log in failed),
+			"one mail for each run that failed, and none for the company that is booked",
 		)
-		self.assertTrue(
-			frappe.db.exists(
-				"Error Log",
-				{"reference_doctype": "Process Deferred Accounting", "reference_name": failed[0].name},
-			),
-			"the error is in the Error Log",
-		)
-		self.assertEqual(mail.call_count, 1, "one mail, for the company in error only")
-		self.assertIn(failed[0].name, mail.call_args.args[0])
+		for call in mail.call_args_list:
+			self.assertIn(FAILING, call.args[0])
 
 
 def _the_two_companies(get_all):
@@ -251,6 +252,7 @@ def _clean():
 	if processes:
 		frappe.db.delete("Error Log", {"reference_name": ["in", processes]})
 		frappe.db.delete("Process Deferred Accounting", {"name": ["in", processes]})
+	frappe.db.delete("Error Log", {"reference_doctype": "Company", "reference_name": ["in", companies]})
 	for doctype in ("GL Entry", "Payment Ledger Entry"):
 		frappe.db.delete(doctype, {"company": ["in", companies]})
 	for invoice in frappe.get_all("Sales Invoice", filters={"company": ["in", companies]}, pluck="name"):

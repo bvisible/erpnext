@@ -441,6 +441,7 @@ erpnext.PointOfSale.ItemSelector = class {
 		);
 
 		this.$clear_search_btn = this.search_field.$wrapper.find(".link-btn");
+		//// Neoffice — the button that opens the camera
 		this.$scan_barcode_btn = this.search_field.$wrapper.find("#scanBarcode");
 		this.$clear_item_group_btn = this.item_group_field.$wrapper.find(".btn-clear");
 

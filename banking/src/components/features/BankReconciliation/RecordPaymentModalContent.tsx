@@ -32,6 +32,7 @@ import MarkdownRenderer from "@/components/ui/markdown"
 import { Separator } from "@/components/ui/separator"
 import { PaymentEntryDeduction } from "@/types/Accounts/PaymentEntryDeduction"
 import { TableLoader } from "@/components/ui/loaders"
+import { ModalContentFallback } from "@/components/ui/modal-content-fallback"
 import SelectedTransactionsTable from "./SelectedTransactionsTable"
 import { useCurrentCompany } from "@/hooks/useCurrentCompany"
 import { Label } from "@/components/ui/label"
@@ -56,7 +57,7 @@ const RecordPaymentModalContent = () => {
     }
 
     if (selectedTransaction.length === 1) {
-        return <PaymentEntryForm
+        return <SinglePaymentEntryForm
             selectedBankAccount={selectedBankAccount}
             selectedTransaction={selectedTransaction[0]} />
     }
@@ -258,6 +259,20 @@ const BulkPaymentEntryForm = ({ transactions }: { transactions: UnreconciledTran
 
 }
 
+const SinglePaymentEntryForm = ({ selectedTransaction, selectedBankAccount }: { selectedTransaction: UnreconciledTransaction, selectedBankAccount: SelectedBank }) => {
+
+    // The form reads its defaults once, so wait for the matched rule before falling back to the transaction's party
+    const { isLoading } = useGetRuleForTransaction(selectedTransaction)
+
+    if (isLoading) {
+        return <ModalContentFallback />
+    }
+
+    return <PaymentEntryForm
+        selectedBankAccount={selectedBankAccount}
+        selectedTransaction={selectedTransaction} />
+}
+
 const PaymentEntryForm = ({ selectedTransaction, selectedBankAccount }: { selectedTransaction: UnreconciledTransaction, selectedBankAccount: SelectedBank }) => {
 
     const setIsOpen = useSetAtom(bankRecRecordPaymentModalAtom)
@@ -273,6 +288,10 @@ const PaymentEntryForm = ({ selectedTransaction, selectedBankAccount }: { select
 
     const isWithdrawal = (selectedTransaction.withdrawal && selectedTransaction.withdrawal > 0) ? true : false
 
+    // A party from the rule wins; otherwise use the party already set on the bank transaction
+    //// Neoffice — nor over the party of a card, which fills the form itself (usePaymentPrefill)
+    const transactionParty = !prefill && !rule?.party && selectedTransaction.party_type && selectedTransaction.party ? selectedTransaction : undefined
+
     const form = useForm<PaymentEntry>({
         defaultValues: {
             payment_type: isWithdrawal ? 'Pay' : 'Receive',
@@ -280,8 +299,8 @@ const PaymentEntryForm = ({ selectedTransaction, selectedBankAccount }: { select
             company: selectedTransaction?.company,
             // If the money is paid, it's usually to a supplier. If it's received, it's usually from a customer
             //// Neoffice — the party of the card first, when there is one
-            party_type: prefill?.party_type ?? rule?.party_type ?? (isWithdrawal ? 'Supplier' : 'Customer'),
-            party: prefill?.party ?? rule?.party ?? '',
+            party_type: prefill?.party_type ?? transactionParty?.party_type ?? rule?.party_type ?? (isWithdrawal ? 'Supplier' : 'Customer'),
+            party: prefill?.party ?? transactionParty?.party ?? rule?.party ?? '',
             // If the transaction is a withdrawal, set the paid from to the selected bank account
             paid_from: isWithdrawal ? selectedBankAccount.account : (rule?.account ?? ''),
             // If the transaction is a deposit, set the paid to to the selected bank account
@@ -314,7 +333,7 @@ const PaymentEntryForm = ({ selectedTransaction, selectedBankAccount }: { select
             setUnpaidInvoiceOpen(true)
         }
 
-    }, [rule, setUnpaidInvoiceOpen, prefill])
+    }, [rule, setUnpaidInvoiceOpen, prefill]) //// Neoffice — and what a card filled, above
 
     //// Neoffice — added: the party is what the person comes to say, so its list opens with the window (not when it is known)
     const partyRef = useRef<HTMLDivElement>(null)
@@ -335,7 +354,35 @@ const PaymentEntryForm = ({ selectedTransaction, selectedBankAccount }: { select
 
     const addToActionLog = useUpdateActionLog()
 
-    const { file: frappeFile } = useContext(FrappeContext) as FrappeConfig
+    const { file: frappeFile, call } = useContext(FrappeContext) as FrappeConfig
+
+    // Same lookup as picking the party by hand, which a prefilled default never triggers
+    useEffect(() => {
+        if (!transactionParty) return
+        let ignore = false
+        const { party_type, party } = transactionParty
+        const accountField = isWithdrawal ? 'paid_to' : 'paid_from'
+        const initialAccount = form.getValues(accountField)
+        call.get(neofficeApi('bank_reconciliation.get_party_details'), { //// Neoffice — ours, as when the party is picked by hand
+            company: selectedTransaction.company,
+            party_type,
+            party,
+            date: today()
+        }).then((res) => {
+            // Skip a late reply after the form closed or the user picked another party
+            if (ignore || form.getValues('party_type') !== party_type || form.getValues('party') !== party) return
+            form.setValue('party_name', res.message.party_name)
+            // Replace the rule default, but keep an account the user picked while the lookup ran
+            if (form.getValues(accountField) === initialAccount) {
+                form.setValue(accountField, res.message.party_account)
+            }
+            setUnpaidInvoiceOpen(!!party_type && canReadDocument(party_type)) //// Neoffice — as for a rule, above
+        })
+        return () => {
+            ignore = true
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [transactionParty?.party_type, transactionParty?.party])
 
     const [isUploading, setIsUploading] = useState(false)
     const { uploadProgress, startTracking, updateFileProgress, resetProgress } = useMultiFileUploadProgress()

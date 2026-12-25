@@ -52,6 +52,7 @@ class ProjectCostQueries:
 
 		Stock items count once they are consumed, in `material_cost`.
 		"""
+		# //// Neoffice — upstream returns this directly; ours adds the expense lines below
 		bought = combine(
 			self.non_stock_purchase_cost(by_month), self.capitalised_landed_cost(by_month), sign=-1
 		)

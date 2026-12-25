@@ -113,6 +113,7 @@ const BankRecWorkspace = () => {
                 <Loader2Icon className="size-6 animate-spin text-muted-foreground" />
             </div>
         }>
+            {/* //// Neoffice — see above */}
             <TabsContent value="Bank Files" className="min-h-0 overflow-y-auto">
                 <StatementImportsPanel />
             </TabsContent>

@@ -264,6 +264,7 @@ def show_job_status(failed: list[str], deserialized_data_count: int, to_doctype:
 	# //// Frappe 16: upstream passes the failed names now and lists them under the message (get_failed_list).
 	if not failed:
 		frappe.msgprint(
+			# //// Neoffice — see the block marker above: the markup stays outside _(), the document type is translated
 			_("Creation of {0} successful").format(
 				"<b><a href='/app/{}'>{}(s)</a></b>".format(
 					to_doctype.lower().replace(" ", "-"), _(to_doctype)
@@ -282,7 +283,7 @@ def show_job_status(failed: list[str], deserialized_data_count: int, to_doctype:
 				'<b><a href="/app/bulk-transaction-log">{}</a></b>'.format(_("Bulk Transaction Log")),
 			)
 			+ get_failed_list(failed),
-			title=_("Partially successful"),
+			title=_("Partially successful"),  # //// Neoffice — translated, see above
 			indicator="orange",
 			realtime=True,
 		)
@@ -294,7 +295,7 @@ def show_job_status(failed: list[str], deserialized_data_count: int, to_doctype:
 				'<b><a href="/app/bulk-transaction-log">{}</a></b>'.format(_("Bulk Transaction Log")),
 			)
 			+ get_failed_list(failed),
-			title=_("Failed"),
+			title=_("Failed"),  # //// Neoffice — translated, see above
 			indicator="red",
 			realtime=True,
 		)

@@ -3,7 +3,7 @@ msgstr ""
 "Project-Id-Version: frappe\n"
 "Report-Msgid-Bugs-To: hello@frappe.io\n"
 "POT-Creation-Date: 2026-12-13 09:37+0000\n"
-"PO-Revision-Date: 2026-12-14 04:07\n"
+"PO-Revision-Date: 2026-12-21 04:06\n"
 "Last-Translator: hello@frappe.io\n"
 "Language-Team: French\n"
 "MIME-Version: 1.0\n"
@@ -91720,3 +91720,311 @@ msgstr "Le fichier est vide"
 #: erpnext/accounts/doctype/bank_statement_import_log/bank_statement_import_log.py
 msgid "Empty File"
 msgstr "Fichier vide"
+
+#. Header text in the Payables Workspace
+#: erpnext/accounts/workspace/payables/payables.json:3
+msgid "<span class=\"h4\"><b>Shortcuts</b></span>"
+msgstr "<span class=\"h4\"><b>Raccourcis</b></span>"
+
+#: erpnext/stock/doctype/repost_item_valuation/repost_item_valuation.py:355
+msgid "Accounts Frozen"
+msgstr "Comptes gelés"
+
+#. Label of a Link in the Manufacturing Workspace
+#. Label of a shortcut in the Manufacturing Workspace
+#: erpnext/manufacturing/workspace/manufacturing/manufacturing.json:281
+msgid "BOM Stock Report"
+msgstr "Rapport de stock des nomenclatures"
+
+#: erpnext/crm/doctype/appointment/appointment.py:90
+msgid "Calendar Event is set by the appointment and cannot be set by hand."
+msgstr "L'événement du calendrier est défini par le rendez-vous et ne peut pas être modifié à la main."
+
+#: erpnext/accounts/doctype/account/account.py:225
+#, python-brace-format
+msgid "Cannot change Report Type of {0} from {1} to {2} because Period Closing Voucher {3} has closed a period with ledger entries of the account or its child accounts. Cancel {3} and the Period Closing Vouchers after it, starting with the latest, and try again."
+msgstr "Impossible de changer le type de rapport de {0} de {1} à {2}, car le bon de clôture de la période {3} a clôturé une période avec des écritures du compte ou de ses sous-comptes. Annulez {3} et les bons de clôture postérieurs, en commençant par le plus récent, puis réessayez."
+
+#: erpnext/accounts/doctype/account/account.py:217
+#, python-brace-format
+msgid "Cannot change Report Type of {0} while the GL Entry Processing Status of Period Closing Voucher {1} is {2}. Try again after it is Completed."
+msgstr "Impossible de changer le type de rapport de {0} tant que le statut de traitement du grand livre du bon de clôture de la période {1} est {2}. Réessayez quand il sera Terminé."
+
+#: erpnext/stock/doctype/item/item.py:1415
+#, python-brace-format
+msgid "Cannot disable {0} for Item {1} because warehouse {2} has open quantities ({3}). Complete, close or cancel the transactions that hold them first."
+msgstr "Impossible de désactiver {0} pour l'article {1}, car l'entrepôt {2} a des quantités en cours ({3}). Terminez, clôturez ou annulez d'abord les transactions qui les portent."
+
+#: erpnext/controllers/sales_and_purchase_return.py:203
+#, python-brace-format
+msgid "Currency must be same as {0} {1} ({2})"
+msgstr "La devise doit être la même que {0} {1} ({2})"
+
+#: erpnext/stock/doctype/stock_entry/stock_entry.py:1538
+#, python-brace-format
+msgid "Finished Good Quantity {0} is more than the {1} that the returned components cover. Set it to {1} or less."
+msgstr "La quantité de produits finis {0} dépasse le {1} couvert par les composants retournés. Ramenez-la à {1} ou moins."
+
+#: erpnext/stock/utils.py:666
+msgid "Group Warehouse"
+msgstr "Entrepôt de groupe"
+
+#. Label of the interest_from (Date) field in DocType 'Overdue Payment'
+#: erpnext/accounts/doctype/overdue_payment/overdue_payment.json:141
+msgid "Interest From"
+msgstr "Intérêts depuis"
+
+#. Description of the 'Interest From' (Date) field in DocType 'Overdue Payment'
+#: erpnext/accounts/doctype/overdue_payment/overdue_payment.json:138
+msgid "Interest is charged from this date: the due date, or the date of the latest earlier dunning that has been paid"
+msgstr "Les intérêts courent depuis cette date : l'échéance, ou la date de la dernière relance antérieure payée"
+
+#: erpnext/manufacturing/doctype/job_card/job_card.py:2437
+#, python-brace-format
+msgid "Job Card {0} has no running time log. Start the job, or add a time log with a From Time, then complete it."
+msgstr "La carte de travail {0} n'a aucun journal de temps d'exécution. Démarrez le travail, ou ajoutez un journal de temps avec une heure de début, puis terminez-le."
+
+#. Label of a shortcut in the Manufacturing Workspace
+#: erpnext/manufacturing/workspace/manufacturing/manufacturing.json:337
+msgid "Learn Manufacturing"
+msgstr "Apprendre la fabrication"
+
+#. Label of a shortcut in the Projects Workspace
+#: erpnext/projects/workspace/projects/projects.json:31
+msgid "Learn Project Management"
+msgstr "Apprendre la gestion de projet"
+
+#: erpnext/stock/doctype/stock_entry/stock_entry.py:1691
+#, python-brace-format
+msgid "Manufacture entries take it from the Default Operating Cost Account of Company {0}."
+msgstr "Les écritures de fabrication prennent le compte de frais d'exploitation par défaut de la société {0}."
+
+#: erpnext/manufacturing/doctype/bom/bom.py:475
+msgid "Missing Default Operating Cost Account"
+msgstr "Compte de coûts opérationnels par défaut manquant"
+
+#: erpnext/accounts/doctype/bank_statement_import_log/bank_statement_import_log.py:1028
+msgid "Missing Dependency"
+msgstr "Dépendance manquante"
+
+#: erpnext/stock/doctype/stock_entry/stock_entry.py:1693
+msgid "Missing Expense Account"
+msgstr "Compte de charges manquant"
+
+#: erpnext/manufacturing/doctype/job_card/job_card.py:2439
+msgid "No Running Time Log"
+msgstr "Aucun journal de temps d'exécution"
+
+#: erpnext/setup/doctype/transaction_deletion_record/transaction_deletion_record.js:86
+#, python-brace-format
+msgid "Only records belonging to {0} will be deleted"
+msgstr "Seuls les enregistrements appartenant à {0} seront supprimés"
+
+#: erpnext/stock/doctype/item/item.py:1422
+msgid "Open Quantities"
+msgstr "Quantités ouvertes"
+
+#: erpnext/controllers/queries.py:1352
+msgid "Party Type must be Customer or Supplier"
+msgstr "Le type de partie doit être client ou fournisseur"
+
+#: erpnext/accounts/doctype/process_statement_of_accounts/process_statement_of_accounts_accounts_receivable.html:136
+#: erpnext/accounts/report/accounts_receivable/accounts_receivable.py:1301
+#: erpnext/accounts/report/accounts_receivable_summary/accounts_receivable_summary.py:180
+msgid "PDC (Draft)"
+msgstr "Chèque postdaté (brouillon)"
+
+#: erpnext/accounts/report/accounts_receivable/accounts_receivable.py:1299
+msgid "PDC (Draft) Ref"
+msgstr "Réf. chèque postdaté (brouillon)"
+
+#: erpnext/accounts/deferred_revenue.py:684
+#, python-brace-format
+msgid "Please resolve the errors in the Error Log, then book the failed invoices with a new Process Deferred Accounting. Failed run: {0}"
+msgstr "Veuillez résoudre les erreurs dans le journal des erreurs, puis comptabiliser les factures en échec avec un nouveau traitement de la comptabilité différée. Exécution en échec : {0}"
+
+#: erpnext/assets/doctype/asset_value_adjustment/asset_value_adjustment.py:120
+#, python-brace-format
+msgid "Post the depreciation entries of Asset {0} due on or before {1} first"
+msgstr "Comptabilisez d'abord les écritures d'amortissement de l'actif {0} échues au plus tard le {1}"
+
+#: erpnext/accounts/deferred_revenue.py:605
+#, python-brace-format
+msgid "Process Deferred Accounting ({0}) failed for {1}"
+msgstr "Le traitement de la comptabilité différée ({0}) a échoué pour {1}"
+
+#. Label of a Link in the Setup Workspace
+#: erpnext/setup/workspace/setup/setup.json:740
+msgid "Product Review"
+msgstr "Avis sur les produits"
+
+#: erpnext/manufacturing/doctype/job_card/job_card.py:2541
+#, python-brace-format
+msgid "Purchase Orders already cover the full qty of Job Card {0}"
+msgstr "Des commandes fournisseur couvrent déjà la totalité de la quantité de la carte de travail {0}"
+
+#: erpnext/stock/doctype/putaway_rule/putaway_rule.py:309
+#, python-brace-format
+msgid "Row #{0}: After rounding, the Putaway Rules can put away only {1} of the {2} stock qty of Item {3}. Change the qty or untick Apply Putaway Rule."
+msgstr "Ligne n° {0} : après arrondi, les règles de rangement ne peuvent ranger que {1} sur les {2} de stock de l'article {3}. Modifiez la quantité ou décochez Appliquer la règle de rangement."
+
+#: erpnext/accounts/utils.py:838
+#, python-brace-format
+msgid "Row #{0}: Cannot allocate {1} against {2} {3}, only {4} is remaining"
+msgstr "Ligne n° {0} : impossible d'affecter {1} à {2} {3}, il ne reste que {4}"
+
+#: erpnext/assets/doctype/asset/asset.py:740
+#, python-brace-format
+msgid "Row #{0}: Depreciation Posting Date is more than one depreciation period after the Available-for-use Date"
+msgstr "Ligne n° {0} : la date de comptabilisation de l'amortissement dépasse une période d'amortissement après la date de mise en service"
+
+#: erpnext/stock/doctype/delivery_note/delivery_note.py:869
+#, python-brace-format
+msgid "Row #{0}: Only {1} {2} of {3} returned in {4} can still be credited. Invoices or credit notes of {5} already cover the rest."
+msgstr "Ligne n° {0} : seuls {1} {2} sur {3} retournés dans {4} peuvent encore être crédités. Les factures ou avoirs de {5} couvrent déjà le reste."
+
+#: erpnext/stock/doctype/item/item.py:2048
+#, python-brace-format
+msgid "Row #{0}: {1} {2} must be in the company currency {3}."
+msgstr "Ligne n° {0} : {1} {2} doit être dans la devise de la société, {3}."
+
+#: erpnext/stock/doctype/stock_entry/stock_entry.py:1688
+#, python-brace-format
+msgid "Row {0} of Additional Costs: enter an Expense Account."
+msgstr "Ligne {0} des frais supplémentaires : saisissez un compte de charges."
+
+#: erpnext/accounts/report/accounts_payable/accounts_payable.js:149
+#: erpnext/accounts/report/accounts_receivable/accounts_receivable.js:161
+#: erpnext/accounts/report/accounts_receivable_summary/accounts_receivable_summary.js:134
+#: erpnext/accounts/report/consolidated_accounts_payable/consolidated_accounts_payable.js:97
+#: erpnext/accounts/report/consolidated_accounts_payable_summary/consolidated_accounts_payable_summary.js:77
+#: erpnext/accounts/report/consolidated_accounts_receivable/consolidated_accounts_receivable.js:118
+#: erpnext/accounts/report/consolidated_accounts_receivable_summary/consolidated_accounts_receivable_summary.js:86
+msgid "Show Future and Draft Payments"
+msgstr "Afficher les paiements futurs et les brouillons"
+
+#. Label of a Card Break in the Stock Workspace
+#: erpnext/stock/workspace/stock/stock.json:24
+msgid "Stock Transactions"
+msgstr "Transactions de stock"
+
+#: erpnext/stock/doctype/stock_ledger_entry/stock_ledger_entry.py:463
+#, python-brace-format
+msgid "Stock transactions on or before {0} are frozen because {1} in {2} is set to this date. Change the date, or ask a user with the role set in {3} to post this transaction."
+msgstr "Les transactions de stock antérieures ou égales à {0} sont gelées, car {1} dans {2} est réglé sur cette date. Modifiez la date, ou demandez à un utilisateur ayant le rôle défini dans {3} de comptabiliser cette transaction."
+
+#: erpnext/stock/doctype/stock_ledger_entry/stock_ledger_entry.py:475
+#, python-brace-format
+msgid "Stock transactions that are {0} or more days old are frozen because of {1} in {2}. Change the number of days, or ask a user with the role set in {3} to post this transaction."
+msgstr "Les transactions de stock âgées de {0} jours ou plus sont gelées à cause de {1} dans {2}. Modifiez le nombre de jours, ou demandez à un utilisateur ayant le rôle défini dans {3} de comptabiliser cette transaction."
+
+#: erpnext/manufacturing/doctype/bom/bom.py:473
+#, python-brace-format
+msgid "This BOM has an operating cost, but Company {0} has no Default Operating Cost Account. Set it before finishing Work Orders, or their Manufacture entries may need an Expense Account on the operating cost rows."
+msgstr "Cette nomenclature a un coût opérationnel, mais la société {0} n'a pas de compte de coût opérationnel par défaut. Définissez-le avant de terminer les ordres de fabrication, sinon leurs écritures de fabrication peuvent exiger un compte de charges sur les lignes de coût opérationnel."
+
+#: erpnext/stock/doctype/item/item.js:439
+#, python-brace-format
+msgid "To use Serial / Batch feature, enable {0} in {1}."
+msgstr "Pour utiliser la fonction Série / Lot, activez {0} dans {1}."
+
+#. Label of a Link in the Service Workspace
+#: erpnext/support/workspace/service/service.json:127
+msgid "Tree of Procedures"
+msgstr "Arbre des procédures"
+
+#: erpnext/assets/doctype/asset_value_adjustment/asset_value_adjustment.py:123
+msgid "Unposted Depreciation"
+msgstr "Amortissement non comptabilisé"
+
+#: erpnext/stock/utils.py:662
+#, python-brace-format
+msgid "Warehouse {0} is a group warehouse. Select a warehouse that is not a group."
+msgstr "L'entrepôt {0} est un entrepôt de groupe. Sélectionnez un entrepôt qui n'est pas un groupe."
+
+#: erpnext/stock/utils.py:659
+#, python-brace-format
+msgid "Warehouse {0} of item {1} is a group warehouse. Select a warehouse that is not a group."
+msgstr "L'entrepôt {0} de l'article {1} est un entrepôt de groupe. Sélectionnez un entrepôt qui n'est pas un groupe."
+
+#: erpnext/manufacturing/doctype/job_card/job_card.py:1269
+#, python-brace-format
+msgid "With no Pending Qty and no Process Loss Qty, the Completed Qty can be up to {0} as per the Overproduction Percentage For Work Order ({1}) in Manufacturing Settings."
+msgstr "Sans quantité en attente ni quantité de perte de process, la quantité terminée peut atteindre {0} selon le pourcentage de surproduction pour l'ordre de fabrication ({1}) dans les paramètres de fabrication."
+
+#: erpnext/accounts/doctype/purchase_invoice/purchase_invoice.py:872
+#, python-brace-format
+msgid "Write Off Amount cannot be greater than {0}"
+msgstr "Le montant de la radiation ne peut pas être supérieur à {0}"
+
+#: erpnext/setup/doctype/transaction_deletion_record/transaction_deletion_record.js:80
+#, python-brace-format
+msgid "You are about to permanently delete data for {0} entries for company {1}."
+msgstr "Vous allez supprimer définitivement les données de {0} écritures pour la société {1}."
+
+#: erpnext/accounts/doctype/bank_statement_import/bank_statement_import.py:469
+msgid "You are not permitted to access this file."
+msgstr "Vous n'êtes pas autorisé à accéder à ce fichier."
+
+#: erpnext/stock/doctype/serial_and_batch_bundle/serial_and_batch_bundle.py:1331
+#, python-brace-format
+msgid "You cannot cancel this transaction because the {0} below are used in later transactions. Cancel those transactions first."
+msgstr "Vous ne pouvez pas annuler cette transaction, car les {0} ci-dessous sont utilisés dans des transactions ultérieures. Annulez d'abord ces transactions."
+
+#: erpnext/stock/doctype/serial_and_batch_bundle/serial_and_batch_bundle.py:1335
+#, python-brace-format
+msgid "You cannot post this backdated transaction because the {0} below are used in later transactions. Cancel those transactions first, or post this transaction after them."
+msgstr "Vous ne pouvez pas valider cette transaction antidatée, car les {0} ci-dessous sont utilisés dans des transactions ultérieures. Annulez d'abord ces transactions, ou validez celle-ci après elles."
+
+#: erpnext/stock/doctype/repost_item_valuation/repost_item_valuation.py:348
+#, python-brace-format
+msgid "You cannot repost item valuation on or before {0} because {1} in Company {2} is set to this date. Change the date, or ask a user with the role set in {3} to repost."
+msgstr "Vous ne pouvez pas retraiter la valorisation des articles à la date du {0} ou avant, car {1} de la société {2} est fixé à cette date. Modifiez la date, ou demandez à un utilisateur ayant le rôle défini dans {3} de procéder au retraitement."
+
+#: erpnext/assets/doctype/asset/asset.py:1457
+#, python-brace-format
+msgid "You do not have permission to access Asset Category {0}"
+msgstr "Vous n'avez pas l'autorisation d'accéder à la catégorie d'immobilisation {0}"
+
+#: erpnext/selling/page/point_of_sale/pos_controller.js:39
+#, python-brace-format
+msgid "You do not have permission to create {0}."
+msgstr "Vous n'avez pas l'autorisation de créer {0}."
+
+#: banking/src/pages/BankStatementImporter.tsx:267
+#, python-brace-format
+msgctxt "Do MMM YYYY"
+msgid "{0} to {1}"
+msgstr "{0} au {1}"
+
+#. Count format of shortcut in the Selling Workspace
+#. Count format of shortcut in the Home Workspace
+#: erpnext/selling/workspace/selling/selling.json:440
+#: erpnext/setup/workspace/home/home.json:285
+#, python-brace-format
+msgid "{}  To Deliver"
+msgstr "{} À livrer"
+
+#. Count format of shortcut in the Projects Workspace
+#. Count format of shortcut in the Service Workspace
+#: erpnext/projects/workspace/projects/projects.json:37
+#: erpnext/support/workspace/service/service.json:288
+#, python-brace-format
+msgid "{} Assigned"
+msgstr "{} Assignés"
+
+#. Count format of shortcut in the Buying Workspace
+#. Count format of shortcut in the Selling Workspace
+#. Count format of shortcut in the Stock Workspace
+#: erpnext/buying/workspace/buying/buying.json:243
+#: erpnext/selling/workspace/selling/selling.json:464
+#: erpnext/stock/workspace/stock/stock.json:575
+#, python-brace-format
+msgid "{} Available"
+msgstr "{} Disponibles"
+
+#. Count format of shortcut in the Stock Workspace
+#: erpnext/stock/workspace/stock/stock.json:599
+#, python-brace-format
+msgid "{} To Bill"
+msgstr "{} À facturer"

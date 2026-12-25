@@ -244,6 +244,69 @@ those edits are recorded here (the code edits are marked in place with `//// Neo
 
 ---
 
+## Merge with upstream v16.64.1 (2026-12-25)
+
+The whole of v16.64.0 → v16.64.1, then version-15 with v15.129.5. Settled by hand, beside the workflows below:
+
+- `accounts/deferred_revenue.py`: upstream now runs each company, and each of income and expense, on its own, and logs a
+  failure on the Company. Our block for neoffice-maintenance#3438 did the same job and is gone (21 lines). Two marked
+  additions are left: the error flag is reset before each run (upstream never resets it, so one failure also mailed for
+  every company after it), and a run refused as a whole (a month with no fiscal year) is mailed, not only logged. What
+  changes for a person: no draft Process Deferred Accounting is left behind, a new one is made once the cause is fixed.
+  `accounts/test_neoffice_deferred_run_continues.py` holds the new behaviour.
+- `accounts/doctype/loyalty_program/loyalty_program.py`: upstream moved the product into `get_loyalty_amount`; our
+  rounding to the site's `float_precision` moved into it, so the check and the paid amount read the same figure.
+- `accounts/doctype/sales_invoice/sales_invoice.py`: upstream books an item in two entries when its discount has an account
+  of its own (`for account, amount, base_amount in entries`); our `remarks` is on the row of that loop.
+- `public/js/utils/party.js`: both sides added a line at the same place, both are kept.
+- `accounts/doctype/dunning/test_dunning.py`: our `as_role` import beside upstream's new one.
+- `banking/src/components/features/BankReconciliation/RecordPaymentModalContent.tsx`: upstream reads the party that the bank
+  line already carries. The party of a card (`prefill`) comes first, then the rule's, then the line's; its new effect
+  asks our `get_party_details` and our right to open the unpaid invoices, as the two other ways into the form do.
+- `.github/workflows/`: the workflows version-16 dropped stay dropped, and the new `run-ci-on-label.yml` with them.
+
+version-15 was merged into this branch in the object store with the text of version-16 kept: every upstream fix of
+v15.129.5 has its own version-16 form in v16.64.1, except the ones upstream wrote for version-15 only. Our own changes of
+this merge were made on both sides by hand.
+
+One data patch, the same as on version-15: `v16_0.recalculate_purchase_receipt_billing_without_receipt_neutral_debit_notes`.
+
+- `erpnext/locale/fr.po`: 60 strings that had no French, appended at the end; `main.pot` stays upstream's.
+
+`fork_markers.py check --base v16.64.1` and `--base <version-16 before> --upstream-base v16.64.1` both answer 0 unmarked
+hunks.
+
+## Merge with upstream v15.129.5 (2026-12-25)
+
+The whole of v15.129.0 → v15.129.5 (434 commits). Five files in conflict:
+
+- `accounts/deferred_revenue.py`: upstream now runs each company, and each of income and expense, on its own, and logs a
+  failure on the Company. Our block for neoffice-maintenance#3438 did the same job and is gone (21 lines). Two marked
+  additions are left: the error flag is reset before each run (upstream never resets it, so one failure also mailed for
+  every company after it), and a run refused as a whole (a month with no fiscal year) is mailed, not only logged. What
+  changes for a person: no draft Process Deferred Accounting is left behind, a new one is made once the cause is fixed.
+  `accounts/test_neoffice_deferred_run_continues.py` holds the new behaviour.
+- `accounts/doctype/loyalty_program/loyalty_program.py`: upstream moved the product into `get_loyalty_amount`; our
+  rounding to the site's `float_precision` moved into it, so the check and the paid amount read the same figure.
+- `accounts/doctype/sales_invoice/sales_invoice.py`: upstream books an item in two entries when its discount has an account
+  of its own (`for account, amount, base_amount in entries`); our `remarks` is on the row of that loop.
+- `public/js/utils/party.js`: both sides added a line at the same place, both are kept.
+- `utilities/bulk_transaction.py`: two comments, both kept.
+
+One data patch, `v16_0.recalculate_purchase_receipt_billing_without_receipt_neutral_debit_notes`: it writes the billed amount,
+the percentage billed and the status of the purchase receipts that a debit note with « Update Billed Amount in Purchase
+Receipt » off had touched. A site with no such debit note is not written to.
+
+Upstream did not touch `locale/`; the catalogue is completed in the merge:
+
+- `erpnext/locale/main.pot` regenerated (`generate-pot-file`, Babel 2.18), plus, at the end, the 768 entries the extractor
+  does not find but `fr.po` translates.
+- `erpnext/locale/fr.po`: 275 strings that had no French, appended at the end by `fill_po_in_place.py`. Left empty on purpose:
+  what another app of the desk already translates, product names, workspace texts whose msgid is already French.
+
+`fork_markers.py check --base v15.129.5` and `--base <version-15 before> --upstream-base v15.129.5` both answer 0 unmarked
+hunks.
+
 ## Merge with upstream v15.129.0 (2026-12-11)
 
 Upstream's v15.125.0 → v15.129.0 (2 982 commits: about 76 rights and escaping fixes, 16 data patches). 10 files in

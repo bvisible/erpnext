@@ -2054,7 +2054,7 @@ class BootStrapTestData:
 				"customer_type": "Individual",
 				"doctype": "Customer",
 				"territory": "_Test Territory",
-				"default_currency": "INR",
+				"default_currency": "INR",  # //// Neoffice — see above
 			},
 			{
 				"customer_group": "_Test Customer Group",
@@ -2062,7 +2062,7 @@ class BootStrapTestData:
 				"customer_type": "Individual",
 				"doctype": "Customer",
 				"territory": "_Test Territory",
-				"default_currency": "INR",
+				"default_currency": "INR",  # //// Neoffice — see above
 			},
 			{
 				"customer_group": "_Test Customer Group",
@@ -2070,7 +2070,7 @@ class BootStrapTestData:
 				"customer_type": "Individual",
 				"doctype": "Customer",
 				"territory": "_Test Territory",
-				"default_currency": "INR",
+				"default_currency": "INR",  # //// Neoffice — see above
 			},
 			{
 				"customer_group": "_Test Customer Group",
@@ -2078,7 +2078,7 @@ class BootStrapTestData:
 				"customer_type": "Individual",
 				"doctype": "Customer",
 				"territory": "_Test Territory",
-				"default_currency": "INR",
+				"default_currency": "INR",  # //// Neoffice — see above
 			},
 			{
 				"customer_group": "_Test Customer Group",
@@ -2086,7 +2086,7 @@ class BootStrapTestData:
 				"customer_type": "Individual",
 				"doctype": "Customer",
 				"territory": "_Test Territory",
-				"default_currency": "INR",
+				"default_currency": "INR",  # //// Neoffice — see above
 			},
 			{
 				"customer_group": "_Test Customer Group",
@@ -2094,7 +2094,7 @@ class BootStrapTestData:
 				"customer_type": "Individual",
 				"doctype": "Customer",
 				"territory": "_Test Territory",
-				"default_currency": "INR",
+				"default_currency": "INR",  # //// Neoffice — see above
 			},
 			{
 				"customer_group": "_Test Customer Group",
@@ -2102,7 +2102,7 @@ class BootStrapTestData:
 				"customer_type": "Individual",
 				"doctype": "Customer",
 				"territory": "_Test Territory",
-				"default_currency": "USD",
+				"default_currency": "USD",  # //// Neoffice — see above
 				"accounts": [{"company": "_Test Company", "account": "_Test Receivable USD - _TC"}],
 			},
 			{
@@ -2111,7 +2111,7 @@ class BootStrapTestData:
 				"customer_type": "Individual",
 				"doctype": "Customer",
 				"territory": "_Test Territory",
-				"default_currency": "INR",
+				"default_currency": "INR",  # //// Neoffice — see above
 				"tax_category": "_Test Tax Category 1",
 			},
 			{
@@ -2120,7 +2120,7 @@ class BootStrapTestData:
 				"customer_type": "Individual",
 				"doctype": "Customer",
 				"territory": "_Test Territory",
-				"default_currency": "INR",
+				"default_currency": "INR",  # //// Neoffice — see above
 			},
 			{
 				"customer_group": "_Test Customer Group",
@@ -2129,7 +2129,7 @@ class BootStrapTestData:
 				"doctype": "Customer",
 				"is_internal_customer": 1,
 				"territory": "_Test Territory",
-				"default_currency": "INR",
+				"default_currency": "INR",  # //// Neoffice — see above
 				"represents_company": "_Test Company with perpetual inventory",
 				"companies": [{"company": "_Test Company with perpetual inventory"}],
 			},
@@ -2139,7 +2139,7 @@ class BootStrapTestData:
 				"customer_type": "Company",
 				"doctype": "Customer",
 				"territory": "_Test Territory",
-				"default_currency": "INR",
+				"default_currency": "INR",  # //// Neoffice — see above
 			},
 			{
 				"customer_group": "_Test Customer Group",
@@ -2147,7 +2147,7 @@ class BootStrapTestData:
 				"customer_type": "Individual",
 				"doctype": "Customer",
 				"territory": "_Test Territory",
-				"default_currency": "INR",
+				"default_currency": "INR",  # //// Neoffice — see above
 			},
 		]
 		self.make_records(["customer_name"], records)

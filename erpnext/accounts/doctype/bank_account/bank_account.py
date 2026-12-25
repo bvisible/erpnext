@@ -89,7 +89,7 @@ class BankAccount(Document):
 		if account.is_group or account.account_type != "Bank":
 			frappe.throw(_("Account {0} must be a non-group account of type Bank").format(self.account))
 
-		return
+		return  # //// Neoffice — several Bank Accounts may share one GL account, see above
 		if accounts := frappe.db.get_all(
 			"Bank Account", filters={"account": self.account, "name": ["!=", self.name]}, as_list=1
 		):

@@ -242,7 +242,6 @@ def get_redeemption_factor(loyalty_program=None, customer=None):
 
 
 def validate_loyalty_points(ref_doc, points_to_redeem):
-	loyalty_program = None
 	posting_date = None
 
 	if ref_doc.doctype == "Sales Invoice":
@@ -250,10 +249,7 @@ def validate_loyalty_points(ref_doc, points_to_redeem):
 	else:
 		posting_date = today()
 
-	if hasattr(ref_doc, "loyalty_program") and ref_doc.loyalty_program:
-		loyalty_program = ref_doc.loyalty_program
-	else:
-		loyalty_program = frappe.db.get_value("Customer", ref_doc.customer, ["loyalty_program"])
+	loyalty_program = get_loyalty_program(ref_doc)
 
 	if (
 		loyalty_program
@@ -272,13 +268,7 @@ def validate_loyalty_points(ref_doc, points_to_redeem):
 		if points_to_redeem > loyalty_program_details.loyalty_points:
 			frappe.throw(_("You don't have enough Loyalty Points to redeem"))
 
-		# //// Neoffice — upstream: `loyalty_amount = flt(points_to_redeem * conversion_factor)` with no
-		# //// precision, which keeps the full binary tail; the redeemed amount then failed the
-		# //// "more value than the Total Amount" check below on rounding noise. Ours rounds to the site
-		# //// float_precision first (a5f79d75b3, 2025-02-26 "update neov2"; the commit itself carries no
-		# //// rationale — reading is inferred from the code, TO REVIEW). Unchanged upstream at v15.121.0.
-		float_precision = cint(frappe.db.get_default("float_precision")) or 2
-		loyalty_amount = flt(points_to_redeem * loyalty_program_details.conversion_factor, float_precision)
+		loyalty_amount = get_loyalty_amount(loyalty_program, points_to_redeem)
 
 		total_amount = ref_doc.grand_total if ref_doc.is_rounded_total_disabled() else ref_doc.rounded_total
 		if loyalty_amount > total_amount:
@@ -298,3 +288,18 @@ def validate_loyalty_points(ref_doc, points_to_redeem):
 
 		elif ref_doc.doctype == "Sales Order":
 			return loyalty_amount
+
+
+def get_loyalty_program(ref_doc):
+	return ref_doc.get("loyalty_program") or frappe.db.get_value(
+		"Customer", ref_doc.customer, "loyalty_program"
+	)
+
+
+def get_loyalty_amount(loyalty_program, points_to_redeem):
+	conversion_factor = frappe.get_cached_value("Loyalty Program", loyalty_program, "conversion_factor")
+	# //// Neoffice — upstream returns the product with no precision, which keeps the full binary tail; the redeemed
+	# //// amount then failed the "more value than the Total Amount" check on rounding noise. Ours rounds to the site's
+	# //// float_precision (a5f79d75b3, 2025-02-26). Both readers (the check and the paid amount) get the same figure.
+	float_precision = cint(frappe.db.get_default("float_precision")) or 2
+	return flt(points_to_redeem * conversion_factor, float_precision)
