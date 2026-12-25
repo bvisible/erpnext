@@ -470,6 +470,11 @@ class PaymentRequest(Document):
 			bank_account=self.payment_account,
 			bank_amount=bank_amount,
 			created_from_payment_request=True,
+			# //// Neoffice — `submit`: a gateway has taken the money, all that was asked. Upstream takes a running early
+			# //// payment discount off it: the entry wrote less than was received, and a company without a discount
+			# //// account had it refused, the buyer charged and the document unpaid (neoffice-maintenance#3945). ERPNext
+			# //// grants none past its last day; the entry's own reference date is today's, below. A draft keeps the offer.
+			reference_date="9999-12-31" if submit and self.payment_request_type == "Inward" else None,
 		)
 		payment_entry.set_missing_ref_details(force=True)
 

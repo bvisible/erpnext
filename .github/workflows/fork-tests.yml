@@ -379,6 +379,8 @@ jobs:
           - '--doctype "Material Request"'
           - '--doctype "Sales Order"'
           - '--doctype "Payment Entry"'
+          # //// Neoffice — money a gateway took is booked whole, whatever early payment discount runs
+          - '--module erpnext.accounts.doctype.payment_request.test_neoffice_captured_money_takes_no_discount'
     uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
     with:
       app: erpnext
