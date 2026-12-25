@@ -1088,7 +1088,16 @@ class GrossProfitGenerator:
 		if row.cost_center:
 			query = query.where(purchase_invoice_item.cost_center == row.cost_center)
 
-		query = query.orderby(purchase_invoice.posting_date, order=frappe.qb.desc).limit(1)
+		# //// Neoffice — upstream sorts by the day alone: an item bought twice the same day at two prices got one or the other,
+		# //// at random, and the margin changed from one opening of the report to the next (neoffice-maintenance#4285). The
+		# //// invoice's name is upstream's own fix, in develop only (e52b9825e); the line's rank settles an invoice that carries
+		# //// the item twice. Take upstream's lines back, and keep the rank, the day a merge brings them.
+		query = (
+			query.orderby(purchase_invoice.posting_date, order=frappe.qb.desc)
+			.orderby(purchase_invoice.name, order=frappe.qb.desc)
+			.orderby(purchase_invoice_item.idx, order=frappe.qb.desc)
+			.limit(1)
+		)
 		last_purchase_rate = query.run()
 
 		return flt(last_purchase_rate[0][0]) if last_purchase_rate else 0
