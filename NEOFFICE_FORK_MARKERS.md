@@ -484,3 +484,10 @@ again (marked), or, if the decision itself has changed, edit the row and say why
   of the bar code above the lines of a document, where it is read at each entry. Keep our msgstr at the next merge.
 - `erpnext/locale/fr.po` and `main.pot` — two entries appended for the Shipping Rule's refusal of a unit with no
   conversion factor (`shipping_rule.py`, marked in place). Keep them at the next merge.
+
+## « Ce plan d'amortissement a été créé… » (2026-12-25)
+
+- `erpnext/locale/fr.po` — the msgstr of two notes of an Asset Depreciation Schedule (`This schedule was created when Asset
+  {0} was {1} through Sales Invoice {2}.` and `… was restored due to Sales Invoice {1} cancellation.`) name the document as
+  its own screen does, « plan d'amortissement », instead of « planification » and « planning », with a `# //// Neoffice`
+  comment above each. In Neoffice « Planning » says who works, and when. Keep our msgstr at the next merge.
