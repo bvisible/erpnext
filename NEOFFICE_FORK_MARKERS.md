@@ -554,3 +554,10 @@ stays in our app. This first step touches what every page shares; each change is
   where the button is always there, with its word, and stays on the screen of a phone. `VoucherDifferenceModal.tsx`: a sum over a million
   no longer widens the window.
 - `package.json`, `yarn.lock` and the build are upstream's: the screen is built on the instance with the rest of the app.
+
+## « Ce plan d'amortissement a été créé… » (2026-12-25)
+
+- `erpnext/locale/fr.po` — the msgstr of two notes of an Asset Depreciation Schedule (`This schedule was created when Asset
+  {0} was {1} through Sales Invoice {2}.` and `… was restored due to Sales Invoice {1} cancellation.`) name the document as
+  its own screen does, « plan d'amortissement », instead of « planification » and « planning », with a `# //// Neoffice`
+  comment above each. In Neoffice « Planning » says who works, and when. Keep our msgstr at the next merge.

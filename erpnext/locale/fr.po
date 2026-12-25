@@ -69186,10 +69186,10 @@ msgstr ""
 "Ce calendrier a été créé lorsque l'immobilisation {0} a été réparée via la "
 "réparation d'immobilisation {1}."
 
-#: erpnext/accounts/doctype/sales_invoice/sales_invoice.py:1903
-#, python-brace-format
+# //// Neoffice — « plan d'amortissement », the document's own name: « Planning » says who works, and when.
+#: erpnext/accounts/doctype/sales_invoice/sales_invoice.py:1392
 msgid "This schedule was created when Asset {0} was restored due to Sales Invoice {1} cancellation."
-msgstr "Ce planning a été créé lors de la restauration de l'immobilisation {0} suite à l'annulation de la facture de vente {1}."
+msgstr "Ce plan d'amortissement a été créé lors de la restauration de l'immobilisation {0} suite à l'annulation de la facture de vente {1}."
 
 #: erpnext/assets/doctype/asset_capitalization/asset_capitalization.py:676
 msgid ""
@@ -69219,10 +69219,10 @@ msgstr ""
 msgid "This schedule was created when Asset {0} was {1} into new Asset {2}."
 msgstr "Cette planification a été créée lorsque l'immobilisation {0} a été {1} en une nouvelle immobilisation {2}."
 
-#: erpnext/accounts/doctype/sales_invoice/sales_invoice.py:1874
-#, python-brace-format
+# //// Neoffice — « plan d'amortissement », the document's own name: « Planning » says who works, and when.
+#: erpnext/accounts/doctype/sales_invoice/sales_invoice.py:1363
 msgid "This schedule was created when Asset {0} was {1} through Sales Invoice {2}."
-msgstr "Cette planification a été créée lorsque l'immobilisation {0} a été {1} via la facture de vente {2}."
+msgstr "Ce plan d'amortissement a été créé lorsque l'immobilisation {0} a été {1} via la facture de vente {2}."
 
 #: erpnext/assets/doctype/asset_value_adjustment/asset_value_adjustment.py:186
 msgid ""
