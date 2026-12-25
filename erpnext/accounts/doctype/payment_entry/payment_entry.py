@@ -540,7 +540,15 @@ class PaymentEntry(AccountsController):
 				self.contact_person = get_default_contact(self.party_type, self.party)
 
 			complete_contact_details(self)
-			if not self.party_balance and frappe.get_single_value("Accounts Settings", "show_party_balance"):
+			# //// Neoffice — the balance of the party is only shown on the form, yet since 31.05.2026 upstream's get_balance_on
+			# //// refuses whoever may not read the party: an accountant without an HR role (who may choose an employee, not read
+			# //// the file) could validate no payment of an expense claim. The balance is left out for them, the payment is written
+			# //// (neoffice-maintenance#4028). To drop when upstream asks for the right before the balance.
+			if (
+				not self.party_balance
+				and frappe.get_single_value("Accounts Settings", "show_party_balance")
+				and frappe.has_permission(self.party_type, "read", self.party)
+			):
 				self.party_balance = get_balance_on(
 					party_type=self.party_type, party=self.party, date=self.posting_date, company=self.company
 				)
