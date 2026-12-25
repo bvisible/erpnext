@@ -4,7 +4,8 @@
 import frappe
 from frappe.tests import IntegrationTestCase
 
-from erpnext.patches.v16_0.apply_selling_settings_section_toggles import execute
+# //// Neoffice — the module, not its `execute`: a file of patches/ that holds an `execute` is taken for a patch missing in patches.txt
+from erpnext.patches.v16_0 import apply_selling_settings_section_toggles as the_patch
 from erpnext.selling.doctype.selling_settings.selling_settings import COMMISSION_SECTIONS, UTM_DOCTYPES
 
 
@@ -18,7 +19,7 @@ class TestAnUpgradedSiteKeepsItsSalesTeam(IntegrationTestCase):
 				"Property Setter", {"doc_type": doctype, "field_name": section, "property": "hidden"}
 			)
 
-		execute()
+		the_patch.execute()  # //// Neoffice — see the import
 
 		for doctype in doctypes:
 			frappe.clear_cache(doctype=doctype)

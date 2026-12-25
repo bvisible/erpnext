@@ -69,11 +69,14 @@ class TestVoiceCallSettings(ERPNextTestSuite):
 		frappe.share.add_docshare(
 			"Voice Call Settings", owner, other_user, write=1, flags={"ignore_share_permission": True}
 		)
-		with as_user(other_user):
-			self.assertIn(owner, frappe.get_list("Voice Call Settings", pluck="name"))
+		# //// Neoffice — upstream reads the share in the list of the other user: in our frappe a share never opens what the
+		# //// permission_query_conditions of an app hide (Frappe 15's rule, database/query.py). The share itself is read. Goes with it.
+		share = {"share_doctype": "Voice Call Settings", "share_name": owner, "user": other_user}
+		self.assertTrue(frappe.db.exists("DocShare", share))
 
 		execute()
 
+		self.assertFalse(frappe.db.exists("DocShare", share))  # //// Neoffice — see above
 		with as_user(other_user):
 			self.assertNotIn(owner, frappe.get_list("Voice Call Settings", pluck="name"))
 			self.assertRaises(frappe.PermissionError, frappe.client.get, "Voice Call Settings", owner)

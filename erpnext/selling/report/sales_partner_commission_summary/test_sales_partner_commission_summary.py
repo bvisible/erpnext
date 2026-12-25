@@ -306,11 +306,13 @@ class TestSalesPartnerCommissionSummary(SalesPartnerSummaryReportTestMixin):
 		add_user_permission("Company", "_Test Company 1", user)
 		try:
 			frappe.set_user(user)
-			restricted_rows = run(self.report_name, self.filters).get("result")[:-1]
+			# //// Neoffice — upstream runs the report and looks for the order in the rows: our frappe refuses a report asked for a
+			# //// company the account is not bound to (validate_company_filter, neoffice-maintenance#2838). Goes with that rule.
+			self.assertRaises(frappe.PermissionError, run, self.report_name, self.filters)
 		finally:
 			frappe.set_user("Administrator")
 			remove_user_permission("Company", "_Test Company 1", user)
-		self.assertFalse(any(row.get("name") == so.name for row in restricted_rows))
+		# //// Neoffice — upstream's last line, that the order is not among the rows, goes: there are no rows, see above
 
 	def test_sales_order_sp_commission_summary(self):
 		self.filters["doctype"] = "Sales Order"

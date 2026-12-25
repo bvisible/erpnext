@@ -623,16 +623,33 @@ def create_vehicle():
 # //// Neoffice — added function (see TestDeliveryTrip.setUp): the customer's default address, and the contact
 # create_test_contact_and_address just made, which carries an email.
 # //// Version-16: the contact of that name is the one BootStrapTestData makes.
+# //// It is taken by its link to the customer: frappe's own test records hold a contact of the same name (« For » for « for »,
+# //// the same to the database) without any customer, and a trip refuses such a contact.
 def get_contact_with_email(customer):
 	contact = get_contact_and_address(customer)
-	contact.contact_person = frappe._dict(
-		parent=frappe.db.get_value(
-			"Contact",
-			{"first_name": f"_Test Contact for {customer}", "email_id": ["is", "set"]},
-			"name",
-			order_by="creation desc",
+	names = frappe.get_all(
+		"Contact",
+		filters=[
+			["Contact", "email_id", "is", "set"],
+			["Dynamic Link", "link_doctype", "=", "Customer"],
+			["Dynamic Link", "link_name", "=", customer],
+		],
+		order_by="`tabContact`.creation desc",
+		limit=1,
+		pluck="name",
+	) or [
+		frappe.get_doc(
+			{
+				"doctype": "Contact",
+				"first_name": f"_Test Contact with email for {customer}",
+				"email_ids": [{"email_id": "test_contact_customer@example.com", "is_primary": 1}],
+				"links": [{"link_doctype": "Customer", "link_name": customer}],
+			}
 		)
-	)
+		.insert(ignore_permissions=True)  # //// Neoffice — see above
+		.name
+	]
+	contact.contact_person = frappe._dict(parent=names[0])
 	return contact
 
 

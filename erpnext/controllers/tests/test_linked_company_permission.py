@@ -112,6 +112,9 @@ class TestLinkedCompanyPermission(ERPNextTestSuite):
 		create_plan()
 		create_plan(plan_name="_Test Linked Company USD Plan", currency="USD")
 		own_subscription = create_subscription(company=OWN_COMPANY)
+		# //// Neoffice — the billing currency is mandatory on our Customer, so the test customers carry INR; upstream leaves it
+		# //// empty and the plan in dollars is compared with the currency of the company. Goes when the field is optional again.
+		frappe.db.set_value("Customer", "_Test Customer 1", "default_currency", "USD")
 		other_subscription = create_subscription(
 			company=OTHER_COMPANY,
 			party="_Test Customer 1",

@@ -209,7 +209,9 @@ class TestPartyImportProvider(ERPNextTestSuite):
 		contact = frappe.db.get_value(
 			"Contact", {"email_id": "jps@example.com"}, ["first_name", "middle_name", "last_name"]
 		)
-		self.assertEqual(contact, ("John", "Paul", "Smith"))
+		# //// Neoffice — upstream expects ("John", "Paul", "Smith"): our parse_full_name keeps every given name in the first name,
+		# //// no screen of ours shows a middle name (neoffice-maintenance#1103). Goes with that rule.
+		self.assertEqual(contact, ("John Paul", None, "Smith"))
 		self.assertEqual(
 			frappe.db.get_value("Contact", {"email_id": "ann-jps@example.com"}, "first_name"), "Ann"
 		)
