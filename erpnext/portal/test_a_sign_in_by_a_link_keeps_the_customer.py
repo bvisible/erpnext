@@ -11,6 +11,7 @@ from contextlib import contextmanager
 from unittest.mock import patch
 
 import frappe
+from frappe.auth import LoginManager
 from frappe.integrations.doctype.webhook import _add_webhook_to_queue
 from frappe.tests.test_api import make_request
 from frappe.tests.utils import FrappeTestCase
@@ -27,6 +28,14 @@ REFUSALS = "Party of a sign-in by a link not kept"
 
 def customers_named_after(email):
 	return frappe.get_all("Customer", filters={"customer_name": f"Lou {email.split('@')[0]}"}, pluck="name")
+
+
+def open_the_link(path):
+	answer = get_test_client().get(path)
+	if answer.status_code >= 400:
+		# Frappe 15 leaves the transaction of a GET that failed to the end of its connection, which the server closes
+		frappe.db.close()
+	return answer
 
 
 def purge():
@@ -93,7 +102,7 @@ class TestASignInByALink(FrappeTestCase):
 	def sign_in_by_a_link(self, email, status=302):
 		frappe.cache.delete_keys("rl:frappe.www.login.login_via_key")
 		link = _generate_temporary_login_link(email, 10)
-		answer = make_request(target=get_test_client().get, args=(link[link.index("/api/") :],))
+		answer = make_request(target=open_the_link, args=(link[link.index("/api/") :],))
 		frappe.db.rollback()  # reads what the request has left
 		self.assertEqual(answer.status_code, status, answer.get_data(as_text=True)[:500])
 		if status == 302:
@@ -153,10 +162,19 @@ class TestASignInByALink(FrappeTestCase):
 
 	def test_a_sign_in_refused_after_all_leaves_no_customer(self):
 		"""An application may turn a person away once their session is made: a shop for professionals only."""
-		with patch(
-			"frappe.auth.LoginManager.set_user_info", side_effect=frappe.PermissionError("ZZ not here")
-		):
+		set_user_info = LoginManager.set_user_info
+		made = []
+
+		def refuse_the_newcomer(login, *args, **kwargs):
+			"""Called a first time for the visitor who opens the link, whom nobody refuses."""
+			if login.user != NEWCOMER:
+				return set_user_info(login, *args, **kwargs)
+			made.extend(customers_named_after(NEWCOMER))
+			raise frappe.PermissionError("ZZ not here")
+
+		with patch.object(LoginManager, "set_user_info", refuse_the_newcomer):
 			self.sign_in_by_a_link(NEWCOMER, status=403)
+		self.assertEqual(len(made), 1, "refused once the request had made their customer")
 		self.assertEqual(customers_named_after(NEWCOMER), [])
 
 	def test_what_the_rest_of_the_sign_in_wrote_is_rolled_back_as_before(self):
