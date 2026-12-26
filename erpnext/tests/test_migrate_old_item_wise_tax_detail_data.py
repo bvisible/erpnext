@@ -9,7 +9,7 @@ from erpnext.accounts.doctype.purchase_invoice.test_purchase_invoice import make
 from erpnext.patches.v15_0.migrate_old_item_wise_tax_detail_data_to_table import (
 	ItemTax,
 	compile_docs,
-	execute,
+	execute,  # //// Neoffice — for the test of a site without the old column
 	get_doc_details,
 	get_items_for_docs,
 )
