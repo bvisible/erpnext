@@ -9,6 +9,7 @@ ERPNext keeps the rule of the highest priority, whatever it gives: a customer wi
 day of a promotion."""
 
 import frappe
+from frappe.tests.roles import as_role
 from frappe.tests.utils import FrappeTestCase, patch_hooks
 
 from erpnext.accounts.doctype.pricing_rule.pricing_rule import get_pricing_rule_for_item
@@ -241,3 +242,108 @@ class TestARuleThatPricesAnotherArticle(FrappeTestCase):
 		bought, reduced = self.answers()
 		self.assertEqual(self.money_of(bought), {"discount_percentage": 10, "discount_amount": 10})
 		self.assertEqual(self.money_of(reduced), {"price_list_rate": 45})
+
+
+class TestARuleOverSeveralArticlesIsGivenWhenTheServerSaves(FrappeTestCase):
+	"""« Three of them, mixed as you like: 10 % off », on a group, a brand or an article with variants. The form of the desk gave it; a
+	document whose quantity the server alone changes (the shop's cart, a phone, an app) kept the full price: the row was counted with its
+	quantity of before, then the code of the article was looked for in a list of groups."""
+
+	def setUp(self):
+		self.company = frappe.db.get_value("Company", {}, "name")
+		self.currency = frappe.get_cached_value("Company", self.company, "default_currency")
+		self.group = frappe.get_doc(
+			{
+				"doctype": "Item Group",
+				"item_group_name": f"_Test Mixed {frappe.generate_hash(length=8)}",
+				"parent_item_group": frappe.db.get_value("Item Group", {"lft": 1}, "name"),
+			}
+		).insert(ignore_permissions=True)
+		self.brand = frappe.get_doc(
+			{"doctype": "Brand", "brand": f"_Test Mixed {frappe.generate_hash(length=8)}"}
+		).insert(ignore_permissions=True)
+		self.customer = frappe.get_doc(
+			{"doctype": "Customer", "customer_name": f"_Test Mixed {frappe.generate_hash(length=8)}"}
+		).insert(ignore_permissions=True, ignore_mandatory=True)
+		self.articles = [self.an_article(), self.an_article()]
+
+	def an_article(self, **more):
+		return frappe.get_doc(
+			{
+				"doctype": "Item",
+				"item_code": f"_Test Mixed {frappe.generate_hash(length=8)}",
+				"item_group": self.group.name,
+				"brand": self.brand.name,
+				"stock_uom": "Nos",
+				"is_stock_item": 0,
+				**more,
+			}
+		).insert(ignore_permissions=True)
+
+	def a_rule(self, apply_on, rows, **more):
+		return frappe.get_doc(
+			{
+				"doctype": "Pricing Rule",
+				"title": "_Test mixed",
+				"apply_on": apply_on,
+				**rows,
+				"mixed_conditions": 1,
+				"min_qty": 3,
+				"selling": 1,
+				"company": self.company,
+				"currency": self.currency,
+				"rate_or_discount": "Discount Percentage",
+				"discount_percentage": 10,
+				**more,
+			}
+		).insert(ignore_permissions=True)
+
+	def rates(self, *others):
+		"""The two articles, one each, saved; then the second one twice, saved again: the rates of both savings. `others` stay at one."""
+		with as_role("sales_user"):
+			quotation = frappe.new_doc("Quotation")
+			quotation.update(
+				{
+					"company": self.company,
+					"currency": self.currency,
+					"conversion_rate": 1,
+					"party_name": self.customer.name,
+				}
+			)
+			for article in (*self.articles, *others):
+				row = {"item_code": article.name, "qty": 1, "uom": "Nos", "conversion_factor": 1}
+				quotation.append("items", {**row, "price_list_rate": 100, "rate": 100})
+			quotation.flags.ignore_mandatory = True
+			quotation.insert()
+			before = [row.rate for row in quotation.items]
+			quotation.items[1].qty = 2
+			quotation.save()
+		return before, [row.rate for row in quotation.items]
+
+	def test_the_third_article_brings_the_discount_to_every_row_whatever_the_rule_is_on(self):
+		for apply_on, rows in (
+			("Item Code", {"items": [{"item_code": article.name} for article in self.articles]}),
+			("Item Group", {"item_groups": [{"item_group": self.group.name}]}),
+			("Brand", {"brands": [{"brand": self.brand.name}]}),
+		):
+			with self.subTest(apply_on):
+				rule = self.a_rule(apply_on, rows)
+				self.assertEqual(self.rates(), ([100, 100], [90, 90]))
+				rule.db_set("disable", 1)
+
+	def test_the_variants_of_an_article_are_counted_together(self):
+		model = self.an_article()
+		for article in self.articles:
+			article.db_set("variant_of", model.name)
+			frappe.clear_document_cache("Item", article.name)
+		self.a_rule("Item Code", {"items": [{"item_code": model.name}]})
+		self.assertEqual(self.rates(), ([100, 100], [90, 90]))
+
+	def test_an_article_of_another_group_is_neither_counted_nor_discounted(self):
+		elsewhere = self.an_article(
+			item_group=frappe.db.get_value(
+				"Item Group", {"is_group": 0, "name": ["!=", self.group.name]}, "name"
+			)
+		)
+		self.a_rule("Item Group", {"item_groups": [{"item_group": self.group.name}]})
+		self.assertEqual(self.rates(elsewhere), ([100, 100, 100], [90, 90, 100]))

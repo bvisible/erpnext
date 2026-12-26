@@ -44,6 +44,7 @@ from erpnext.accounts.doctype.pricing_rule.utils import (
 	apply_pricing_rule_for_free_items,
 	apply_pricing_rule_on_transaction,
 	get_applied_pricing_rules,
+	is_named_by_rule,  # //// Neoffice — see utils.py
 )
 from erpnext.accounts.general_ledger import get_round_off_account_and_cost_center
 from erpnext.accounts.party import (
@@ -1428,7 +1429,8 @@ class AccountsController(TransactionBase):
 					if ret.get("apply_rule_on_other_items"):
 						beneficiaries = json.loads(ret.get("apply_rule_on_other_items")) or []
 						apply_rule_on = ret.get("apply_rule_on") or "item_code"
-						if beneficiaries and item.get(apply_rule_on) not in beneficiaries:
+						# //// a size of the article the rule names is one of them (is_named_by_rule)
+						if beneficiaries and not is_named_by_rule(item, apply_rule_on, beneficiaries):
 							for money_field in (
 								"discount_percentage",
 								"discount_amount",
@@ -1559,7 +1561,14 @@ class AccountsController(TransactionBase):
 				item.set("pricing_rules", pricing_rule_args.get("pricing_rules"))
 				if pricing_rule_args.get("apply_rule_on_other_items"):
 					other_items = json.loads(pricing_rule_args.get("apply_rule_on_other_items"))
-					if other_items and item.item_code not in other_items:
+					# //// Neoffice — upstream asks the article's code only, whatever the list holds. A rule on a group or a brand lists
+					# //// groups or brands: a row named the rule and kept its full price on every save made by the server alone.
+					rule_field = pricing_rule_args.get("apply_rule_on") or "item_code"
+					if (
+						other_items
+						and item.item_code not in other_items
+						and not is_named_by_rule(item, rule_field, other_items)
+					):
 						return
 
 				item.set("discount_percentage", pricing_rule_args.get("discount_percentage"))

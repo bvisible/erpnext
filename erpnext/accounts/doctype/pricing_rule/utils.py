@@ -520,6 +520,17 @@ def apply_internal_priority(pricing_rules, field_set, args):
 	return filtered_rules or pricing_rules
 
 
+def is_named_by_rule(row, field, names):
+	"""//// Neoffice — added function (no upstream equivalent): whether the articles, groups or brands of a rule (`names`, by `field`) hold
+	this row; an article with variants holds each of them, as the search of the rules has it."""
+	value = row.get(field)
+	if value in names:
+		return True
+	return bool(
+		field == "item_code" and value and frappe.get_cached_value("Item", value, "variant_of") in names
+	)
+
+
 def get_qty_and_rate_for_mixed_conditions(doc, pr_doc, args):
 	sum_qty, sum_amt = [0, 0]
 	items = get_pricing_rule_items(pr_doc) or []
@@ -527,7 +538,11 @@ def get_qty_and_rate_for_mixed_conditions(doc, pr_doc, args):
 
 	if items and doc.get("items"):
 		for row in doc.get("items"):
-			if row.get("is_free_item") or (row.get(apply_on) or args.get(apply_on)) not in items:
+			# //// Neoffice — upstream: `if row.get("is_free_item") or (row.get(apply_on) or args.get(apply_on)) not in items`. A rule on an
+			# //// article with variants never counted them: « three T-shirts, whatever the size » was never reached.
+			if row.get("is_free_item") or not is_named_by_rule(
+				row if row.get(apply_on) else args, apply_on, items
+			):
 				continue
 
 			if pr_doc.mixed_conditions:
@@ -535,7 +550,14 @@ def get_qty_and_rate_for_mixed_conditions(doc, pr_doc, args):
 				if not is_row_being_priced(row, args):
 					amt = flt(row.get("qty")) * flt(row.get("price_list_rate") or args.get("rate"))
 
-				sum_qty += flt(row.get("stock_qty")) or flt(args.get("stock_qty")) or flt(args.get("qty"))
+				# //// Neoffice — upstream counted the row's `stock_qty`, which the save works out after the prices: on a document whose
+				# //// quantity the server alone changes (the shop's cart, a phone, an app) the third article was still the second one.
+				sum_qty += (
+					flt(row.get("qty")) * flt(row.get("conversion_factor"))
+					or flt(row.get("stock_qty"))
+					or flt(args.get("stock_qty"))
+					or flt(args.get("qty"))
+				)
 				sum_amt += amt
 
 		if pr_doc.is_cumulative:
