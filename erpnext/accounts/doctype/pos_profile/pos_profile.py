@@ -228,8 +228,7 @@ class POSProfile(Document):
 		self.set_defaults(include_current_pos=False)
 
 	def set_defaults(self, include_current_pos=True):
-		frappe.defaults.clear_default("is_pos")
-
+		# //// Neoffice — `clear_default("is_pos")` removed here: it emptied the cache of the whole site, see below
 		pfu = frappe.qb.DocType("POS Profile User")
 
 		query = frappe.qb.from_(pfu).select(pfu.user).where(pfu.default == 1)
@@ -238,6 +237,15 @@ class POSProfile(Document):
 			query = query.where(pfu.name != self.name)
 
 		pos_view_users = query.run(as_list=1, pluck=True)
+
+		# //// Neoffice — upstream: `clear_default("is_pos")` before the query, at every save and every deletion of a till, then the mark
+		# //// written again for each user who opens on one. Without a user it empties the cache of the whole site for everybody: a till
+		# //// renamed or given one more cashier made the next page of each person wait for the desk, the forms and the translations to be
+		# //// built again (70 times an hour on an instance where tills are made all day). Only who loses the mark is forgotten here;
+		# //// below, `set_default` leaves alone who has it already. To remove if upstream comes to change only what changed.
+		marked = frappe.get_all("DefaultValue", filters={"defkey": "is_pos"}, pluck="parent")
+		for user in set(marked) - {user or "__default" for user in pos_view_users}:
+			frappe.defaults.clear_default("is_pos", parent=user)
 
 		for user in pos_view_users:
 			if user:
