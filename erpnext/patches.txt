@@ -447,7 +447,8 @@ erpnext.patches.v15_0.toggle_legacy_controller_for_period_closing
 erpnext.patches.v16_0.update_serial_batch_entries #11-01-2026 10:00:00
 erpnext.patches.v16_0.set_company_wise_warehouses
 erpnext.patches.v16_0.set_valuation_method_on_companies
-erpnext.patches.v15_0.migrate_old_item_wise_tax_detail_data_to_table
+# //// Neoffice — dated so that it plays again: an article on two lines at two VAT rates was given too much tax (the patch says why)
+erpnext.patches.v15_0.migrate_old_item_wise_tax_detail_data_to_table #2026-12-26
 erpnext.patches.v16_0.migrate_budget_records_to_new_structure
 erpnext.patches.v16_0.update_currency_exchange_settings_for_frankfurter #2025-12-11
 erpnext.patches.v16_0.migrate_account_freezing_settings_to_company

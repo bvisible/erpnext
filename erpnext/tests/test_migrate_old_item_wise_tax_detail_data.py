@@ -9,6 +9,7 @@ from erpnext.accounts.doctype.purchase_invoice.test_purchase_invoice import make
 from erpnext.patches.v15_0.migrate_old_item_wise_tax_detail_data_to_table import (
 	ItemTax,
 	compile_docs,
+	execute,
 	get_doc_details,
 	get_items_for_docs,
 )
@@ -61,6 +62,57 @@ class TestMigrateOldItemWiseTaxDetailData(ERPNextTestSuite):
 		self.assertEqual(amounts[("tds-row", second_item)], 0.0)
 		self.assertEqual(amounts[("freight-row", first_item)], 5.0)
 		self.assertEqual(amounts[("freight-row", second_item)], 15.0)
+
+	# //// Neoffice — an article on two lines at two VAT rates: each line keeps its own tax, and the lines add up to the invoice's
+	def test_one_article_at_two_rates_keeps_the_tax_of_each_line(self):
+		reduced, standard = "VAT 2.6% - _TC", "VAT 8.1% - _TC"
+
+		def tax(name, account, amount):
+			return frappe._dict(
+				name=name,
+				parent="PINV-TWO-RATES",
+				parenttype="Purchase Invoice",
+				docstatus=1,
+				charge_type="On Net Total",
+				account_head=account,
+				rate=0,
+				base_tax_amount_after_discount_amount=amount,
+				add_deduct_tax="Add",
+				item_wise_tax_detail=frappe.as_json({"Food": [0.0, amount]}),
+			)
+
+		def line(name, net, rates):
+			return frappe._dict(
+				name=name, item_code="Food", base_net_amount=net, qty=1, item_tax_rate=frappe.as_json(rates)
+			)
+
+		doc = frappe._dict(
+			name="PINV-TWO-RATES",
+			doctype="Purchase Invoice",
+			tax_doctype="Purchase Taxes and Charges",
+			company="_Test Company",
+			base_net_total=300,
+			taxes=[tax("standard-row", standard, 16.2), tax("reduced-row", reduced, 2.6)],
+			items=[
+				line("reduced-line", 100, {standard: 0, reduced: 2.6}),
+				line("standard-line", 200, {standard: 8.1, reduced: 0}),
+			],
+		)
+		amounts = {
+			(row.item_row, row.tax_row): row.amount for row in ItemTax().get_item_wise_tax_details(doc)
+		}
+
+		self.assertEqual(amounts[("reduced-line", "reduced-row")], 2.6)
+		self.assertEqual(amounts[("reduced-line", "standard-row")], 0)
+		self.assertEqual(amounts[("standard-line", "standard-row")], 16.2)
+		self.assertEqual(amounts[("standard-line", "reduced-row")], 0)
+
+	# //// Neoffice — the patch plays again on every site: one born in Frappe 16 has no column to read
+	def test_a_site_without_the_old_column_has_nothing_to_move(self):
+		with patch.object(frappe.db, "has_column", return_value=False), patch.object(
+			frappe, "get_all", side_effect=AssertionError("read")
+		):
+			execute()
 
 	def make_invoice(self):
 		invoice = make_purchase_invoice(qty=1, rate=100, do_not_submit=True)

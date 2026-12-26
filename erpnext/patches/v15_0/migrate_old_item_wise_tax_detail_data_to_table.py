@@ -33,6 +33,10 @@ TAX_WITHHOLDING_DOCS = (
 
 def execute():
 	for tax_doctype, doctypes in DOCTYPES_TO_PATCH.items():
+		# //// Neoffice — the patch is played again (patches.txt), and a site born in Frappe 16 never had this column: nothing to move
+		if not frappe.db.has_column(tax_doctype, "item_wise_tax_detail"):
+			continue
+
 		for doctype in doctypes:
 			docnames = frappe.get_all(
 				tax_doctype,
@@ -216,6 +220,12 @@ class ItemTax:
 							item.qty if charge_type == "On Item Quantity" else item.base_net_amount / 100
 						)
 						tax_amount = multiplier * tax_rate
+					# //// Neoffice — upstream reads the old amount by article: where a document carries one article on two lines at two
+					# //// VAT rates, the line whose own rates say 0 for this tax was given a share of the other line's tax, and the
+					# //// item-wise registers counted it on top of the real one. Its own rate decides: nothing. To drop the day
+					# //// upstream reads the line's rate here.
+					elif charge_type != "Actual" and self._names_its_own_rate(item, tax_row):
+						tax_amount = 0
 					else:
 						# eg: charge_type == actual
 						item_key = item.item_code or item.item_name
@@ -270,6 +280,10 @@ class ItemTax:
 			tax_row.__tax_details = parse_item_wise_tax_details(tax_row.get("item_wise_tax_detail") or "{}")
 
 		return tax_row.__tax_details
+
+	# //// Neoffice — see get_item_wise_tax_details: does the line itself say its rate for this tax?
+	def _names_its_own_rate(self, item, tax_row):
+		return tax_row.account_head in (frappe.parse_json(item.item_tax_rate or "{}") or {})
 
 	def _get_item_tax_rate(self, item, tax_row):
 		# NOTE: Use item tax rate as same item code
