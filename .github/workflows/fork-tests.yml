@@ -362,6 +362,19 @@ jobs:
       test_args: "--module erpnext.portal.test_portal_login_without_webshop"
     secrets: inherit
 
+  # //// Neoffice — a link signs in with a GET, which Frappe rolls back: the customer attached or made at that sign-in stays
+  portal_sign_in_by_a_link:
+    name: portal — a sign-in by a link keeps the customer
+    uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
+    with:
+      app: erpnext
+      guards: false
+      erpnext_bootstrap: false
+      skip_build: true
+      build_frappe_assets: true
+      test_args: "--module erpnext.portal.test_a_sign_in_by_a_link_keeps_the_customer"
+    secrets: inherit
+
   # //// Neoffice — the upstream tests of the modules whose SQL was hardened ahead of the merge (neoffice-maintenance#1748).
   # //// They need ERPNext's own test records, which a copy of a production site does not have: a fresh site runs them.
   sql_backports:

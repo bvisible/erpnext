@@ -1,4 +1,8 @@
+import sys  # //// Neoffice — for attach_party_alone
+
 import frappe
+from frappe.auth import SAFE_HTTP_METHODS  # //// Neoffice — for keep_party_of_a_sign_in_link
+
 # //// Neoffice — import added for the Territory root used when creating a portal Customer below
 # //// (28b1f44368, 2025-04-28 "Fix bug create customer").
 from frappe.utils.nestedset import get_root_of
@@ -59,6 +63,56 @@ def _non_group_customer_group():
 	return frappe.db.get_value("Customer Group", {"is_group": 0}, "name", order_by="creation asc")
 
 
+# //// Neoffice — added function (no upstream equivalent). A sign-in by a link (e-mail link, signed link, invitation) is a
+# //// GET, and Frappe rolls back what a GET wrote: the row that ties a person to their customer, or the customer just made
+# //// for them, was lost at every such sign-in, and the shop showed them the public prices. A commit here, or
+# //// `frappe.local.flags.commit`, would also validate what every other hook of the sign-in wrote. So their party is looked
+# //// for again once the request is rolled back, in a transaction that holds nothing else. A request that commits after
+# //// all drops the callback: there is nothing left to do. To remove when Frappe keeps what a sign-in by a link writes.
+def keep_party_of_a_sign_in_link(user):
+	request = getattr(frappe.local, "request", None)
+	if not request or request.method not in SAFE_HTTP_METHODS or frappe.flags.party_attached_alone:
+		return
+	# Queued again from the queue itself, so behind the callbacks of everybody else: the commit empties it
+	frappe.db.after_rollback.add(lambda: frappe.db.after_rollback.add(lambda: attach_party_alone(user)))
+
+
+# //// Neoffice — added function (no upstream equivalent), see keep_party_of_a_sign_in_link. The whole search is made again, by
+# //// the same person and on what the database holds now: whoever may refuse the row refuses it here too. Nothing is kept
+# //// unless the row is there at the end: neither the save of a customer that refused them, nor a customer half made.
+def attach_party_alone(user):
+	# Inside an `except`, the rollback is that of a request that ended on an error (Frappe 16): nobody was let in
+	if frappe.session.user != user or sys.exc_info()[0]:
+		return
+	frappe.flags.party_attached_alone = True
+	# The webhooks of the request went with it, but not their list, and Frappe sends none while it holds something
+	frappe.local._webhook_queue = []
+	try:
+		party = create_customer_or_supplier()
+		if party and not is_portal_user_of(party, user):
+			# Just made: the second look finds its contact and writes the row, as the webshop's own hook does for a POST
+			party = create_customer_or_supplier()
+		if party and is_portal_user_of(party, user):
+			frappe.db.commit()  # nosemgrep: the request is rolled back, nothing but the party is pending
+		else:
+			frappe.db.rollback()
+	except Exception:
+		# The person is signed in already, and their next sign-in tries again: nothing here may end their request
+		try:
+			frappe.db.rollback()
+			frappe.log_error("Party of a sign-in by a link not kept", frappe.get_traceback())
+			frappe.db.commit()  # nosemgrep: this line of the Error Log, and nothing else
+		except Exception:
+			frappe.logger().error("Party of a sign-in by a link not kept", exc_info=True)
+	finally:
+		frappe.flags.party_attached_alone = False
+
+
+# //// Neoffice — added function (no upstream equivalent): the row that opens a customer, or a supplier, to a portal account.
+def is_portal_user_of(party, user):
+	return frappe.db.exists("Portal User", {"parenttype": party.doctype, "parent": party.name, "user": user})
+
+
 def create_customer_or_supplier():
 	"""Based on the default Role (Customer, Supplier), create a Customer / Supplier.
 	Called on_session_creation hook.
@@ -105,10 +159,17 @@ def create_customer_or_supplier():
 			if link.link_doctype == doctype:
 				existing_party = frappe.get_doc(doctype, link.link_name)
 				# Link to Portal User if not already linked
-				if not frappe.db.exists("Portal User", {"parent": existing_party.name, "user": user}):
+				# //// Neoffice — asked with its parenttype: a supplier may bear the name of the customer
+				if not is_portal_user_of(existing_party, user):
 					existing_party.append("portal_users", {"user": user})
 					existing_party.flags.ignore_permissions = True
+					# //// Neoffice — a required field the office left empty is not theirs to fill: the save died on it, and
+					# //// their sign-in with it
+					existing_party.flags.ignore_mandatory = True
 					existing_party.save()
+					# //// Neoffice — unless the save refused the row (neoffice_theme: a buyer the merchant took off)
+					if is_portal_user_of(existing_party, user):
+						keep_party_of_a_sign_in_link(user)
 				return existing_party
 
 	# //// Neoffice — the by-name match that used to sit here is removed (neoffice-maintenance#1756,
@@ -192,6 +253,7 @@ def create_customer_or_supplier():
 	except Exception as e:
 		frappe.log_error("Error creating contact", f"Error creating contact for {doctype}: {str(e)}")
 
+	keep_party_of_a_sign_in_link(user)  # //// Neoffice — the customer made at the first sign-in, and its contact
 	return party
 
 # //// Neoffice ▲▲▲ end of the rewritten create_customer_or_supplier (see its header above).
