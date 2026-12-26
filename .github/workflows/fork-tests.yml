@@ -58,6 +58,8 @@ on:
       - "erpnext/manufacturing/doctype/workstation/**"
       - "erpnext/selling/report/inactive_customers/**"
       - "erpnext/selling/report/sales_analytics/**"
+      # //// Neoffice — a till saved leaves the cache of the site
+      - "erpnext/accounts/doctype/pos_profile/**"
       # //// Neoffice — an Employee saved leaves the cache of the site
       - "erpnext/setup/doctype/employee/**"
       - "erpnext/setup/doctype/authorization_control/**"
@@ -136,6 +138,8 @@ on:
       - "erpnext/manufacturing/doctype/workstation/**"
       - "erpnext/selling/report/inactive_customers/**"
       - "erpnext/selling/report/sales_analytics/**"
+      # //// Neoffice — a till saved leaves the cache of the site
+      - "erpnext/accounts/doctype/pos_profile/**"
       # //// Neoffice — an Employee saved leaves the cache of the site
       - "erpnext/setup/doctype/employee/**"
       - "erpnext/setup/doctype/authorization_control/**"
@@ -550,6 +554,20 @@ jobs:
       skip_build: true
       build_frappe_assets: true
       test_args: "--module erpnext.accounts.doctype.pricing_rule.test_pricing_rule_neoffice"
+    secrets: inherit
+
+  # //// Neoffice — a till saved or deleted forgets the users whose mark it changes, and nothing else: ERPNext emptied the cache of
+  # //// the whole site each time.
+  pos_profile_cache:
+    name: pos profile (the cache of the site)
+    uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
+    with:
+      guards: false
+      app: erpnext
+      erpnext_bootstrap: false
+      skip_build: true
+      build_frappe_assets: true
+      test_args: "--module erpnext.accounts.doctype.pos_profile.test_neoffice_pos_profile_keeps_the_site_cache"
     secrets: inherit
 
   # //// Neoffice — an Employee record saved forgets who sees whom when the hierarchy changes, and nothing else: ERPNext emptied
