@@ -92028,3 +92028,16 @@ msgstr "{} Disponibles"
 #, python-brace-format
 msgid "{} To Bill"
 msgstr "{} À facturer"
+
+# //// Neoffice — added entries (no upstream equivalent): two words the bank screen says its own way (BANK_WORDS of
+# //// banking/src/lib/translate.ts). « Bank Entry » is there the button that books a journal entry; without a context it is a
+# //// type of Journal Entry, « Écriture Bancaire ». « Transfer » is there money moving between two accounts.
+#: banking/src/lib/translate.ts:4
+msgctxt "Bank reconciliation"
+msgid "Bank Entry"
+msgstr "Écriture de journal"
+
+#: banking/src/lib/translate.ts:4
+msgctxt "Bank transfer"
+msgid "Transfer"
+msgstr "Virement"

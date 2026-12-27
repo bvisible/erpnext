@@ -78268,3 +78268,12 @@ msgstr ""
 msgid "{} {} is not affecting bank account {}"
 msgstr ""
 
+#: banking/src/lib/translate.ts:4
+msgctxt "Bank reconciliation"
+msgid "Bank Entry"
+msgstr ""
+
+#: banking/src/lib/translate.ts:4
+msgctxt "Bank transfer"
+msgid "Transfer"
+msgstr ""

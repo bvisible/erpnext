@@ -616,6 +616,9 @@ stays in our app. This first step touches what every page shares; each change is
   `BankReconciliation/PaymentGivenBack.tsx`, shown in `BankTransactionUnreconcileModalBody.tsx` and `ActionLog/ActionLogDialogBody.tsx`,
   where the button is always there, with its word, and stays on the screen of a phone. `VoucherDifferenceModal.tsx`: a sum over a million
   no longer widens the window.
+- `banking/src/lib/translate.ts` (`BANK_WORDS`): the words the bank says its own way are read under a context, whose French is at the end of
+  `erpnext/locale/fr.po` and `main.pot`: « Transfer » (« Virement »), and « Bank Entry » (2026-12-27), the button that books a journal
+  entry, « Écriture de journal », while the type of a Journal Entry stays « Écriture Bancaire ».
 - `package.json`, `yarn.lock` and the build are upstream's: the screen is built on the instance with the rest of the app.
 
 ## « Ce plan d'amortissement a été créé… » (2026-12-25)

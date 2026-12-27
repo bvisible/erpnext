@@ -1,6 +1,7 @@
 //// Neoffice — words that have another meaning on this screen than elsewhere: the dictionary holds both, told apart by a context
 //// (« Transfer » is « Transférer » for stock and assets, « Virement » for a bank). Said once here, not at each of the places it is written.
-const BANK_WORDS: Record<string, string> = { "Transfer": "Bank transfer" }
+//// « Bank Entry » is a type of Journal Entry in the ERP (« Écriture Bancaire »); here it is the button that books a journal entry.
+const BANK_WORDS: Record<string, string> = { "Transfer": "Bank transfer", "Bank Entry": "Bank reconciliation" }
 
 function _(txt: string, replace?: string[], context: string | null = null) {
     if (!txt) return txt;

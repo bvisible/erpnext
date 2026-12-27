@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 
 import frappe
+from babel.messages.pofile import read_po
 from frappe.tests import IntegrationTestCase
 from frappe.tests.roles import as_role
 from frappe.utils import set_request, today
@@ -101,6 +102,20 @@ class TestNeofficeBankingScreen(IntegrationTestCase):
 		said = [path.name for path in sources if re.search(r"""\b_\(\s*["']Banking["']""", path.read_text())]
 		self.assertEqual(said, [])
 		self.assertIn('<title>{{ _("Bank Reconciliation") }} |', PAGE.read_text())
+
+	def test_the_words_the_bank_says_its_own_way_are_in_our_catalogue(self):
+		"""On this screen « Bank Entry » is the button that books a journal entry, elsewhere a type of Journal Entry. Its French came
+		from our former bank app, under the bare word: the list of types offered « Écriture de journal » twice (27.12.2026)."""
+		source = PAGE.parent / "src" / "lib" / "translate.ts"
+		if not source.exists():
+			self.skipTest("the source of the screen is not on this server")
+		words = re.search(r"const BANK_WORDS[^=]*= \{(.*)\}", source.read_text()).group(1)
+		senses = dict(re.findall(r'"([^"]+)": "([^"]+)"', words))
+		with open(frappe.get_app_path("erpnext", "locale", "fr.po"), "rb") as file:
+			catalogue = read_po(file)
+		french = {text: getattr(catalogue.get(text, sense), "string", None) for text, sense in senses.items()}
+		self.assertEqual(french, {"Transfer": "Virement", "Bank Entry": "Écriture de journal"})
+		self.assertNotEqual(catalogue.get("Bank Entry").string, catalogue.get("Journal Entry").string)
 
 	def test_the_whole_boot_is_for_the_accounts_of_the_desk(self):
 		with as_role("accountant") as accountant:
