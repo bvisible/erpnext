@@ -457,6 +457,8 @@ erpnext.patches.v16_0.set_mr_picked_qty
 erpnext.patches.v16_0.update_tax_withholding_field_in_payment_entry
 erpnext.patches.v16_0.migrate_tax_withholding_data
 erpnext.patches.v16_0.update_corrected_cancelled_status
+# //// Neoffice — two states of a subscription have another name in ERPNext 16, and upstream converts no row (the patch says why)
+erpnext.patches.v16_0.rename_subscription_statuses
 erpnext.patches.v16_0.fix_barcode_typo
 erpnext.patches.v16_0.add_accounting_dimensions_to_journal_template_accounts
 erpnext.patches.v16_0.set_post_change_gl_entries_on_pos_settings

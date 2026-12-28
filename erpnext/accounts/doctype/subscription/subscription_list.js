@@ -6,8 +6,9 @@ frappe.listview_settings["Subscription"] = {
 			return [__("Active", null, "Subscription"), "green"];
 		} else if (doc.status === "Completed") {
 			return [__("Completed", null, "Subscription"), "green"];
-		} else if (doc.status === "Past Due Date") {
-			return [__("Past Due Date"), "orange"];
+			// //// Neoffice — ERPNext 16 calls this state « Grace Period »; upstream kept the old name here, and it lost its colour
+		} else if (doc.status === "Grace Period") {
+			return [__("Grace Period"), "orange"];
 		} else if (doc.status === "Unpaid") {
 			return [__("Unpaid", null, "Subscription"), "red"];
 		} else if (doc.status === "Cancelled") {
