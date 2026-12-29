@@ -540,15 +540,7 @@ class Customer(TransactionBase):
 		if self.loyalty_program:
 			return
 
-		# //// Neoffice — early return for a customer used by the system (the walk-in customer of the till,
-		# //// flagged by the Neoffice theme, 21.12.2026). It is the anonymous customer every cash sale is
-		# //// booked against, so a program would pile the points of the whole shop on one account and the
-		# //// POS would offer them to whoever is at the counter. It used to be matched by its name
-		# //// (419a1db67a, 2023-12-20); the flag replaces the name, so a renamed one is covered too.
-		if self.get("used_by_system"):
-			return
-		# ////
-
+		# //// Neoffice — a customer used by the system is offered none: see get_loyalty_programs, below
 		loyalty_program = get_loyalty_programs(self)
 		if not loyalty_program:
 			return
@@ -652,6 +644,17 @@ def _set_missing_values(source, target):
 @frappe.whitelist()
 def get_loyalty_programs(doc):
 	"""returns applicable loyalty programs for a customer"""
+
+	# //// Neoffice — no program for a customer used by the system (the walk-in customer of the till,
+	# //// flagged by the Neoffice theme, 21.12.2026). It is the anonymous customer every cash sale is
+	# //// booked against, so a program would pile the points of the whole shop on one account and the
+	# //// POS would offer them to whoever is at the counter. It used to be matched by its name
+	# //// (419a1db67a, 2023-12-20); the flag replaces the name, so a renamed one is covered too.
+	# //// Asked here and not in Customer.set_loyalty_program (29.12.2026): a sales invoice made by hand
+	# //// asks this too, and wrote the only program on the customer past its validation (db_set).
+	if doc.get("used_by_system"):
+		return []
+	# ////
 
 	lp_details = []
 	loyalty_programs = frappe.get_all(
