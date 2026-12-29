@@ -16,10 +16,12 @@
 name: Fork tests
 on:
   push:
-    branches: [version-15]
+    branches: [version-16]
     paths:
       - "erpnext/accounts/doctype/subscription/**"
       - "erpnext/selling/doctype/quotation/**"
+      # //// Neoffice — an app chooses between the pricing rules (hook `choose_pricing_rules`)
+      - "erpnext/accounts/doctype/pricing_rule/**"
       # //// Neoffice — the security fixes taken from upstream ahead of the merge (neoffice-maintenance#1748)
       - "erpnext/tests/test_neoffice_security_backports.py"
       # //// Neoffice — GHSA-q65v-fm9p-9vh3, fixed upstream on version-16 only (maintenance#2648)
@@ -38,6 +40,8 @@ on:
       - "erpnext/accounts/doctype/journal_entry/**"
       - "erpnext/accounts/doctype/opening_invoice_creation_tool/**"
       - "erpnext/accounts/doctype/payment_entry/**"
+      # //// Neoffice — the last purchase rate of an item bought twice the same day is one rate (neoffice-maintenance#4285)
+      - "erpnext/accounts/report/gross_profit/**"
       - "erpnext/accounts/report/inactive_sales_items/**"
       - "erpnext/bulk_transaction/**"
       - "erpnext/controllers/status_updater.py"
@@ -54,6 +58,10 @@ on:
       - "erpnext/manufacturing/doctype/workstation/**"
       - "erpnext/selling/report/inactive_customers/**"
       - "erpnext/selling/report/sales_analytics/**"
+      # //// Neoffice — a till saved leaves the cache of the site
+      - "erpnext/accounts/doctype/pos_profile/**"
+      # //// Neoffice — an Employee saved leaves the cache of the site
+      - "erpnext/setup/doctype/employee/**"
       - "erpnext/setup/doctype/authorization_control/**"
       - "erpnext/stock/doctype/material_request/**"
       - "erpnext/stock/stock_balance.py"
@@ -94,6 +102,7 @@ on:
     paths:
       - "erpnext/accounts/doctype/subscription/**"
       - "erpnext/selling/doctype/quotation/**"
+      - "erpnext/accounts/doctype/pricing_rule/**"
       - "erpnext/tests/test_neoffice_security_backports.py"
       # //// Neoffice — GHSA-q65v-fm9p-9vh3, fixed upstream on version-16 only (maintenance#2648)
       - "erpnext/accounts/report/asset_depreciations_and_balances/**"
@@ -111,6 +120,8 @@ on:
       - "erpnext/accounts/doctype/journal_entry/**"
       - "erpnext/accounts/doctype/opening_invoice_creation_tool/**"
       - "erpnext/accounts/doctype/payment_entry/**"
+      # //// Neoffice — the last purchase rate of an item bought twice the same day is one rate (neoffice-maintenance#4285)
+      - "erpnext/accounts/report/gross_profit/**"
       - "erpnext/accounts/report/inactive_sales_items/**"
       - "erpnext/bulk_transaction/**"
       - "erpnext/controllers/status_updater.py"
@@ -127,6 +138,10 @@ on:
       - "erpnext/manufacturing/doctype/workstation/**"
       - "erpnext/selling/report/inactive_customers/**"
       - "erpnext/selling/report/sales_analytics/**"
+      # //// Neoffice — a till saved leaves the cache of the site
+      - "erpnext/accounts/doctype/pos_profile/**"
+      # //// Neoffice — an Employee saved leaves the cache of the site
+      - "erpnext/setup/doctype/employee/**"
       - "erpnext/setup/doctype/authorization_control/**"
       - "erpnext/stock/doctype/material_request/**"
       - "erpnext/stock/stock_balance.py"
@@ -171,12 +186,19 @@ concurrency:
 # ONE JOB PER MODULE, on purpose: `bench run-tests --module A --module B` keeps only the
 # LAST one and says nothing about the others — a silent way to test a fraction of what you
 # listed. A second module therefore gets a second job, never a second --module.
+#
+# THE GUARDS ONCE: the chain also reads the code of the push (client names, web methods, windows…), and that answer is
+# the same for every module. The first job plays them; every other one says `guards: false` (25.12.2026: each played
+# thirty times per push, 156 minutes of machine out of 294, before the tests could start).
 jobs:
   subscription:
     name: subscription — the gate that bills
     uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
     with:
       app: erpnext
+      frappe_major: "fleet-16"
+      python-version: "3.14"
+      node_version: "24"
       erpnext_bootstrap: false # erpnext IS the app under test: its own before_tests runs
       skip_build: true # no app build: erpnext ships no SPA
       build_frappe_assets: true # a test that queues an e-mail inlines CSS through assets.json
@@ -190,6 +212,10 @@ jobs:
     uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
     with:
       app: erpnext
+      frappe_major: "fleet-16"
+      python-version: "3.14"
+      node_version: "24"
+      guards: false
       erpnext_bootstrap: false
       skip_build: true
       build_frappe_assets: true
@@ -203,6 +229,10 @@ jobs:
     uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
     with:
       app: erpnext
+      frappe_major: "fleet-16"
+      python-version: "3.14"
+      node_version: "24"
+      guards: false
       erpnext_bootstrap: false
       skip_build: true
       build_frappe_assets: true
@@ -216,6 +246,10 @@ jobs:
     uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
     with:
       app: erpnext
+      frappe_major: "fleet-16"
+      python-version: "3.14"
+      node_version: "24"
+      guards: false
       erpnext_bootstrap: false
       skip_build: true
       build_frappe_assets: true
@@ -228,6 +262,10 @@ jobs:
     uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
     with:
       app: erpnext
+      frappe_major: "fleet-16"
+      python-version: "3.14"
+      node_version: "24"
+      guards: false
       erpnext_bootstrap: false
       skip_build: true
       build_frappe_assets: true
@@ -242,6 +280,10 @@ jobs:
     uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
     with:
       app: erpnext
+      frappe_major: "fleet-16"
+      python-version: "3.14"
+      node_version: "24"
+      guards: false
       erpnext_bootstrap: false
       skip_build: true
       build_frappe_assets: true
@@ -253,6 +295,10 @@ jobs:
     uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
     with:
       app: erpnext
+      frappe_major: "fleet-16"
+      python-version: "3.14"
+      node_version: "24"
+      guards: false
       erpnext_bootstrap: false
       skip_build: true
       build_frappe_assets: true
@@ -264,6 +310,10 @@ jobs:
     uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
     with:
       app: erpnext
+      frappe_major: "fleet-16"
+      python-version: "3.14"
+      node_version: "24"
+      guards: false
       erpnext_bootstrap: false
       skip_build: true
       build_frappe_assets: true
@@ -277,6 +327,10 @@ jobs:
     uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
     with:
       app: erpnext
+      frappe_major: "fleet-16"
+      python-version: "3.14"
+      node_version: "24"
+      guards: false
       erpnext_bootstrap: false
       skip_build: true
       build_frappe_assets: true
@@ -291,6 +345,10 @@ jobs:
     uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
     with:
       app: erpnext
+      frappe_major: "fleet-16"
+      python-version: "3.14"
+      node_version: "24"
+      guards: false
       erpnext_bootstrap: false
       skip_build: true
       build_frappe_assets: true
@@ -304,6 +362,10 @@ jobs:
     uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
     with:
       app: erpnext
+      frappe_major: "fleet-16"
+      python-version: "3.14"
+      node_version: "24"
+      guards: false
       erpnext_bootstrap: false
       skip_build: true
       build_frappe_assets: true
@@ -315,12 +377,48 @@ jobs:
     uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
     with:
       app: erpnext
+      frappe_major: "fleet-16"
+      python-version: "3.14"
+      node_version: "24"
+      guards: false
       erpnext_bootstrap: false
       skip_build: true
       build_frappe_assets: true
       # //// Neoffice — the portal hook reads Webshop Settings (owned by webshop); install it so the test runs the real path (neoffice-maintenance#1756)
       install_apps: payments,webshop  # webshop requires payments
       test_args: "--module erpnext.portal.test_portal_homonyms_get_separate_customers"
+    secrets: inherit
+
+  # //// Neoffice — the first login makes its Customer on a site without the webshop app, which has no Webshop Settings
+  portal_without_webshop:
+    name: portal — the first login works without the webshop app
+    uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
+    with:
+      app: erpnext
+      frappe_major: "fleet-16"
+      python-version: "3.14"
+      node_version: "24"
+      guards: false
+      erpnext_bootstrap: false
+      skip_build: true
+      build_frappe_assets: true
+      test_args: "--module erpnext.portal.test_portal_login_without_webshop"
+    secrets: inherit
+
+  # //// Neoffice — a link signs in with a GET, which Frappe rolls back: the customer attached or made at that sign-in stays
+  portal_sign_in_by_a_link:
+    name: portal — a sign-in by a link keeps the customer
+    uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
+    with:
+      app: erpnext
+      frappe_major: "fleet-16"
+      python-version: "3.14"
+      node_version: "24"
+      guards: false
+      erpnext_bootstrap: false
+      skip_build: true
+      build_frappe_assets: true
+      test_args: "--module erpnext.portal.test_a_sign_in_by_a_link_keeps_the_customer"
     secrets: inherit
 
   # //// Neoffice — the upstream tests of the modules whose SQL was hardened ahead of the merge (neoffice-maintenance#1748).
@@ -340,9 +438,15 @@ jobs:
           - '--doctype "Material Request"'
           - '--doctype "Sales Order"'
           - '--doctype "Payment Entry"'
+          # //// Neoffice — money a gateway took is booked whole, whatever early payment discount runs
+          - '--module erpnext.accounts.doctype.payment_request.test_neoffice_captured_money_takes_no_discount'
     uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
     with:
       app: erpnext
+      frappe_major: "fleet-16"
+      python-version: "3.14"
+      node_version: "24"
+      guards: false
       # the test records of Journal Entry, Sales Order… link to Payment Gateway, a doctype of the payments app
       install_apps: payments
       erpnext_bootstrap: false
@@ -358,6 +462,10 @@ jobs:
     uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
     with:
       app: erpnext
+      frappe_major: "fleet-16"
+      python-version: "3.14"
+      node_version: "24"
+      guards: false
       erpnext_bootstrap: false
       skip_build: true
       build_frappe_assets: true
@@ -371,6 +479,10 @@ jobs:
     uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
     with:
       app: erpnext
+      frappe_major: "fleet-16"
+      python-version: "3.14"
+      node_version: "24"
+      guards: false
       erpnext_bootstrap: false
       skip_build: true
       build_frappe_assets: true # the dispatch mail of the round inlines CSS through assets.json
@@ -386,6 +498,10 @@ jobs:
     uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
     with:
       app: erpnext
+      frappe_major: "fleet-16"
+      python-version: "3.14"
+      node_version: "24"
+      guards: false
       install_apps: payments
       erpnext_bootstrap: false
       skip_build: true
@@ -401,6 +517,10 @@ jobs:
     uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
     with:
       app: erpnext
+      frappe_major: "fleet-16"
+      python-version: "3.14"
+      node_version: "24"
+      guards: false
       install_apps: payments
       erpnext_bootstrap: false
       skip_build: true
@@ -416,6 +536,10 @@ jobs:
     uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
     with:
       app: erpnext
+      frappe_major: "fleet-16"
+      python-version: "3.14"
+      node_version: "24"
+      guards: false
       install_apps: payments
       erpnext_bootstrap: false
       skip_build: true
@@ -431,6 +555,10 @@ jobs:
     uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
     with:
       app: erpnext
+      frappe_major: "fleet-16"
+      python-version: "3.14"
+      node_version: "24"
+      guards: false
       install_apps: payments
       erpnext_bootstrap: false
       skip_build: true
@@ -445,6 +573,10 @@ jobs:
     uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
     with:
       app: erpnext
+      frappe_major: "fleet-16"
+      python-version: "3.14"
+      node_version: "24"
+      guards: false
       erpnext_bootstrap: false
       skip_build: true
       test_args: "--module erpnext.tests.test_a_bound_account_reads_no_timesheet_or_stock_of_another_company"
@@ -457,8 +589,84 @@ jobs:
     uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
     with:
       app: erpnext
+      frappe_major: "fleet-16"
+      python-version: "3.14"
+      node_version: "24"
+      guards: false
       erpnext_bootstrap: false
       skip_build: true
       build_frappe_assets: true
       test_args: "--module erpnext.accounts.test_neoffice_deferred_run_continues"
+    secrets: inherit
+
+  # //// Neoffice — the Gross Profit report gives one cost to an item bought twice the same day (neoffice-maintenance#4285).
+  gross_profit_last_rate:
+    name: gross profit — one cost for an item bought twice the same day
+    uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
+    with:
+      app: erpnext
+      frappe_major: "fleet-16"
+      python-version: "3.14"
+      node_version: "24"
+      guards: false
+      erpnext_bootstrap: false
+      skip_build: true
+      build_frappe_assets: true
+      test_args: "--module erpnext.accounts.report.gross_profit.test_neoffice_last_purchase_rate"
+    secrets: inherit
+
+  # //// Neoffice — an app chooses between the pricing rules of an article (hook `choose_pricing_rules`); without one, ERPNext's own choice.
+  pricing_rule:
+    name: pricing rule — an app may choose between the rules
+    uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
+    with:
+      app: erpnext
+      frappe_major: "fleet-16"
+      python-version: "3.14"
+      node_version: "24"
+      guards: false
+      erpnext_bootstrap: false
+      skip_build: true
+      build_frappe_assets: true
+      test_args: "--module erpnext.accounts.doctype.pricing_rule.test_pricing_rule_neoffice"
+    secrets: inherit
+
+  # //// Neoffice — a till saved or deleted forgets the users whose mark it changes, and nothing else: ERPNext emptied the cache of
+  # //// the whole site each time.
+  pos_profile_cache:
+    name: pos profile (the cache of the site)
+    uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
+    with:
+      guards: false
+      app: erpnext
+      frappe_major: "fleet-16"
+      python-version: "3.14"
+      node_version: "24"
+      erpnext_bootstrap: false
+      skip_build: true
+      build_frappe_assets: true
+      test_args: "--module erpnext.accounts.doctype.pos_profile.test_neoffice_pos_profile_keeps_the_site_cache"
+    secrets: inherit
+
+  # //// Neoffice — an Employee record saved forgets who sees whom when the hierarchy changes, and nothing else: ERPNext emptied
+  # //// the cache of the whole site at every save. With upstream's own tests of the Employee.
+  employee_cache:
+    name: employee — ${{ matrix.args }}
+    strategy:
+      fail-fast: false
+      matrix:
+        args:
+          - "--module erpnext.setup.doctype.employee.test_neoffice_employee_keeps_the_site_cache"
+          - "--doctype Employee"
+    uses: bvisible/neoffice-ci/.github/workflows/frappe-app-ci.yml@main
+    with:
+      app: erpnext
+      frappe_major: "fleet-16"
+      python-version: "3.14"
+      node_version: "24"
+      guards: false
+      erpnext_bootstrap: false
+      skip_build: true
+      build_frappe_assets: true
+      test_args: ${{ matrix.args }}
     secrets: inherit
