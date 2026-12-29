@@ -733,7 +733,9 @@ def _set_missing_values(source, target):
 		)
 
 
-@frappe.whitelist()
+# //// Neoffice — `@frappe.whitelist()` removed (29.12.2026): no screen calls it, only Customer and the sales invoice do, and any
+# //// signed-in account, a portal customer included, could read the names of the programs through it. The sales invoice's
+# //// own web method (get_loyalty_programs, sales_invoice.py) asks for the right to read the customer first.
 def get_loyalty_programs(doc):
 	"""returns applicable loyalty programs for a customer"""
 

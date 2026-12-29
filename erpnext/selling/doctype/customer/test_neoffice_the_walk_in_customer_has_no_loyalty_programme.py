@@ -57,3 +57,11 @@ class TestNeofficeTheWalkInCustomerHasNoLoyaltyProgramme(FrappeTestCase):
 		walk_in = self._customer("Zz Walk-in", used_by_system=1)
 		walk_in.set_loyalty_program()
 		self.assertFalse(walk_in.loyalty_program)
+
+	def test_the_programmes_are_not_read_from_the_web_without_the_right_to_the_customer(self):
+		self.assertNotIn(customer_module.get_loyalty_programs, frappe.whitelisted)
+		self.assertIn(sales_invoice.get_loyalty_programs, frappe.whitelisted)
+		customer = self._customer("Zz Anna")
+		frappe.set_user("Guest")
+		self.addCleanup(frappe.set_user, "Administrator")
+		self.assertRaises(frappe.PermissionError, sales_invoice.get_loyalty_programs, customer.name)
