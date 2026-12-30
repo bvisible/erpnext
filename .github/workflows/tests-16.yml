@@ -39,6 +39,7 @@ jobs:
       # The app is built, as on an instance: Frappe 16 refuses any new field on a type whose Vue island is not there.
       # One file at a time, as upstream plays it. A part asked by hand goes through `run-tests`, which reads test_args.
       parallel_runner: ${{ !inputs.test_args }}
+      lightmode: true # upstream's own CI too: the test data is made once, not again before each file
       tests_timeout_minutes: 350 # the ceiling of GitHub for a job is 360
       app_ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || 'version-16' }}
       frappe_major: "fleet-16"
