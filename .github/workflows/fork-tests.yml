@@ -385,7 +385,9 @@ jobs:
       skip_build: true
       build_frappe_assets: true
       # //// Neoffice — the portal hook reads Webshop Settings (owned by webshop); install it so the test runs the real path (neoffice-maintenance#1756)
-      install_apps: payments,webshop  # webshop requires payments
+      # //// Neoffice — webshop requires payments, and Commera since 24.12.2026 (it holds Webshop Settings and Website Item); Commera
+      # //// requires the builder. The order counts: each app is installed after those it needs.
+      install_apps: payments,builder,commera,webshop
       test_args: "--module erpnext.portal.test_portal_homonyms_get_separate_customers"
     secrets: inherit
 
@@ -579,6 +581,7 @@ jobs:
       guards: false
       erpnext_bootstrap: false
       skip_build: true
+      build_frappe_assets: true # the accounts it makes get a welcome mail, which inlines CSS through assets.json
       test_args: "--module erpnext.tests.test_a_bound_account_reads_no_timesheet_or_stock_of_another_company"
     secrets: inherit
 
