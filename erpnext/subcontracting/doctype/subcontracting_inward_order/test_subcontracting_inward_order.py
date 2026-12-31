@@ -328,7 +328,8 @@ class IntegrationTestSubcontractingInwardOrder(ERPNextTestSuite):
 		new_bom.items[1].qty = 2
 		new_bom.items[2].qty = 3
 		new_bom.submit()
-		sc_bom = frappe.get_doc("Subcontracting BOM", "SB-0001")
+		# //// Neoffice — asked by its article: upstream names SB-0001, which is another number once the whole suite has run before
+		sc_bom = frappe.get_doc("Subcontracting BOM", {"finished_good": "Basic FG Item"})
 		sc_bom.finished_good_bom = new_bom.name
 		sc_bom.save()
 

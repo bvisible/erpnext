@@ -14,9 +14,9 @@ Real companies, invoices and ledger entries: the run commits, so everything made
 from unittest import mock
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
 
 from erpnext.accounts.deferred_revenue import process_deferred_accounting
+from erpnext.tests.utils import ERPNextTestSuite  # it brings what a company needs, even when this file is played first
 
 PREFIX = "_Test Deferred Run"
 FAILING = f"{PREFIX} A"  # no fiscal year for the month to book: its share fails
@@ -34,7 +34,7 @@ BOOKED_ON = "2053-01-31"
 AUTOMATIC = "automatically_process_deferred_accounting_entry"  # off, the run books nothing
 
 
-class TestTheDeferredRun(FrappeTestCase):  # role-check: ok the scheduler runs this job as Administrator
+class TestTheDeferredRun(ERPNextTestSuite):  # role-check: ok the scheduler runs this job as Administrator
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()

@@ -858,11 +858,17 @@ class TestSubscription(ERPNextTestSuite):
 		# process_all calls frappe.db.rollback() on error which would otherwise wipe
 		# the test transaction; stub it so we can observe the iteration in isolation.
 		frappe.db.rollback = lambda *a, **kw: None
+		# //// Neoffice — our process_all commits the row of the Error Log right after that rollback (maintenance#2153). With the
+		# //// rollback stubbed, the commit kept these two subscriptions and their unpaid invoices of January 2018 for the rest of
+		# //// the suite: 59 tests of the receivables, the ledgers and the closing were red after this one.
+		original_commit = frappe.db.commit
+		frappe.db.commit = lambda *a, **kw: None
 		try:
 			process_all([sub1.name, sub2.name])
 		finally:
 			Subscription.process = original_process
 			frappe.db.rollback = original_rollback
+			frappe.db.commit = original_commit  # //// Neoffice — see above
 
 		self.assertEqual(processed, [sub1.name, sub2.name])
 
