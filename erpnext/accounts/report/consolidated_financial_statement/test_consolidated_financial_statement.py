@@ -328,6 +328,10 @@ class TestConsolidatedFinancialStatement(ERPNextTestSuite):
 
 	def test_cash_flow_working_capital_follows_date_range(self):
 		year_end_date = frappe.db.get_value("Fiscal Year", self.fiscal_year, "year_end_date")
+		# //// Neoffice — the range asked starts tomorrow: on the last day of the year it starts after its end, and the report
+		# //// refuses it (red on 31.12.2026). No range of the year leaves out what is posted that day.
+		if getdate(today()) >= getdate(year_end_date):
+			self.skipTest("the range starts tomorrow, and the year ends today")
 		filters = {
 			"report": "Cash Flow",
 			"filter_based_on": "Date Range",
@@ -368,10 +372,15 @@ class TestConsolidatedFinancialStatement(ERPNextTestSuite):
 
 	def test_income_is_translated_at_the_transaction_rate(self):
 		self.set_closing_rate(70)
+		# //// Neoffice — the sale is posted on the first day of the year, at a rate of its own (as in test_closed_year below).
+		# //// Upstream posts it today: on 31.12.2026 that was at the closing rate itself, and the test could not tell the two apart.
+		year_start_date = frappe.db.get_value("Fiscal Year", self.fiscal_year, "year_start_date")
+		self.set_exchange_rate(60, year_start_date)
 		filters = {"report": "Profit and Loss Statement", "accumulated_in_group_company": 1}
 		before = self.run_report(**filters)
+		# //// Neoffice — dated, see above
 		journal_entry = self.post_journal_entry(
-			"Cash - CCU", "Sales - CCU", 100, company=FOREIGN_CHILD_COMPANY
+			"Cash - CCU", "Sales - CCU", 100, company=FOREIGN_CHILD_COMPANY, posting_date=year_start_date
 		)
 		after = self.run_report(**filters)
 
@@ -499,6 +508,11 @@ class TestConsolidatedFinancialStatement(ERPNextTestSuite):
 
 	def set_exchange_rate(self, rate, date):
 		for from_currency, to_currency, exchange_rate in (("USD", "INR", rate), ("INR", "USD", 1 / rate)):
+			# //// Neoffice — on the last day of the year the test data already holds a rate of that day (make_currency_exchange, dated
+			# //// today): upstream's insert dies on the duplicate, four tests red on 31.12.2026. The one of the test takes its place.
+			frappe.db.delete(
+				"Currency Exchange", {"date": date, "from_currency": from_currency, "to_currency": to_currency}
+			)
 			frappe.get_doc(
 				{
 					"doctype": "Currency Exchange",

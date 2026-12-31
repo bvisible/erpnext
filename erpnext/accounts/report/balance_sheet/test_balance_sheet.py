@@ -152,6 +152,11 @@ class TestBalanceSheet(ERPNextTestSuite):
 
 	def test_presentation_currency_does_not_depend_on_unrelated_accounts(self):
 		create_account("USD Loan", f"Loans (Liabilities) - {COMPANY_SHORT_NAME}", COMPANY, "USD")
+		# //// Neoffice — on 31.12.2026 the test data already holds a rate of that day (make_currency_exchange, dated today): upstream's
+		# //// insert is ignored as a duplicate and the report converts at 62.9, not at the 85 this test asserts. Ours takes its place.
+		frappe.db.delete(
+			"Currency Exchange", {"date": "2026-12-31", "from_currency": "USD", "to_currency": "INR"}
+		)
 		frappe.get_doc(
 			doctype="Currency Exchange",
 			date="2026-12-31",
