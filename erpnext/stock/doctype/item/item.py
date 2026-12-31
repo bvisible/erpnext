@@ -1641,8 +1641,8 @@ def validate_cancelled_item(item_code, docstatus=None):
 		frappe.throw(_("Item {0} is cancelled").format(item_code))
 
 
-# //// Neoffice — added function (no upstream equivalent): « is this item generic? », asked by the two places below that
-# would otherwise write a price on the item from a document (`update_last_purchase_rate`, `insert_item_price`).
+# //// Neoffice — added function (no upstream equivalent): « is this item generic? », asked by `update_last_purchase_rate`,
+# which would otherwise write a price on the item from a document, and by the function below.
 # A generic item (« Insurance », « Internet », a made-to-measure door) holds an accounting base and no price of its own:
 # its price comes from each document, so a price recorded on it is wrong the next time. The answer lives in the theme
 # (the checkbox « Generic item » of the item), which ERPNext alone does not have: without the theme nothing is
@@ -1653,6 +1653,18 @@ def is_generic_item(item_code) -> bool:
 	except ImportError:
 		return False
 	return is_generic(item_code)
+
+
+# //// Neoffice — added function (no upstream equivalent): « does this item keep its price, whatever a document says? », asked
+# by `insert_item_price`. True for a generic item, and on the selling side for what the booking of the theme prices: a hire
+# sold by the package, long hair, a senior. The answer lives in the theme, as above; one that does not know this question yet
+# still answers for the generic items. To remove with `is_generic_item`.
+def keeps_its_own_price(item_code, selling=True) -> bool:
+	try:
+		from neoffice_theme.generic_items import keeps_its_own_price as keeps
+	except ImportError:
+		return is_generic_item(item_code)
+	return keeps(item_code, selling=selling)
 
 
 @frappe.request_cache

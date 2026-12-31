@@ -1381,14 +1381,7 @@ def insert_item_price(ctx: ItemDetailsCtx):
 	if not ctx.price_list or not ctx.rate or ctx.is_internal_supplier or ctx.is_internal_customer:
 		return
 
-	# //// Neoffice — a generic item never takes a price from a document, whichever side (quotation, invoice, purchase):
-	# the two Stock Settings checkboxes would otherwise record the amount of the last document on it, and the
-	# next document would start from it. Condition to drop: none, unless the tag convention is retired.
-	from erpnext.stock.doctype.item.item import is_generic_item
-
-	if is_generic_item(ctx.item_code):  # //// Frappe 16: `args` is `ctx` here
-		return
-
+	# //// Neoffice — which items keep their price whatever a document says is asked below, once the checkbox is known to be on
 	stock_settings = frappe.get_cached_doc("Stock Settings")
 
 	if (
@@ -1396,6 +1389,15 @@ def insert_item_price(ctx: ItemDetailsCtx):
 		or not stock_settings.auto_insert_price_list_rate_if_missing
 		or not frappe.has_permission("Item Price", "write")
 	):
+		return
+
+	# //// Neoffice — the price of some items is never the one a document says: a generic item (its price comes from each
+	# document, on either side) and what the booking prices, when it is sold (a marquee at 240.- for three days is one line
+	# of 240.-, which became its price a day). The two Stock Settings checkboxes would record that amount, and the next
+	# document or booking would start from it. Condition to drop: none, unless both conventions of the theme are retired.
+	from erpnext.stock.doctype.item.item import keeps_its_own_price
+
+	if keeps_its_own_price(ctx.item_code, selling=ctx.transaction_type != "buying"):
 		return
 
 	transaction_date = (
