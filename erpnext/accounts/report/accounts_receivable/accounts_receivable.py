@@ -719,6 +719,9 @@ class ReceivablePayableReport:
 				).as_("future_amount_in_base_currency"),
 			)
 			.where(self.get_future_or_draft_condition(pe) & (pe.party_type.isin(self.party_type)))
+			# //// Neoffice — upstream's own order (develop, #73048), not in its version-16 yet: unsorted, MariaDB gave the payments
+			# //// in one order or the other, and the invoice's last amount went to either. Goes when upstream's version-16 has it.
+			.orderby(pe.posting_date, pe.name, pe_ref.idx)
 		).run(as_dict=True)
 
 	def get_future_payments_from_journal_entry(self):

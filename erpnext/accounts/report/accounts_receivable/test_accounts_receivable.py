@@ -781,7 +781,8 @@ class TestAccountsReceivable(ERPNextTestSuite, AccountsTestMixin):
 			[0.0, 100.0, 40.0, 50.0, 10.0],
 		)
 		self.assertEqual(row.future_ref, f"CHQ-40/{add_days(today(), 5)}")
-		self.assertEqual(row.draft_payment_ref, f"CHQ-30/{add_days(today(), 6)}, CHQ-20/{today()}")
+		# //// Neoffice — by date, as in upstream's develop (#73048): red by chance when MariaDB gave them in the other order
+		self.assertEqual(row.draft_payment_ref, f"CHQ-20/{today()}, CHQ-30/{add_days(today(), 6)}")
 
 	def test_submitted_draft_payment_moves_to_paid_amount(self):
 		si = self.create_sales_invoice(no_payment_schedule=True)
