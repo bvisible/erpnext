@@ -42,16 +42,8 @@ class TestTrialBalanceForParty(ERPNextTestSuite):
 	def test_receipt_nets_invoice_in_closing(self):
 		customer = "_Test Customer"
 		create_sales_invoice(customer=customer, qty=1, rate=10000, posting_date="2026-06-01")
-		create_payment_entry(
-			payment_type="Receive",
-			party_type="Customer",
-			party=customer,
-			paid_from="Debtors - _TC",
-			paid_to="_Test Bank - _TC",
-			paid_amount=4000,
-			save=True,
-			submit=True,
-		)
+		# //// Neoffice — upstream's receipt is dated today, out of the year 2026 the report is asked: red for good since 1 January 2027
+		self.make_receipt(customer, 4000, "2026-06-15")
 
 		row = self.party_row(customer)
 		self.assertEqual(row["debit"], 10000)
@@ -73,16 +65,8 @@ class TestTrialBalanceForParty(ERPNextTestSuite):
 	def test_exclude_zero_balance_parties(self):
 		customer = "_Test Customer"
 		create_sales_invoice(customer=customer, qty=1, rate=10000, posting_date="2026-06-01")
-		create_payment_entry(
-			payment_type="Receive",
-			party_type="Customer",
-			party=customer,
-			paid_from="Debtors - _TC",
-			paid_to="_Test Bank - _TC",
-			paid_amount=10000,
-			save=True,
-			submit=True,
-		)
+		# //// Neoffice — upstream's receipt is dated today, out of the year 2026 the report is asked: red for good since 1 January 2027
+		self.make_receipt(customer, 10000, "2026-06-15")
 
 		# fully settled party still shows by default ...
 		self.assertEqual(self.party_row(customer)["closing_debit"], 0)
@@ -92,7 +76,12 @@ class TestTrialBalanceForParty(ERPNextTestSuite):
 
 	def test_purchase_invoice_shown_as_supplier_credit(self):
 		supplier = "_Test Supplier"
-		make_purchase_invoice(supplier=supplier, qty=1, rate=8000, posting_date="2026-06-01")
+		# //// Neoffice — without `set_posting_time` the invoice takes the date of today, out of the year 2026 the report is asked
+		invoice = make_purchase_invoice(supplier=supplier, qty=1, rate=8000, do_not_save=True)
+		invoice.set_posting_time = 1
+		invoice.posting_date = invoice.bill_date = "2026-06-01"
+		invoice.insert()
+		invoice.submit()
 
 		row = self.party_row(supplier, party_type="Supplier")
 		self.assertEqual(row["credit"], 8000)
@@ -148,6 +137,20 @@ class TestTrialBalanceForParty(ERPNextTestSuite):
 
 		row = self.party_row(customer, finance_book="Test Finance Book 1")
 		self.assertEqual((row["opening_credit"], row["credit"], row["closing_debit"]), (1500, 4000, 4500))
+
+	# //// Neoffice — added: a receipt of a given day (create_payment_entry knows today only)
+	def make_receipt(self, customer: str, amount: float, posting_date: str) -> None:
+		receipt = create_payment_entry(
+			payment_type="Receive",
+			party_type="Customer",
+			party=customer,
+			paid_from="Debtors - _TC",
+			paid_to="_Test Bank - _TC",
+			paid_amount=amount,
+		)
+		receipt.posting_date = receipt.reference_date = posting_date
+		receipt.save()
+		receipt.submit()
 
 	def make_finance_book_credit(self, customer: str, amount: float, posting_date: str) -> None:
 		journal = make_journal_entry(

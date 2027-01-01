@@ -108,7 +108,9 @@ class TestProjectAccounts(ERPNextTestSuite):
 		project = make_project({"project_name": f"_Test Two Years {frappe.generate_hash(length=6)}"}).name
 		service = make_item(properties={"is_stock_item": 0}).name
 		last_year = add_days(get_fiscal_year(nowdate(), company="_Test Company")[1], -1)
-		invoice_on(project, service, 8000, posting_date=last_year)
+		# //// Neoffice — half of the two years' budget, where upstream spends 8000 of 10000: a month counts for 1/24, so 8000 were past
+		# //// the months until July, the account read « over_to_date » and rightly, and this test was red from January to July.
+		invoice_on(project, service, 5000, posting_date=last_year)
 		create_project_budget(
 			project,
 			EXPENSE_ACCOUNT,
@@ -122,17 +124,18 @@ class TestProjectAccounts(ERPNextTestSuite):
 
 		row = row_for(get_project_accounts(project), EXPENSE_ACCOUNT)
 		self.assertEqual((row["actual"], row["committed"], row["status"]), (0, 3000, "ok"))
-		self.assertEqual((row["budget"]["spent"], row["budget"]["available"]), (8000, -1000))
+		# //// Neoffice — 5000 spent, 3000 ordered
+		self.assertEqual((row["budget"]["spent"], row["budget"]["available"]), (5000, 2000))
 		# a refused invoice rolls back with its request; here the savepoint stands in for that
 		frappe.db.savepoint("refused_invoice")
 		with self.assertRaises(BudgetError):
-			invoice_on(project, service, 3000)
+			invoice_on(project, service, 6000)  # //// Neoffice — 3000 there, after 8000
 		frappe.db.rollback(save_point="refused_invoice")
 
 		frappe.db.set_value("Budget", {"project": project}, "action_if_annual_budget_exceeded", "Warn")
-		invoice_on(project, service, 3000)
+		invoice_on(project, service, 6000)  # //// Neoffice — 3000 there, after 8000
 		row = row_for(get_project_accounts(project), EXPENSE_ACCOUNT)
-		self.assertEqual((row["actual"], row["budget"]["spent"], row["status"]), (3000, 11000, "over"))
+		self.assertEqual((row["actual"], row["budget"]["spent"], row["status"]), (6000, 11000, "over"))
 
 	def test_budget_added_from_the_tab(self) -> None:
 		"""A user who may create Budgets adds one on an account: it is submitted for the fiscal year,

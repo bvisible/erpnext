@@ -204,6 +204,10 @@ class TestConsolidatedFinancialStatement(ERPNextTestSuite):
 		)
 
 	def test_accumulated_cash_flow_row_total_is_the_group_company_value(self):
+		# //// Neoffice — on 1 January the test data already holds a rate of that day, dated today: upstream's insert dies on the
+		# //// duplicate. The one of the test takes its place, as in set_exchange_rate below.
+		first_day = get_fiscal_year(today(), company=PARENT_COMPANY)[1]
+		frappe.db.delete("Currency Exchange", {"date": first_day, "from_currency": "USD", "to_currency": "INR"})
 		frappe.get_doc(
 			doctype="Currency Exchange",
 			date=get_fiscal_year(today(), company=PARENT_COMPANY)[1],
