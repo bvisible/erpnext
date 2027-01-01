@@ -2,12 +2,14 @@
 # See license.txt
 
 import frappe
+from frappe.utils import nowdate  # //// Neoffice — see this_year
 
 from erpnext.accounts.doctype.journal_entry.test_journal_entry import make_journal_entry
 from erpnext.accounts.doctype.payment_entry.test_payment_entry import create_payment_entry
 from erpnext.accounts.doctype.purchase_invoice.test_purchase_invoice import make_purchase_invoice
 from erpnext.accounts.doctype.sales_invoice.test_sales_invoice import create_sales_invoice
 from erpnext.accounts.report.trial_balance_for_party.trial_balance_for_party import execute
+from erpnext.accounts.utils import get_fiscal_year  # //// Neoffice — see this_year
 from erpnext.tests.utils import ERPNextTestSuite
 
 
@@ -41,11 +43,20 @@ class TestTrialBalanceForParty(ERPNextTestSuite):
 
 	def test_receipt_nets_invoice_in_closing(self):
 		customer = "_Test Customer"
-		create_sales_invoice(customer=customer, qty=1, rate=10000, posting_date="2026-06-01")
-		# //// Neoffice — upstream's receipt is dated today, out of the year 2026 the report is asked: red for good since 1 January 2027
-		self.make_receipt(customer, 4000, "2026-06-15")
+		# //// Neoffice — today and this year, for 2026
+		create_sales_invoice(customer=customer, qty=1, rate=10000, posting_date=nowdate())
+		create_payment_entry(
+			payment_type="Receive",
+			party_type="Customer",
+			party=customer,
+			paid_from="Debtors - _TC",
+			paid_to="_Test Bank - _TC",
+			paid_amount=4000,
+			save=True,
+			submit=True,
+		)
 
-		row = self.party_row(customer)
+		row = self.party_row(customer, **self.this_year())  # //// Neoffice — this year, for 2026
 		self.assertEqual(row["debit"], 10000)
 		self.assertEqual(row["credit"], 4000)
 		# closing nets debit against credit: 10000 - 4000
@@ -64,26 +75,34 @@ class TestTrialBalanceForParty(ERPNextTestSuite):
 
 	def test_exclude_zero_balance_parties(self):
 		customer = "_Test Customer"
-		create_sales_invoice(customer=customer, qty=1, rate=10000, posting_date="2026-06-01")
-		# //// Neoffice — upstream's receipt is dated today, out of the year 2026 the report is asked: red for good since 1 January 2027
-		self.make_receipt(customer, 10000, "2026-06-15")
+		# //// Neoffice — today and this year, for 2026
+		create_sales_invoice(customer=customer, qty=1, rate=10000, posting_date=nowdate())
+		create_payment_entry(
+			payment_type="Receive",
+			party_type="Customer",
+			party=customer,
+			paid_from="Debtors - _TC",
+			paid_to="_Test Bank - _TC",
+			paid_amount=10000,
+			save=True,
+			submit=True,
+		)
 
 		# fully settled party still shows by default ...
-		self.assertEqual(self.party_row(customer)["closing_debit"], 0)
+		# //// Neoffice — this year, for 2026
+		self.assertEqual(self.party_row(customer, **self.this_year())["closing_debit"], 0)
 		# ... but is hidden when zero-balance parties are excluded
-		parties = {row.get("party") for row in self.run_report(exclude_zero_balance_parties=1)}
+		# //// Neoffice — this year, for 2026
+		rows = self.run_report(exclude_zero_balance_parties=1, **self.this_year())
+		parties = {row.get("party") for row in rows}
 		self.assertNotIn(customer, parties)
 
 	def test_purchase_invoice_shown_as_supplier_credit(self):
 		supplier = "_Test Supplier"
-		# //// Neoffice — without `set_posting_time` the invoice takes the date of today, out of the year 2026 the report is asked
-		invoice = make_purchase_invoice(supplier=supplier, qty=1, rate=8000, do_not_save=True)
-		invoice.set_posting_time = 1
-		invoice.posting_date = invoice.bill_date = "2026-06-01"
-		invoice.insert()
-		invoice.submit()
+		make_purchase_invoice(supplier=supplier, qty=1, rate=8000, posting_date="2026-06-01")
 
-		row = self.party_row(supplier, party_type="Supplier")
+		# //// Neoffice — this year, for 2026
+		row = self.party_row(supplier, party_type="Supplier", **self.this_year())
 		self.assertEqual(row["credit"], 8000)
 		self.assertEqual(row["debit"], 0)
 		self.assertEqual(row["closing_credit"], 8000)
@@ -138,19 +157,11 @@ class TestTrialBalanceForParty(ERPNextTestSuite):
 		row = self.party_row(customer, finance_book="Test Finance Book 1")
 		self.assertEqual((row["opening_credit"], row["credit"], row["closing_debit"]), (1500, 4000, 4500))
 
-	# //// Neoffice — added: a receipt of a given day (create_payment_entry knows today only)
-	def make_receipt(self, customer: str, amount: float, posting_date: str) -> None:
-		receipt = create_payment_entry(
-			payment_type="Receive",
-			party_type="Customer",
-			party=customer,
-			paid_from="Debtors - _TC",
-			paid_to="_Test Bank - _TC",
-			paid_amount=amount,
-		)
-		receipt.posting_date = receipt.reference_date = posting_date
-		receipt.save()
-		receipt.submit()
+	# //// Neoffice — added: upstream asks for 2026 and posts some documents today (a payment, and a purchase invoice whatever its
+	# //// date): three tests were red for good since 1 January 2027. They ask for the year of today.
+	def this_year(self) -> dict:
+		fiscal_year, from_date, to_date = get_fiscal_year(nowdate(), company="_Test Company")
+		return {"fiscal_year": fiscal_year, "from_date": from_date, "to_date": to_date}
 
 	def make_finance_book_credit(self, customer: str, amount: float, posting_date: str) -> None:
 		journal = make_journal_entry(
