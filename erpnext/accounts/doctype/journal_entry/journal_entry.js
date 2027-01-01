@@ -2423,6 +2423,8 @@ $.extend(erpnext.journal_entry, {
         // ── Helper: submit handler ──
         function _handleSubmit(dlg, createNew, submitDoc) {
             var values = dlg.get_values();
+            //// Neoffice — a required field is empty: the window has said which one, there is nothing to read.
+            if (!values) return;
             if (values.totalization <= 0) {
                 frappe.throw(__("Amount cannot be zero or negative"));
                 return;
@@ -2488,7 +2490,9 @@ $.extend(erpnext.journal_entry, {
             fieldname: "posting_date",
             label: __("Date"),
             reqd: 1,
-            default: localStorage.getItem('je_last_posting_date') || frm.doc.posting_date,
+            //// Neoffice — today when the entry has no date yet: this window may open before the form's own onload sets it
+            //// (load_defaults), and a required field then opened empty (01.01.2027).
+            default: localStorage.getItem('je_last_posting_date') || frm.doc.posting_date || frappe.datetime.get_today(),
         });
 
         fields.push({ fieldtype: "Column Break" });
