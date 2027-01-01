@@ -1114,8 +1114,21 @@ def get_item_tax_map(*, doc: str | dict | Document, tax_template: str | None = N
 def _get_item_tax_map(*, doc: str | dict | Document, tax_template: str | None = None, as_json=True):
 	doc = parse_json(doc)
 	item_tax_map = {}
+	# //// Neoffice — frappe/erpnext#71357, still open there: one rate was kept per account, the last row's. The VAT of a
+	# //// freight charge, a fixed amount on the account of the VAT, took the VAT of the goods down to 0
+	# //// (neoffice-maintenance#4384). Drop this and the other marks of #71357 when upstream merges it.
+	seen = set()
+	repeated = set()
 	for t in (t for t in (doc.get("taxes") or []) if not t.get("set_by_item_tax_template")):
-		item_tax_map[t.get("account_head")] = t.get("rate")
+		account_head = t.get("account_head")
+		if account_head in seen:
+			repeated.add(account_head)
+		seen.add(account_head)
+		item_tax_map[account_head] = t.get("rate")
+
+	# //// Neoffice — rows sharing an account cannot share one map entry: each is left to its own rate (#71357).
+	for account_head in repeated:
+		item_tax_map.pop(account_head, None)
 
 	if tax_template:
 		template = frappe.get_cached_doc("Item Tax Template", tax_template)

@@ -1193,6 +1193,16 @@ class ShippingRule(Document):
 					tax_row["category"] = buying_category # //// upstream's category, see new_tax_row above
 					tax_row["add_deduct_tax"] = "Add"
 
+				# //// Neoffice — a VAT row keeps the custom fields of the one it replaces, as the freight row does: the
+				# //// shop knows the rows it wrote by such a field, and counted the VAT of a delivery twice
+				# //// (neoffice-maintenance#4384). The last one: a cart saved before holds the old row above it, unmarked.
+				replaced = next(
+					(row for row in reversed(removed_rows) if row.account_head == tax_row["account_head"]), None
+				)
+				if replaced:
+					for field in frappe.get_meta(tax_row["doctype"]).get_custom_fields():
+						tax_row[field.fieldname] = replaced.get(field.fieldname)
+
 				# Increment idx for each tax row
 				max_idx += 1
 				tax_row["idx"] = max_idx

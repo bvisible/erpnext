@@ -1049,7 +1049,7 @@ class BuyingController(SubcontractingController):
 
 			if d.charge_type == "On Net Total":
 				total_valuation_amount += amount
-				tax_accounts.append((d.account_head, multiplier))
+				tax_accounts.append((d, multiplier))  # //// Neoffice — the row, for its own rate (frappe/erpnext#71357)
 			elif d.charge_type == "Actual" and d.get("allocate_full_amount_to_stock_items"):
 				# Capitalize the full amount onto stock/asset items only (e.g. Freight)
 				stock_item_charges.append(amount)
@@ -1062,8 +1062,10 @@ class BuyingController(SubcontractingController):
 		item_tax_amount = 0.0
 		if item.item_tax_rate:
 			tax_details = json.loads(item.item_tax_rate)
-			for account, multiplier in tax_accounts:
-				rate = tax_details.get(account, 0)
+			# //// Neoffice — an account on several rows is not in the map: the row's own rate (frappe/erpnext#71357).
+			for tax_row, multiplier in tax_accounts:
+				default_rate = 0 if tax_row.get("set_by_item_tax_template") else tax_row.rate
+				rate = tax_details.get(tax_row.account_head, default_rate)
 				if rate == NOT_APPLICABLE_TAX:
 					continue
 

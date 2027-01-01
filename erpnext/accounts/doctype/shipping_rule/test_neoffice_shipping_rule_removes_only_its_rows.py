@@ -6,6 +6,7 @@ from unittest import mock
 
 import frappe
 from frappe.tests.utils import FrappeTestCase
+from frappe.utils import flt
 
 MODULE = "erpnext.accounts.doctype.shipping_rule.shipping_rule"
 
@@ -156,3 +157,55 @@ class TestShippingRuleRemovesOnlyItsRows(FrappeTestCase):
 		):
 			rule.add_shipping_rule_to_tax_table(doc, 25)
 		self.assertEqual([(row.tax_amount, row.get("x_freight_mark")) for row in doc.taxes], [(25, "freight")])
+
+	def write_freight_with_vat(self, doc, amount):
+		"""A freight of `amount`, its VAT inside, written by the rule; `x_freight_mark` is a custom field of the rows."""
+		rule = frappe.new_doc("Shipping Rule")
+		rule.update(
+			{
+				"label": "Livraison",
+				"account": "Frais de livraison - T",
+				"cost_center": "Principal - T",
+				"shipping_rule_type": "Selling",
+				"calculate_based_on": "Fixed",
+				"taxable_account": "TVA 8.1 livraison - T",
+				"tax_is_included": 1,
+			}
+		)
+		vat = frappe._dict(taxes=[frappe._dict(tax_type="TVA - T", tax_rate=8.1)])
+		rules = [frappe._dict(account=rule.account, label=rule.label)]
+		meta = type(frappe.get_meta("Sales Taxes and Charges"))
+		with (
+			mock.patch(f"{MODULE}.frappe.get_all", return_value=rules),
+			mock.patch(f"{MODULE}.frappe.get_doc", return_value=vat),
+			mock.patch(f"{MODULE}.frappe.get_cached_value", return_value="TVA"),
+			mock.patch.object(meta, "get_custom_fields", return_value=[frappe._dict(fieldname="x_freight_mark")]),
+		):
+			rule.add_shipping_rule_to_tax_table(doc, amount)
+
+	def test_the_new_vat_row_keeps_the_custom_fields_of_the_one_it_replaces(self):
+		"""The shop marks each row it wrote: the VAT of a delivery came back without its mark, and was counted twice
+		(neoffice-maintenance#4384)."""
+		doc = frappe.new_doc("Sales Invoice")
+		self.write_freight_with_vat(doc, 100)
+		for row in doc.taxes:
+			row.set("x_freight_mark", "shop")
+		self.write_freight_with_vat(doc, 200)
+		self.assertEqual(
+			[(row.account_head, flt(row.tax_amount, 2), row.get("x_freight_mark")) for row in doc.taxes],
+			[("Frais de livraison - T", 185.01, "shop"), ("TVA - T", 14.99, "shop")],
+		)
+
+	def test_a_vat_row_left_without_its_mark_gives_way_to_the_marked_one(self):
+		"""A cart saved before #4384 was fixed holds the old VAT row, unmarked, above the one the shop has just written."""
+		doc = frappe.new_doc("Sales Invoice")
+		self.write_freight_with_vat(doc, 100)
+		left, freight = doc.taxes[1], doc.taxes[0]
+		doc.taxes[:] = [left, freight]
+		freight.set("x_freight_mark", "shop")
+		doc.append("taxes", {**left.as_dict(), "name": None, "idx": 3, "x_freight_mark": "shop"})
+		self.write_freight_with_vat(doc, 100)
+		self.assertEqual(
+			[(row.account_head, flt(row.tax_amount, 2), row.get("x_freight_mark")) for row in doc.taxes],
+			[("Frais de livraison - T", 92.51, "shop"), ("TVA - T", 7.49, "shop")],
+		)

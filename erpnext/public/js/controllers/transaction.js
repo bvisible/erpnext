@@ -2896,7 +2896,8 @@ erpnext.TransactionController = class TransactionController extends erpnext.taxe
 	//// adds rows for the new templates' accounts, but the rows the old templates brought stay: a purchase order made from
 	//// a sales order kept the sale's « TVA … - Due » rows at 0.00. A row is dropped only when its account came from the
 	//// lines' old templates, no line's template names it any more, and it is an « On Net Total » row at rate 0: with no
-	//// line naming its account it can only come to 0.00, so no amount changes.
+	//// line naming its account it can only come to 0.00, so no amount changes. An account another row holds (the VAT of a
+	//// freight) is in no map: its row stays, or the goods would not find it again (neoffice-maintenance#4384).
 	item_tax_accounts() {
 		const accounts = new Set();
 		(this.frm.doc.items || []).forEach((item) => {
@@ -2915,8 +2916,11 @@ erpnext.TransactionController = class TransactionController extends erpnext.taxe
 
 	drop_unused_item_tax_rows(accounts_before) {
 		const accounts_now = this.item_tax_accounts();
-		const unused = (this.frm.doc.taxes || []).filter(
+		const taxes = this.frm.doc.taxes || []; //// Neoffice — #4384
+		const unused = taxes.filter(
 			(tax) =>
+				//// Neoffice — #4384: no other row holds its account
+				!taxes.some((other) => other !== tax && other.account_head === tax.account_head) &&
 				accounts_before.has(tax.account_head) &&
 				!accounts_now.has(tax.account_head) &&
 				tax.charge_type === "On Net Total" &&
@@ -2929,7 +2933,8 @@ erpnext.TransactionController = class TransactionController extends erpnext.taxe
 	}
 
 	refresh_item_tax_rates() {
-		// item_tax_rate also holds each tax row's rate, so rebuild it as the server does on save
+		//// Neoffice — frappe/erpnext#71357 (the words only)
+		// item_tax_rate holds a tax row's rate only when its account appears on one row, so rebuild it
 		const items = this.frm.doc.items || [];
 		const templates = [...new Set(items.map((item) => item.item_tax_template || ""))];
 		const doc = {
