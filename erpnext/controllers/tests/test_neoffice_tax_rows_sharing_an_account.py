@@ -5,6 +5,7 @@ per account, the last row's, and the goods were sold without VAT (neoffice-maint
 
 import json
 
+from frappe.tests.roles import as_role
 from frappe.utils import flt
 
 from erpnext.accounts.doctype.purchase_invoice.test_purchase_invoice import make_purchase_invoice
@@ -30,7 +31,8 @@ class TestTaxRowsSharingAnAccount(ERPNextTestSuite):
 		invoice = create_sales_invoice(rate=1000, do_not_save=True)
 		for tax in taxes:
 			invoice.append("taxes", {"cost_center": COST_CENTER, "description": "Tax", **tax})
-		calculate_taxes_and_totals(invoice)
+		with as_role("accountant"):
+			calculate_taxes_and_totals(invoice)
 		return invoice
 
 	def buy(self, *taxes, prices=(1000,)):
@@ -41,8 +43,9 @@ class TestTaxRowsSharingAnAccount(ERPNextTestSuite):
 		for tax in taxes:
 			row = {"category": "Valuation and Total", "cost_center": COST_CENTER, "description": "Tax"}
 			invoice.append("taxes", {**row, **tax})
-		calculate_taxes_and_totals(invoice)
-		invoice.update_valuation_rate()
+		with as_role("accountant"):
+			calculate_taxes_and_totals(invoice)
+			invoice.update_valuation_rate()
 		return invoice
 
 	def assert_taxes(self, invoice, amounts, total):
