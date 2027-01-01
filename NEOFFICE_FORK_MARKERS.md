@@ -272,6 +272,8 @@ this merge were made on both sides by hand.
 One data patch, the same as on version-15: `v16_0.recalculate_purchase_receipt_billing_without_receipt_neutral_debit_notes`.
 
 - `erpnext/locale/fr.po`: 60 strings that had no French, appended at the end; `main.pot` stays upstream's.
+- `erpnext/locale/fr.po`: 68 entries where `submit` is the act that makes a document final say « valider », « validé » (01.01.2027), as
+  the button and the state do; upstream's French says « soumettre ». At a merge, keep ours when upstream changes one of them.
 
 `fork_markers.py check --base v16.64.1` and `--base <version-16 before> --upstream-base v16.64.1` both answer 0 unmarked
 hunks.

@@ -1480,7 +1480,7 @@ msgstr "Un {0} brouillon existe déjà pour cette liste de prélèvement : {1}.
 
 #: erpnext/stock/doctype/delivery_trip/delivery_trip.py:64
 msgid "A driver must be set to submit."
-msgstr "Un conducteur doit être défini pour soumettre."
+msgstr "Un conducteur doit être défini pour valider."
 
 #: erpnext/public/js/setup_wizard.js:32
 msgid "A few quick questions so we can set things up the way you work."
@@ -5888,10 +5888,7 @@ msgstr "Permet de réserver une quantité spécifique de stock pour une commande
 msgid ""
 "Allows users to submit Purchase Orders with zero quantity. Useful when rates"
 " are fixed but the quantities are not. Eg. Rate Contracts."
-msgstr ""
-"Permet aux utilisateurs de soumettre des bons de commande avec une quantité "
-"nulle. Utile lorsque les tarifs sont fixés mais pas les quantités. Ex. "
-"Contrats de tarifs."
+msgstr "Permet aux utilisateurs de valider des bons de commande avec une quantité nulle. Utile lorsque les tarifs sont fixés mais pas les quantités. Ex. Contrats de tarifs."
 
 #. Description of the 'Allow Request for Quotation with Zero Quantity' (Check)
 #. field in DocType 'Buying Settings'
@@ -5899,10 +5896,7 @@ msgstr ""
 msgid ""
 "Allows users to submit Request for Quotations with zero quantity. Useful "
 "when rates are fixed but the quantities are not. Eg. Rate Contracts."
-msgstr ""
-"Permet aux utilisateurs de soumettre des demandes de prix avec une quantité "
-"nulle. Utile lorsque les tarifs sont fixés mais pas les quantités. Ex. "
-"Contrats de tarifs."
+msgstr "Permet aux utilisateurs de valider des demandes de prix avec une quantité nulle. Utile lorsque les tarifs sont fixés mais pas les quantités. Ex. Contrats de tarifs."
 
 #. Description of the 'Allow Supplier Quotation with Zero Quantity' (Check)
 #. field in DocType 'Buying Settings'
@@ -5910,10 +5904,7 @@ msgstr ""
 msgid ""
 "Allows users to submit Supplier Quotations with zero quantity. Useful when "
 "rates are fixed but the quantities are not. Eg. Rate Contracts."
-msgstr ""
-"Permet aux utilisateurs de soumettre des devis fournisseurs avec une "
-"quantité nulle. Utile lorsque les tarifs sont fixés mais pas les quantités. "
-"Ex. Contrats de tarifs."
+msgstr "Permet aux utilisateurs de valider des devis fournisseurs avec une quantité nulle. Utile lorsque les tarifs sont fixés mais pas les quantités. Ex. Contrats de tarifs."
 
 #: erpnext/accounts/doctype/bank_statement_import_log/bank_statement_import_log.py:1266
 #: erpnext/accounts/doctype/bank_statement_import_log/bank_statement_import_log.py:1287
@@ -7158,9 +7149,7 @@ msgstr "Lorsque le champ {0} est activé, la valeur du champ {1} doit être sup�
 msgid ""
 "As there are existing submitted transactions against item {0}, you can not "
 "change the value of {1}."
-msgstr ""
-"Comme il existe des transactions soumises pour l'article {0}, vous ne pouvez"
-" pas modifier la valeur de {1}."
+msgstr "Comme il existe des transactions validées pour l'article {0}, vous ne pouvez pas modifier la valeur de {1}."
 
 #: erpnext/stock/doctype/stock_settings/stock_settings.py:257
 #, python-brace-format
@@ -7707,7 +7696,7 @@ msgstr "L'immobilisation ne peut pas être mise au rebut avant la dernière écr
 
 #: erpnext/assets/doctype/asset_capitalization/asset_capitalization.py:689
 msgid "Asset capitalized after Asset Capitalization {0} was submitted"
-msgstr "Actif capitalisé après la soumission de la capitalisation d'actif {0}"
+msgstr "Actif capitalisé après la validation de la capitalisation d'actif {0}"
 
 #: erpnext/assets/doctype/asset/asset.py:296
 msgid "Asset created"
@@ -7762,7 +7751,7 @@ msgstr "Actif vendu"
 
 #: erpnext/assets/doctype/asset/asset.py:182
 msgid "Asset submitted"
-msgstr "Actif soumis"
+msgstr "Actif validé"
 
 #: erpnext/assets/doctype/asset_movement/asset_movement.py:200
 #, python-brace-format
@@ -7815,9 +7804,7 @@ msgstr "L'actif {0} n'appartient pas à l'emplacement {1}"
 msgid ""
 "Asset {0} has been updated. Please set the depreciation details if any and "
 "submit it."
-msgstr ""
-"L'actif {0} a été mis à jour. Veuillez définir les détails d'amortissement "
-"si nécessaire et le soumettre."
+msgstr "L'actif {0} a été mis à jour. Veuillez définir les détails d'amortissement si nécessaire et le valider."
 
 #: erpnext/assets/doctype/asset_value_adjustment/asset_value_adjustment.py:93
 #, python-brace-format
@@ -7834,8 +7821,7 @@ msgstr "L'actif {0} n'est pas configuré pour calculer l'amortissement."
 
 #: erpnext/assets/doctype/asset_depreciation_schedule/asset_depreciation_schedule.py:114
 msgid "Asset {0} is not submitted. Please submit the asset before proceeding."
-msgstr ""
-"L'actif {0} n'est pas soumis. Veuillez soumettre l'actif avant de continuer."
+msgstr "L'actif {0} n'est pas validé. Veuillez valider l'actif avant de continuer."
 
 #: erpnext/assets/doctype/asset_movement/asset_movement.py:54
 #, python-brace-format
@@ -7848,7 +7834,7 @@ msgstr "L'immobilisation {0} est {1} et ne peut pas être déplacée"
 #: erpnext/assets/doctype/asset_value_adjustment/asset_value_adjustment.py:77
 #, python-brace-format
 msgid "Asset {0} must be submitted"
-msgstr "L'actif {0} doit être soumis"
+msgstr "L'actif {0} doit être validé"
 
 #: erpnext/assets/doctype/asset_value_adjustment/asset_value_adjustment.py:68
 #, python-brace-format
@@ -7875,9 +7861,7 @@ msgstr ""
 
 #: erpnext/assets/doctype/asset_value_adjustment/asset_value_adjustment.py:54
 msgid "Asset's value adjusted after submission of Asset Value Adjustment {0}"
-msgstr ""
-"La valeur de l'actif ajustée après la soumission de l'ajustement de valeur "
-"d'actif {0}"
+msgstr "La valeur de l'actif ajustée après la validation de l'ajustement de valeur d'actif {0}"
 
 #. Label of the assets_tab (Tab Break) field in DocType 'Accounts Settings'
 #. Label of the asset_items (Table) field in DocType 'Asset Capitalization'
@@ -9083,7 +9067,7 @@ msgstr "La nomenclature {0} doit être active et validée."
 #: erpnext/manufacturing/doctype/bom/bom.py:1967
 #, python-brace-format
 msgid "BOM {0} must be submitted"
-msgstr "Nomenclature {0} doit être soumise"
+msgstr "Nomenclature {0} doit être validée"
 
 #: erpnext/manufacturing/page/bom_browser/bom_browser.py:58
 #: islands/src/bom_browser/BomView.vue:153
@@ -12025,7 +12009,7 @@ msgstr "Impossible d'annuler, car le traitement des documents annulés est en at
 #: erpnext/manufacturing/doctype/work_order/work_order.py:1654
 #, python-brace-format
 msgid "Cannot cancel because submitted Stock Entry {0} exists"
-msgstr "Impossible d'annuler car l'Écriture de Stock soumise {0} existe"
+msgstr "Impossible d'annuler car l'Écriture de Stock validée {0} existe"
 
 #: erpnext/assets/doctype/asset_shift_allocation/asset_shift_allocation.py:289
 msgid "Cannot cancel since the asset's depreciation schedule has changed or depreciation has been posted after this allocation was submitted"
@@ -12040,9 +12024,7 @@ msgstr "Impossible d'annuler le plan d'amortissement de l'immobilisation validé
 msgid ""
 "Cannot cancel the transaction. Reposting of item valuation on submission is "
 "not completed yet."
-msgstr ""
-"Impossible d'annuler la transaction. Le recalcul de la valorisation de "
-"l'article lors de la soumission n'est pas encore terminé."
+msgstr "Impossible d'annuler la transaction. Le recalcul de la valorisation de l'article lors de la validation n'est pas encore terminé."
 
 #: erpnext/controllers/subcontracting_inward_controller.py:670
 msgid "Cannot cancel this Manufacturing Stock Entry as quantity of Finished Good produced cannot be less than quantity delivered in the linked Subcontracting Inward Order."
@@ -15992,9 +15974,7 @@ msgstr "Impossible de créer à partir de :"
 msgid ""
 "Could not create Credit Note automatically, please uncheck 'Issue Credit "
 "Note' and submit again"
-msgstr ""
-"Impossible de créer une note de crédit automatiquement, décochez la case "
-"\"Emettre une note de crédit\" et soumettez à nouveau"
+msgstr "Impossible de créer une note de crédit automatiquement, décochez la case \"Emettre une note de crédit\" et validez à nouveau"
 
 #: erpnext/accounts/doctype/bank_statement_import_log/bank_statement_import_log.py:1009
 msgid "Could not detect any tables in this PDF. It may be a scanned or image-based statement, which is not supported (no OCR)."
@@ -19867,7 +19847,7 @@ msgstr "Le bon de livraison {0} est clôturé et ne peut pas être facturé"
 #: erpnext/accounts/doctype/sales_invoice/sales_invoice.py:1788
 #, python-brace-format
 msgid "Delivery Note {0} is not submitted"
-msgstr "Bon de Livraison {0} n'est pas soumis"
+msgstr "Bon de Livraison {0} n'est pas validé"
 
 #: erpnext/accounts/report/accounts_receivable/accounts_receivable.py:1289
 #: erpnext/stock/doctype/delivery_trip/delivery_trip.js:76
@@ -28236,7 +28216,7 @@ msgstr "Si ce champ est vide, le compte d'entrepôt parent ou la valeur par déf
 #. Description of the 'Reserve Stock' (Check) field in DocType 'Sales Order'
 #: erpnext/selling/doctype/sales_order/sales_order.json:1641
 msgid "If checked, Stock will be reserved on <b>Submit</b>"
-msgstr "Si coché, le stock sera réservé lors de la <b>soumission</b>"
+msgstr "Si coché, le stock sera réservé lors de la <b>validation</b>"
 
 #. Description of the 'Is Credit Card' (Check) field in DocType 'Bank Account'
 #: erpnext/accounts/doctype/bank_account/bank_account.json:234
@@ -28248,9 +28228,7 @@ msgstr "Si cette case est cochée, les écritures de journal créées via le rap
 msgid ""
 "If checked, picked qty won't automatically be fulfilled on submit of pick "
 "list."
-msgstr ""
-"Si coché, la qté prélevée ne sera pas automatiquement honorée lors de la "
-"soumission de la liste de prélèvement."
+msgstr "Si coché, la qté prélevée ne sera pas automatiquement honorée lors de la validation de la liste de prélèvement."
 
 #. Description of the 'Allocate Full Amount to Stock Items' (Check) field in
 #. DocType 'Purchase Taxes and Charges'
@@ -28596,7 +28574,7 @@ msgstr ""
 
 #: erpnext/stock/stock_ledger.py:2453
 msgid "If not, you can Cancel / Submit this entry"
-msgstr "Sinon, vous pouvez annuler / soumettre cette écriture"
+msgstr "Sinon, vous pouvez annuler / valider cette écriture"
 
 #: erpnext/accounts/doctype/opening_invoice_creation_tool/opening_invoice_creation_tool.js:215
 msgid "If party does not exist, create it using the Customer Name field."
@@ -28701,7 +28679,7 @@ msgstr "Si cette case est cochée, les nouvelles factures suivantes seront cré�
 #. 'Accounts Settings'
 #: erpnext/accounts/doctype/accounts_settings/accounts_settings.json:256
 msgid "If this is unchecked Journal Entries will be saved in a Draft state and will have to be submitted manually"
-msgstr "Si cette case n'est pas cochée, les entrées de journal seront enregistrées dans un état Brouillon et devront être soumises manuellement"
+msgstr "Si cette case n'est pas cochée, les entrées de journal seront enregistrées dans un état Brouillon et devront être validées manuellement"
 
 #. Description of the 'Book deferred entries via Journal Entry' (Check) field
 #. in DocType 'Accounts Settings'
@@ -30002,7 +29980,7 @@ msgstr "Inspection Requise à la réception"
 
 #: erpnext/controllers/stock_controller.py:1200
 msgid "Inspection Submission"
-msgstr "Soumission de l'inspection"
+msgstr "Validation de l'inspection"
 
 #. Label of the inspection_type (Select) field in DocType 'Quality Inspection'
 #: erpnext/manufacturing/report/quality_inspection_summary/quality_inspection_summary.py:99
@@ -35091,7 +35069,7 @@ msgstr "Lieu lié"
 
 #: erpnext/stock/doctype/item/item.py:1117
 msgid "Linked with submitted documents"
-msgstr "Lié à des documents soumis"
+msgstr "Lié à des documents validés"
 
 #: erpnext/buying/doctype/supplier/supplier.js:291
 #: erpnext/selling/doctype/customer/customer.js:323
@@ -36799,7 +36777,7 @@ msgstr "La demande de matériel {0} est arrêtée."
 #: erpnext/selling/doctype/sales_order/sales_order.js:1539
 #, python-brace-format
 msgid "Material Request {0} submitted."
-msgstr "Demande de matériel {0} soumise."
+msgstr "Demande de matériel {0} validée."
 
 #. Option for the 'Status' (Select) field in DocType 'Production Plan'
 #: erpnext/manufacturing/doctype/production_plan/production_plan.json:305
@@ -40444,10 +40422,7 @@ msgstr "Lors de l'enregistrement, les Frais exclus seront convertis en Frais inc
 msgid ""
 "On submission of the stock transaction, system will auto create the Serial "
 "and Batch Bundle based on the Serial No / Batch fields."
-msgstr ""
-"Lors de la soumission de la transaction de stock, le système créera "
-"automatiquement le lot de n° de série et de lot basé sur les champs N° de "
-"série / Lot."
+msgstr "Lors de la validation de la transaction de stock, le système créera automatiquement le lot de n° de série et de lot basé sur les champs N° de série / Lot."
 
 #: erpnext/stock/doctype/item_standard_cost/item_standard_cost.js:39
 #, python-brace-format
@@ -42657,7 +42632,7 @@ msgstr "La facture PDV est déjà consolidée"
 
 #: erpnext/accounts/doctype/pos_closing_entry/pos_closing_entry.py:98
 msgid "POS Invoice is not submitted"
-msgstr "La facture PDV n'est pas soumise"
+msgstr "La facture PDV n'est pas validée"
 
 #: erpnext/accounts/doctype/pos_closing_entry/pos_closing_entry.py:129
 #, python-brace-format
@@ -45962,9 +45937,7 @@ msgstr "Veuillez vérifier l'option Multi-Devises pour permettre les comptes ave
 msgid ""
 "Please check Process Deferred Accounting {0} and submit manually after "
 "resolving errors."
-msgstr ""
-"Veuillez vérifier le traitement de la comptabilité différée {0} et soumettre"
-" manuellement après résolution des erreurs."
+msgstr "Veuillez vérifier le traitement de la comptabilité différée {0} et valider manuellement après résolution des erreurs."
 
 #: erpnext/manufacturing/doctype/bom/bom.js:70
 msgid "Please check either with operations or FG Based Operating Cost."
@@ -50032,7 +50005,7 @@ msgstr "Commande d'achat {0} créée"
 #: erpnext/accounts/doctype/purchase_invoice/purchase_invoice.py:851
 #, python-brace-format
 msgid "Purchase Order {0} is not submitted"
-msgstr "La Commande d'Achat {0} n’est pas soumise"
+msgstr "La Commande d'Achat {0} n’est pas validée"
 
 # //// Neoffice — upstream translated "Purchase Orders" as "Acheter en ligne" ("Buy online"): a wrong word, it titles
 # //// the supplier portal list of purchase orders. Corrected to the standard term.
@@ -50142,9 +50115,7 @@ msgstr "Reçu d’Achat"
 msgid ""
 "Purchase Receipt (Draft) will be auto-created on submission of "
 "Subcontracting Receipt."
-msgstr ""
-"Le reçu d'achat (brouillon) sera créé automatiquement lors de la soumission "
-"du reçu de sous-traitance."
+msgstr "Le reçu d'achat (brouillon) sera créé automatiquement lors de la validation du reçu de sous-traitance."
 
 #. Label of the pr_detail (Data) field in DocType 'Purchase Invoice Item'
 #: erpnext/accounts/doctype/purchase_invoice_item/purchase_invoice_item.json:731
@@ -50231,7 +50202,7 @@ msgstr "La réception d'achat {0} est clôturée et ne peut pas être facturée.
 #: erpnext/accounts/doctype/purchase_invoice/purchase_invoice.py:858
 #, python-brace-format
 msgid "Purchase Receipt {0} is not submitted"
-msgstr "Le Reçu d’Achat {0} n'est pas soumis"
+msgstr "Le Reçu d’Achat {0} n'est pas validé"
 
 #. Name of a report
 #. Label of a Link in the Accounting Workspace
@@ -53176,10 +53147,7 @@ msgstr "Les références aux commandes clients sont incomplètes"
 msgid ""
 "References {0} of type {1} had no outstanding amount left before submitting "
 "the Payment Entry. Now they have a negative outstanding amount."
-msgstr ""
-"Les références {0} de type {1} n'avaient pas de montant restant avant la "
-"soumission de l'écriture de paiement. Elles ont maintenant un montant "
-"restant négatif."
+msgstr "Les références {0} de type {1} n'avaient pas de montant restant avant la validation de l'écriture de paiement. Elles ont maintenant un montant restant négatif."
 
 #. Label of the referral_code (Data) field in DocType 'Sales Partner'
 #: erpnext/setup/doctype/sales_partner/sales_partner.json:150
@@ -56449,8 +56417,7 @@ msgstr "Ligne n°{0} : Le contrôle qualité est obligatoire pour l'article {1}"
 
 #: erpnext/controllers/stock_controller.py:1196
 msgid "Row #{0}: Quality Inspection {1} is not submitted for the item: {2}"
-msgstr ""
-"Ligne n°{0} : Le contrôle qualité {1} n'est pas soumis pour l'article : {2}"
+msgstr "Ligne n°{0} : Le contrôle qualité {1} n'est pas validé pour l'article : {2}"
 
 #: erpnext/controllers/stock_controller.py:1211
 msgid "Row #{0}: Quality Inspection {1} was rejected for item {2}"
@@ -60145,7 +60112,7 @@ msgstr "La date sélectionnée est"
 
 #: erpnext/public/js/bulk_transaction_processing.js:29
 msgid "Selected document must be in submitted state"
-msgstr "Le document sélectionné doit être soumis"
+msgstr "Le document sélectionné doit être validé"
 
 #: erpnext/assets/doctype/asset/asset.py:1410
 #, python-brace-format
@@ -60869,7 +60836,7 @@ msgstr "Le lot de n°s de série et lots {0} n'est pas comptabilisé par {1} {2}
 
 #: erpnext/stock/serial_batch_bundle.py:389
 msgid "Serial and Batch Bundle {0} is not submitted"
-msgstr "Le lot de n°s de série et lots {0} n'est pas soumis"
+msgstr "Le lot de n°s de série et lots {0} n'est pas validé"
 
 #: erpnext/stock/doctype/serial_and_batch_bundle/serial_and_batch_bundle.py:2949
 #, python-brace-format
@@ -63585,7 +63552,7 @@ msgstr "L'écriture de stock {0} a été créée"
 #: erpnext/accounts/doctype/journal_entry/journal_entry.py:1369
 #, python-brace-format
 msgid "Stock Entry {0} is not submitted"
-msgstr "Écriture de Stock {0} n'est pas soumise"
+msgstr "Écriture de Stock {0} n'est pas validée"
 
 #. Label of the stock_expense_section (Section Break) field in DocType
 #. 'Company'
@@ -64771,9 +64738,7 @@ msgstr "Commande de sous-traitance"
 msgid ""
 "Subcontracting Order (Draft) will be auto-created on submission of Purchase "
 "Order."
-msgstr ""
-"La commande de sous-traitance (brouillon) sera créée automatiquement lors de"
-" la soumission de la commande d'achat."
+msgstr "La commande de sous-traitance (brouillon) sera créée automatiquement lors de la validation de la commande d'achat."
 
 #. Label of the subcontracting_order_cost (Data) field in DocType 'Landed Cost
 #. Taxes and Charges'
@@ -64878,17 +64843,17 @@ msgstr "Objet et message utilisés lors de l'envoi par e-mail d'une facture prof
 #: erpnext/buying/doctype/purchase_order/purchase_order.py:974
 #: erpnext/subcontracting/doctype/subcontracting_receipt/subcontracting_receipt.py:1033
 msgid "Submit Action Failed"
-msgstr "Échec de l'action de soumission"
+msgstr "Échec de l'action de validation"
 
 #. Label of a Check field in DocType 'Company'
 #: erpnext/setup/doctype/company/company.json:813
 msgid "Submit ERR Journals?"
-msgstr "Soumettre les journaux ERR ?"
+msgstr "Valider les journaux ERR ?"
 
 #. Label of a Check field in DocType 'Subscription'
 #: erpnext/accounts/doctype/subscription/subscription.json:239
 msgid "Submit Generated Invoices"
-msgstr "Soumettre les factures générées"
+msgstr "Valider les factures générées"
 
 #: erpnext/manufacturing/doctype/job_card/job_card.py:2538
 #, python-brace-format
@@ -66054,7 +66019,7 @@ msgstr "L'immobilisation cible {0} ne peut pas être annulée"
 
 #: erpnext/assets/doctype/asset_capitalization/asset_capitalization.py:253
 msgid "Target Asset {0} cannot be submitted"
-msgstr "L'immobilisation cible {0} ne peut pas être soumise"
+msgstr "L'immobilisation cible {0} ne peut pas être validée"
 
 #: erpnext/assets/doctype/asset_capitalization/asset_capitalization.py:247
 #, python-brace-format
@@ -68444,11 +68409,7 @@ msgid ""
 "The task has been enqueued as a background job. In case there is any issue "
 "on processing in background, the system will add a comment about the error "
 "on this Stock Reconciliation and revert to the Submitted stage"
-msgstr ""
-"La tâche a été mise en file d'attente en tant que travail en arrière-plan. "
-"En cas de problème lors du traitement en arrière-plan, le système ajoutera "
-"un commentaire sur l'erreur dans cette réconciliation de stock et reviendra "
-"à l'état Soumis"
+msgstr "La tâche a été mise en file d'attente en tant que travail en arrière-plan. En cas de problème lors du traitement en arrière-plan, le système ajoutera un commentaire sur l'erreur dans cette réconciliation de stock et reviendra à l'état Validé"
 
 #. Description of a DocType
 #: erpnext/accounts/doctype/purchase_taxes_and_charges_template/purchase_taxes_and_charges_template.json:6
@@ -68523,8 +68484,7 @@ msgstr "L'utilisateur ne peut pas modifier la valeur du champ {0} car des transa
 
 #: erpnext/stock/doctype/serial_and_batch_bundle/serial_and_batch_bundle.js:10
 msgid "The user cannot submit the Serial and Batch Bundle manually"
-msgstr ""
-"L'utilisateur ne peut pas soumettre manuellement le lot de série et lot"
+msgstr "L'utilisateur ne peut pas valider manuellement le lot de série et lot"
 
 #. Description of the 'Transfer Extra Raw Materials to WIP (%)' (Percent) field
 #. in DocType 'Manufacturing Settings'
@@ -68576,12 +68536,7 @@ msgid ""
 "have a separate source warehouse. Group warehouse also can be selected as "
 "source warehouse. On submission of the Work Order, the raw materials will be"
 " reserved in these warehouses for production usage."
-msgstr ""
-"L'entrepôt où vous stockez vos matières premières. Chaque article requis "
-"peut avoir un entrepôt source séparé. Un entrepôt de groupe peut également "
-"être sélectionné comme entrepôt source. Lors de la soumission de l'ordre de "
-"fabrication, les matières premières seront réservées dans ces entrepôts pour"
-" une utilisation en production."
+msgstr "L'entrepôt où vous stockez vos matières premières. Chaque article requis peut avoir un entrepôt source séparé. Un entrepôt de groupe peut également être sélectionné comme entrepôt source. Lors de la validation de l'ordre de fabrication, les matières premières seront réservées dans ces entrepôts pour une utilisation en production."
 
 #: erpnext/manufacturing/doctype/work_order/work_order.js:1090
 msgid ""
@@ -70015,16 +69970,12 @@ msgstr "Pour continuer à modifier cette valeur d'attribut, activez {0} dans les
 #: erpnext/accounts/doctype/purchase_invoice/purchase_invoice.py:686
 msgid ""
 "To submit the invoice without purchase order please set {0} as {1} in {2}"
-msgstr ""
-"Pour soumettre la facture sans commande d'achat, veuillez définir {0} sur "
-"{1} dans {2}"
+msgstr "Pour valider la facture sans commande d'achat, veuillez définir {0} sur {1} dans {2}"
 
 #: erpnext/accounts/doctype/purchase_invoice/purchase_invoice.py:708
 msgid ""
 "To submit the invoice without purchase receipt please set {0} as {1} in {2}"
-msgstr ""
-"Pour soumettre la facture sans bon de réception, veuillez définir {0} sur "
-"{1} dans {2}"
+msgstr "Pour valider la facture sans bon de réception, veuillez définir {0} sur {1} dans {2}"
 
 #. Label of the to_time (Time) field in DocType 'Project'
 #: erpnext/projects/doctype/project/project.json:437
@@ -72899,9 +72850,7 @@ msgstr "Envoi de..."
 #: erpnext/setup/doctype/company/company.json:810
 msgid ""
 "Upon enabling this, the JV will be submitted for a different exchange rate."
-msgstr ""
-"En activant ceci, l'écriture de journal sera soumise pour un taux de change "
-"différent."
+msgstr "En activant ceci, l'écriture de journal sera validée pour un taux de change différent."
 
 #. Description of the 'Auto reserve stock' (Check) field in DocType 'Stock
 #. Settings'
@@ -77204,9 +77153,7 @@ msgstr "{0} ({1}) ne peut pas être supérieur à la quantité planifiée ({2}) 
 msgid ""
 "{0} <b>{1}</b> has submitted Assets. Remove Item <b>{2}</b> from table to "
 "continue."
-msgstr ""
-"{0} <b>{1}</b> a des immobilisations soumises. Supprimez l'article "
-"<b>{2}</b> du tableau pour continuer."
+msgstr "{0} <b>{1}</b> a des immobilisations validées. Supprimez l'article <b>{2}</b> du tableau pour continuer."
 
 #: erpnext/controllers/accounts_controller.py:3923
 #, python-brace-format
@@ -77302,7 +77249,7 @@ msgstr "Le compte {0} n'est pas de type {1}"
 
 #: erpnext/stock/doctype/purchase_receipt/purchase_receipt.py:491
 msgid "{0} account not found while submitting purchase receipt"
-msgstr "Compte {0} non trouvé lors de la soumission du bon de réception"
+msgstr "Compte {0} non trouvé lors de la validation du bon de réception"
 
 #: erpnext/controllers/accounts_controller.py:1963
 #, python-brace-format
@@ -77697,7 +77644,7 @@ msgstr "{0} n'a pas de produit fini suivi par n° de série / lot"
 #: erpnext/controllers/buying_controller.py:333
 #, python-brace-format
 msgid "{0} has submitted assets linked to it. You need to cancel the assets to create purchase return."
-msgstr "{0} comporte des immobilisations soumises qui lui sont liées. Vous devez annuler ces immobilisations pour créer un retour d'achat."
+msgstr "{0} comporte des immobilisations validées qui lui sont liées. Vous devez annuler ces immobilisations pour créer un retour d'achat."
 
 #: erpnext/projects/doctype/project/project_dashboard.html:15
 #, python-brace-format
@@ -78549,7 +78496,7 @@ msgstr "{0} {1} n'a pas de facteur de conversion dans cet article. Ajoutez-le da
 #: erpnext/stock/doctype/material_request/material_request.py:455
 #, python-brace-format
 msgid "{0} {1} has not been submitted so the action cannot be completed"
-msgstr "{0} {1} n'a pas été soumis, donc l'action ne peut pas être complétée"
+msgstr "{0} {1} n'a pas été validé, donc l'action ne peut pas être complétée"
 
 #: erpnext/crm/doctype/email_campaign/email_campaign.py:89
 #: erpnext/crm/doctype/email_campaign/email_campaign.py:199
@@ -78662,7 +78609,7 @@ msgstr "{0} {1} n'est pas lié à {2} {3}."
 #: erpnext/accounts/doctype/journal_entry/journal_entry.py:931
 #, python-brace-format
 msgid "{0} {1} is not submitted"
-msgstr "{0} {1} n'a pas été soumis"
+msgstr "{0} {1} n'a pas été validé"
 
 #: erpnext/accounts/doctype/payment_request/payment_request.py:153
 #, python-brace-format
@@ -78677,7 +78624,7 @@ msgstr "{0} {1} est mis en attente"
 #: erpnext/accounts/doctype/payment_entry/payment_entry.py:855
 #, python-brace-format
 msgid "{0} {1} must be submitted"
-msgstr "{0} {1} doit être soumis"
+msgstr "{0} {1} doit être validé"
 
 #: erpnext/stock/doctype/stock_reservation_entry/stock_reservation_entry.py:107
 #, python-brace-format
@@ -78902,7 +78849,7 @@ msgstr "{0} : introuvable"
 #: erpnext/accounts/doctype/bank_clearance/bank_clearance.py:161
 #, python-brace-format
 msgid "{0}: Only submitted vouchers can be cleared."
-msgstr "{0} : seules les pièces soumises peuvent être compensées."
+msgstr "{0} : seules les pièces validées peuvent être compensées."
 
 #: erpnext/setup/doctype/transaction_deletion_record/transaction_deletion_record.py:557
 #, python-brace-format
@@ -79175,7 +79122,7 @@ msgid ""
 msgstr ""
 "# Tout sur la facture de vente\n"
 "\n"
-"Une facture de vente est une facture que vous envoyez à vos clients et sur laquelle le client effectue le paiement. La facture de vente est une transaction comptable. Lors de la soumission de la facture de vente, le système met à jour les créances et enregistre le revenu sur le compte client."
+"Une facture de vente est une facture que vous envoyez à vos clients et sur laquelle le client effectue le paiement. La facture de vente est une transaction comptable. Lors de la validation de la facture de vente, le système met à jour les créances et enregistre le revenu sur le compte client."
 
 #. Description of the Onboarding Step 'Create Your First Sales Invoice '
 #: erpnext/accounts/onboarding_step/create_your_first_sales_invoice/create_your_first_sales_invoice.json:4
@@ -79191,7 +79138,7 @@ msgid ""
 msgstr ""
 "# Tout sur la facture de vente\n"
 "\n"
-"Une facture de vente est une facture que vous envoyez à vos clients et sur laquelle le client effectue le paiement. La facture de vente est une transaction comptable. Lors de la soumission de la facture de vente, le système met à jour les créances et enregistre le revenu sur le compte client.\n"
+"Une facture de vente est une facture que vous envoyez à vos clients et sur laquelle le client effectue le paiement. La facture de vente est une transaction comptable. Lors de la validation de la facture de vente, le système met à jour les créances et enregistre le revenu sur le compte client.\n"
 "\n"
 "Voici le flux de création d'une facture de vente\n"
 "\n"
@@ -79946,10 +79893,7 @@ msgstr "Types de documents autorisés"
 msgid ""
 "Allows users to submit Quotations with zero quantity. Useful when rates are "
 "fixed but the quantities are not. Eg. Rate Contracts."
-msgstr ""
-"Permet aux utilisateurs de soumettre des devis avec une quantité nulle. "
-"Utile lorsque les tarifs sont fixés mais pas les quantités. Ex. Contrats de "
-"tarifs."
+msgstr "Permet aux utilisateurs de valider des devis avec une quantité nulle. Utile lorsque les tarifs sont fixés mais pas les quantités. Ex. Contrats de tarifs."
 
 #. Description of the 'Allow Sales Order with Zero Quantity' (Check) field in
 #. DocType 'Selling Settings'
@@ -79957,10 +79901,7 @@ msgstr ""
 msgid ""
 "Allows users to submit Sales Orders with zero quantity. Useful when rates "
 "are fixed but the quantities are not. Eg. Rate Contracts."
-msgstr ""
-"Permet aux utilisateurs de soumettre des commandes clients avec une quantité"
-" nulle. Utile lorsque les tarifs sont fixés mais pas les quantités. Ex. "
-"Contrats de tarifs."
+msgstr "Permet aux utilisateurs de valider des commandes clients avec une quantité nulle. Utile lorsque les tarifs sont fixés mais pas les quantités. Ex. Contrats de tarifs."
 
 #. Description of a DocType
 #: erpnext/setup/doctype/item_group/item_group.json:7
@@ -80000,13 +79941,11 @@ msgstr "Détails d'amortissement de l'actif"
 msgid ""
 "Asset Depreciation Schedules created:<br>{0}<br><br>Please check, edit if "
 "needed, and submit the Asset."
-msgstr ""
-"Plans d'amortissement créés :<br>{0}<br><br>Veuillez vérifier, modifier si "
-"nécessaire, et soumettre l'actif."
+msgstr "Plans d'amortissement créés :<br>{0}<br><br>Veuillez vérifier, modifier si nécessaire, et valider l'actif."
 
 #: erpnext/assets/doctype/asset_capitalization/asset_capitalization.py:627
 msgid "Asset created after Asset Capitalization {0} was submitted"
-msgstr "Actif créé après la soumission de la capitalisation d'actif {0}"
+msgstr "Actif créé après la validation de la capitalisation d'actif {0}"
 
 #: erpnext/assets/doctype/asset_repair/asset_repair.py:205
 msgid "Asset updated after cancellation of Asset Repair {0}"
@@ -80020,9 +79959,7 @@ msgstr "Actif mis à jour après l'achèvement de la réparation d'actif {0}"
 msgid ""
 "Asset {0} has been created. Please set the depreciation details if any and "
 "submit it."
-msgstr ""
-"L'actif {0} a été créé. Veuillez définir les détails d'amortissement si "
-"nécessaire et le soumettre."
+msgstr "L'actif {0} a été créé. Veuillez définir les détails d'amortissement si nécessaire et le valider."
 
 #. Subtitle of the Module Onboarding 'Assets'
 #: erpnext/assets/module_onboarding/assets/assets.json:38
@@ -81150,7 +81087,7 @@ msgstr "Traitement des ventes ! Veuillez patienter..."
 
 #: erpnext/manufacturing/doctype/production_plan/production_plan.py:139
 msgid "Production Plan Already Submitted"
-msgstr "Plan de production déjà soumis"
+msgstr "Plan de production déjà validé"
 
 #. Title of an Onboarding Step
 #: erpnext/manufacturing/onboarding_step/production_planning/production_planning.json:19
@@ -81843,15 +81780,11 @@ msgstr "{0} ne comporte pas de lot de n° de série et de lot."
 #: erpnext/assets/doctype/asset_repair/asset_repair.py:75
 msgid ""
 "{0} is still in Draft. Please submit it before saving the Asset Repair."
-msgstr ""
-"{0} est toujours en brouillon. Veuillez le soumettre avant d'enregistrer la "
-"réparation d'immobilisation."
+msgstr "{0} est toujours en brouillon. Veuillez le valider avant d'enregistrer la réparation d'immobilisation."
 
 #: erpnext/assets/doctype/asset/asset.py:442
 msgid "{0} is still in Draft. Please submit it before saving the Asset."
-msgstr ""
-"{0} est toujours en brouillon. Veuillez le soumettre avant d'enregistrer "
-"l'immobilisation."
+msgstr "{0} est toujours en brouillon. Veuillez le valider avant d'enregistrer l'immobilisation."
 
 #: erpnext/accounts/doctype/repost_accounting_ledger/repost_accounting_ledger.py:512
 msgid "{0} {1} not allowed to be reposted. Modify {2} to enable reposting."
@@ -85495,8 +85428,7 @@ msgstr "Erreur lors de l'enregistrement. Veuillez réessayer."
 
 #: erpnext/accounts/doctype/journal_entry/journal_entry.js:1371
 msgid "Error during submission. Please verify the data and try again."
-msgstr ""
-"Erreur lors de la soumission. Veuillez vérifier les données et réessayer."
+msgstr "Erreur lors de la validation. Veuillez vérifier les données et réessayer."
 
 #: erpnext/buying/doctype/supplier_scorecard_criteria/supplier_scorecard_criteria.py:53
 msgid "Error evaluating the criteria formula"
@@ -88109,7 +88041,7 @@ msgstr "Fournisseur"
 #: erpnext/stock/doctype/purchase_receipt/purchase_receipt.py:398
 #: erpnext/stock/doctype/purchase_receipt/purchase_receipt.py:412
 msgid "Purchase Invoice {0} is already submitted"
-msgstr "La Facture d’Achat {0} est déjà soumise"
+msgstr "La Facture d’Achat {0} est déjà validée"
 
 #. Name of a role
 #: erpnext/accounts/doctype/pricing_rule/pricing_rule.json
@@ -88688,7 +88620,7 @@ msgstr "Ligne n° {0} :"
 
 #: erpnext/accounts/doctype/sales_invoice/sales_invoice.py:376
 msgid "Row #{0}: Asset {1} cannot be submitted, it is already {2}"
-msgstr "Ligne #{0} : L’Actif {1} ne peut pas être soumis, il est déjà {2}"
+msgstr "Ligne #{0} : L’Actif {1} ne peut pas être validé, il est déjà {2}"
 
 #: erpnext/controllers/accounts_controller.py:3662
 msgid ""
@@ -89573,7 +89505,7 @@ msgstr "Sujet"
 
 #: erpnext/accounts/doctype/journal_entry/journal_entry.js:1369
 msgid "Submission Error"
-msgstr "Erreur de soumission"
+msgstr "Erreur de validation"
 
 #: erpnext/accounts/doctype/payment_order/payment_order.js:139
 #: erpnext/manufacturing/doctype/workstation/workstation.js:239
@@ -89586,7 +89518,7 @@ msgstr "Valider"
 
 #: erpnext/accounts/doctype/journal_entry/journal_entry.js:2269
 msgid "Submit & Create New"
-msgstr "Soumettre et créer nouveau"
+msgstr "Valider et créer nouveau"
 
 #. Label of a Check field in DocType 'Bank Statement Import'
 #: erpnext/accounts/doctype/bank_statement_import/bank_statement_import.json
@@ -91652,7 +91584,7 @@ msgstr "{0} brouillon(s) de bon de livraison existent déjà pour cette liste de
 #: erpnext/support/workspace/service/service.json:297
 #, python-brace-format
 msgid "{} Submitted"
-msgstr "{} soumis"
+msgstr "{} validé(s)"
 
 msgid "The seller makes the goods available at their own premises; transport, insurance and customs are the buyer's responsibility."
 msgstr "Le vendeur met la marchandise à disposition dans ses locaux ; transport, assurance et douane sont à la charge de l'acheteur."
