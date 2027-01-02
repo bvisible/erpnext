@@ -244,6 +244,13 @@ those edits are recorded here (the code edits are marked in place with `//// Neo
 
 ---
 
+## Merge with upstream v16.64.2 (2026-12-30)
+
+The whole of v16.64.1 → v16.64.2: one fix (material transferred for a work order stays reserved when its source and work in
+progress warehouses are the same). No conflict, no data patch, nothing of ours changed by it.
+
+`fork_markers.py check --base v16.64.2` answers 0 unmarked hunks.
+
 ## Merge with upstream v16.64.1 (2026-12-25)
 
 The whole of v16.64.0 → v16.64.1, then version-15 with v15.129.5. Settled by hand, beside the workflows below:
