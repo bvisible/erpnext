@@ -39461,6 +39461,10 @@ msgstr ""
 msgid "Note: To merge the items, create a separate Stock Reconciliation for the old item {0}"
 msgstr ""
 
+#: erpnext/accounts/doctype/journal_entry/journal_entry.py:1103
+msgid "Note: {0}"
+msgstr ""
+
 #. Label of the notes (Small Text) field in DocType 'Asset Depreciation
 #. Schedule'
 #. Label of the notes (Text) field in DocType 'Contract Fulfilment Checklist'

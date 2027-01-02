@@ -39903,6 +39903,10 @@ msgstr ""
 "Remarque : Pour fusionner les articles, créez un rapprochement de stock "
 "séparé pour l'ancien article {0}"
 
+#: erpnext/accounts/doctype/journal_entry/journal_entry.py:1103
+msgid "Note: {0}"
+msgstr "Note : {0}"
+
 #. Label of the notes (Small Text) field in DocType 'Asset Depreciation
 #. Schedule'
 #. Label of the notes (Text) field in DocType 'Contract Fulfilment Checklist'

@@ -279,6 +279,9 @@ this merge were made on both sides by hand.
 One data patch, the same as on version-15: `v16_0.recalculate_purchase_receipt_billing_without_receipt_neutral_debit_notes`.
 
 - `erpnext/locale/fr.po`: 60 strings that had no French, appended at the end; `main.pot` stays upstream's.
+- `erpnext/accounts/doctype/journal_entry/journal_entry.py`: `create_remarks` says `user_remark` again, as ERPNext 15 does (02.01.2027).
+  Every tool that makes an entry fills that field; ERPNext 16 reads `remark` alone. Its message « Note: {0} » is back in `main.pot`,
+  `fr.po`, `de.po` and `it.po`. Test: `test_neoffice_what_an_entry_is_for.py`.
 - `erpnext/locale/fr.po`: 68 entries where `submit` is the act that makes a document final say « valider », « validé » (01.01.2027), as
   the button and the state do; upstream's French says « soumettre ». At a merge, keep ours when upstream changes one of them.
 

@@ -1096,6 +1096,12 @@ class JournalEntry(AccountsController):
 		if self.get("custom_remark"):
 			return
 
+		# //// Neoffice — what the entry is for, as the tools that make one write it (the bank, a scan, a deposit, the payroll): they
+		# all fill `user_remark`. ERPNext 16 hides that field and no longer reads it here: such an entry lost its words in the list,
+		# and its rows in the ledger had none. Said as ERPNext 15 does. To drop once nothing fills `user_remark`.
+		if self.user_remark:
+			r.append(_("Note: {0}").format(self.user_remark))
+
 		if self.cheque_no:
 			if self.cheque_date:
 				r.append(_("Reference #{0} dated {1}").format(self.cheque_no, formatdate(self.cheque_date)))
