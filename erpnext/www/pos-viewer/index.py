@@ -16,6 +16,19 @@ import frappe
 from frappe import _
 from frappe.utils import nowdate, now_datetime
 
+# Frappe 16.69 keeps the API secret of a user as a hash (frappe/frappe#50035). The second half is for a Frappe before, which
+# seals it: to be removed when no instance runs one.
+try:
+	from frappe.utils.password import check_api_secret
+except ImportError:
+	import hmac
+
+	from frappe.utils.password import get_decrypted_password
+
+	def check_api_secret(user: str, api_secret: str) -> bool:
+		stored = get_decrypted_password("User", user, "api_secret", raise_exception=False)
+		return bool(stored) and hmac.compare_digest(stored.encode(), api_secret.encode())
+
 no_cache = 1  # Disable caching for real-time updates
 
 
@@ -46,11 +59,8 @@ def validate_api_key(api_key_string):
 		if not user_name:
 			return {"valid": False, "message": _("Incorrect password")}
 
-		# Get the hashed API secret from database
-		from frappe.utils.password import get_decrypted_password
-		stored_secret = get_decrypted_password("User", user_name, fieldname="api_secret", raise_exception=False)
-
-		if not stored_secret or stored_secret != api_secret:
+		# Asked to Frappe: since 16.69 it keeps the API secret of a user as a hash, which can be checked and not read.
+		if not check_api_secret(user_name, api_secret):
 			return {"valid": False, "message": _("Incorrect password")}
 
 		# Get the user document
